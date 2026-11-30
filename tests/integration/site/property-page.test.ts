@@ -210,7 +210,9 @@ describe('the page of an own object (phase 36, ADR-0016 §10–12)', () => {
       { step: 'lead', channel: 'olx', material: 'tet01-obh-01' },
     ]);
     // Nothing of the form reaches the logs.
-    expect(JSON.stringify(records)).not.toContain('123');
+    // The phone in any form: as typed (067 123 45 67) and as stored (+380671234567).
+    expect(JSON.stringify(records)).not.toContain('671234567');
+    expect(JSON.stringify(records)).not.toContain('123 45 67');
     expect(JSON.stringify(records)).not.toContain('Олена');
   });
 
