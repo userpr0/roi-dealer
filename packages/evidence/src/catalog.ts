@@ -765,9 +765,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
+      checkedOn: '2026-11-30',
       notes:
-        'Developer Hub и developer-guidelines открыты (23.11, снова), лицензии данных реестра там нет; gov.uk называет снимок данных «free monthly snapshot» без лицензии. Нужен официальный текст о повторном использовании данных.',
+        '30.11: gov.uk «Search the Companies House register»: «makes all of the public data we hold on companies available free of charge… You can also access this free data through our application program interface (API)». Developer Hub — «© Crown copyright»; Национальный архив: «The default licence for most Crown copyright … is the Open Government Licence». Явной лицензии на данные реестра нет — «по умолчанию» не равно «для этих данных».',
     },
   },
   {
@@ -1375,8 +1375,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes: 'quora.com/about/tos отвечает 403 программам (23.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-11-30',
+      notes: 'quora.com/about/tos отвечает 403 программам (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -1404,8 +1404,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes: 'indiehackers.com/terms отвечает 403 программам (23.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-11-30',
+      notes: 'indiehackers.com/terms отвечает 403 программам (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -1680,9 +1680,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes:
-        'fred.stlouisfed.org закрыт сетью среды (23.11, снова). Условия API не прочитаны. По выдаче поиска: ключ бесплатный, часть рядов принадлежит третьим лицам с их ограничениями.',
+      checkedOn: '2026-11-30',
+      notes: 'fred.stlouisfed.org закрыт сетью среды (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -1946,9 +1945,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
+      checkedOn: '2026-11-30',
       notes:
-        'FAQ собирается скриптом — условий в ответе нет; набор BigQuery — только после входа в Cloud Console (23.11, без изменений).',
+        '30.11: adstransparency.google.com отвечает программам капчей Google; официального API и его условий не найдено. Условия не прочитаны.',
     },
   },
   {
@@ -2108,9 +2107,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes:
-        'canada.ca закрыт сетью среды (23.11, снова). OGL – Canada прочитана 9.11 («including for commercial purposes»), но набора федеральных праздников на open.canada.ca нет, условия canada.ca не прочитаны.',
+      checkedOn: '2026-11-30',
+      notes: 'canada.ca закрыт сетью среды (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -2138,9 +2136,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes:
-        'oecd.org/en/about/terms-conditions.html отвечает 403 программам (23.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-11-30',
+      notes: 'oecd.org отвечает 403 программам (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -2244,9 +2241,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-23',
-      notes:
-        'nhtsa.gov и transportation.gov отвечают 403 (23.11, снова). Каталог Минтранса США (набор 8qbs-9p4c) отмечает «Rights: public», лицензии нет; тексты жалоб пишут граждане — §105 их не покрывает. Нужен официальный текст условий.',
+      checkedOn: '2026-11-30',
+      notes: 'nhtsa.gov отвечает 403 программам (30.11, снова). Условия не прочитаны.',
     },
   },
   {
@@ -2426,6 +2422,146 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       checkedOn: '2026-11-23',
       notes:
         'Terms of Use: нельзя «derive revenues from the use or provision of the Ticketmaster API, whether for direct commercial or monetary gain or otherwise, except as set forth below» — дальше только партнёрские условия; «we reserve the right to rate limit or block applications that make a large number of calls to the API that are not primarily in response to direct user actions». Для фоновой аналитики нужно письменное разрешение.',
+    },
+  },
+  {
+    key: 'meta-ad-library',
+    name: 'Meta: библиотека рекламы (Ad Library API)',
+    siteUrl: 'https://www.facebook.com/ads/library',
+    sourceKind: 'other',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://graph.facebook.com/v27.0/ads_archive',
+      authentication: 'oauth',
+    },
+    terms: {
+      urls: [
+        'https://developers.facebook.com/docs/marketing-api/reference/ads_archive/',
+        'https://developers.facebook.com/terms/',
+      ],
+      summary:
+        'Реклама конкурентов в Facebook и Instagram. API отдаёт коммерческую рекламу только из ЕС; для США и других рынков D-008 — лишь политическую.',
+      conditions: [
+        'Не подключать: для рынков D-008 коммерческой рекламы через API нет, а сайт библиотеки — не API',
+        'Владелец смотрит рекламу конкурентов на сайте библиотеки вручную и пишет заметку своими словами',
+      ],
+    },
+    cost: 'Бесплатно; доступ — после подтверждения личности в Meta',
+    limits: {
+      provider: 'Лимиты Graph API; не изучались — источник не подходит',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 1,
+    },
+    dataFields: {
+      provided: [
+        'тексты и креативы объявлений',
+        'страницы рекламодателей',
+        'даты показа',
+        'страны',
+      ],
+      stored: [],
+    },
+    personalData: {
+      risk: 'medium',
+      notes: 'Страницы рекламодателей бывают личными; в объявлениях встречаются люди.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'rejected',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-11-30',
+      notes:
+        'Справочник ads_archive: «Ads that did not reach any location in the EU will only return if they are about social issues, elections or politics». Коммерческая реклама США, GB, CA, AU через API недоступна; другой путь — только скрейпинг сайта (§2.21). Ручной просмотр сайта владельцем — не источник системы.',
+    },
+  },
+  {
+    key: 'tiktok-commercial-content',
+    name: 'TikTok: Commercial Content API (реклама)',
+    siteUrl: 'https://developers.tiktok.com/products/commercial-content-api',
+    sourceKind: 'other',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://open.tiktokapis.com',
+      authentication: 'agreement',
+    },
+    terms: {
+      urls: [
+        'https://developers.tiktok.com/products/commercial-content-api',
+        'https://www.tiktok.com/legal/page/global/tik-tok-developer-terms-of-service/en',
+      ],
+      summary:
+        'Библиотека рекламы TikTok по заявке; сейчас только реклама из стран ЕС. Цель использования ограничена надзором и исследованием рисков рекламы.',
+      conditions: [
+        'Не подключать: условия разрешают данные только для надзора и исследований, не для коммерческого анализа',
+        'Тренды и топ-рекламу владелец смотрит в TikTok Creative Center вручную',
+      ],
+    },
+    cost: 'Бесплатно, доступ по заявке',
+    limits: {
+      provider: 'Не изучались: цель использования не подходит',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 1,
+    },
+    dataFields: { provided: ['объявления', 'рекламодатели', 'таргетинг', 'охват'], stored: [] },
+    personalData: { risk: 'medium', notes: 'Рекламодатели бывают людьми; в роликах — люди.' },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'rejected',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-11-30',
+      notes:
+        'Developer Terms: «CCL Purposes: means to facilitate supervision and research into emerging risks brought about by the distribution of advertising and/or commercial content online». Страница API: «in this phase we are ONLY including data from EU countries». Наш коммерческий анализ рынков D-008 под эти цели не подходит.',
+    },
+  },
+  {
+    key: 'instagram-hashtag-search',
+    name: 'Instagram: поиск по хэштегам (Graph API)',
+    siteUrl: 'https://www.instagram.com',
+    sourceKind: 'social',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://graph.facebook.com/v27.0/ig_hashtag_search',
+      authentication: 'oauth',
+    },
+    terms: {
+      urls: [
+        'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-hashtag-search/',
+        'https://developers.facebook.com/terms/',
+      ],
+      summary:
+        'Публичные посты по хэштегу: что сейчас популярно в нише. Нужен бизнес-аккаунт и проверка приложения Meta на «Instagram Public Content Access».',
+      conditions: [
+        'Подключать только после одобрения App Review с честно описанной целью',
+        'Не больше 30 хэштегов за 7 дней; хранить только числа и параметры приёма, не посты',
+      ],
+    },
+    cost: 'Бесплатно; проверка приложения Meta',
+    limits: {
+      provider: 'Не больше 30 уникальных хэштегов за 7 дней на аккаунт',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 30,
+    },
+    dataFields: {
+      provided: ['посты по хэштегу', 'подписи', 'число лайков и комментариев', 'ссылки'],
+      stored: [],
+    },
+    personalData: {
+      risk: 'high',
+      notes: 'Подписи и ролики — чужой контент с людьми; профили авторов не хранить никогда.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'needs_agreement',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-11-30',
+      notes:
+        'Справочник IG Hashtag Search: «Features: Instagram Public Content Access»; «You can query a maximum of 30 unique hashtags within a 7 day period». Platform Terms 3.a: запрещено «Processing Platform Data for purposes other than the applicable permitted purposes set forth in Meta’s Developer Docs». Нужно одобрение App Review.',
     },
   },
 ];
