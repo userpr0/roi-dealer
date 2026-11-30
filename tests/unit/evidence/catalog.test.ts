@@ -78,6 +78,9 @@ describe('source catalog (D-014 п.5)', () => {
       'dom-ria-prices': 'allowed',
       'telegram-channels': 'rejected',
       'ticketmaster-discovery': 'needs_agreement',
+      'meta-ad-library': 'rejected',
+      'tiktok-commercial-content': 'rejected',
+      'instagram-hashtag-search': 'needs_agreement',
     });
   });
 
