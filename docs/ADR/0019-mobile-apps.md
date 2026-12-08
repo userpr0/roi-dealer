@@ -1,8 +1,8 @@
 # ADR-0019: Линия мобильных приложений — Google Play и App Store
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
-- **Approved by:** —
+- **Approved by:** владелец, 2026-12-08 («одобряю ADR-0019», D-047)
 
 ## Context
 
