@@ -53,6 +53,7 @@ import {
 import { handleHypothesisButton, HYPOTHESIS_PREFIX, sendHypotheses } from './hypotheses.js';
 import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
+import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
 import { opportunitiesText } from './opportunities.js';
@@ -113,7 +114,7 @@ export interface CommandCenterOptions {
 export interface CommandCenter {
   /**
    * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
-   * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /portfolio,
+   * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
    * /stats, /review, /agents, /sources
    */
   readonly commands: readonly BotCommandDefinition[];
@@ -165,6 +166,9 @@ const DESCRIPTIONS = {
   economics: 'Экономика месяца: расходы, лимиты, выручка, ROI',
   cost: 'Записать расход вне тестов',
   income: 'Записать доход: услуги, партнёрки, прямые клиенты',
+  client: 'Новый клиент агентства',
+  clients: 'Клиенты агентства: воронка, оплаты, кнопки',
+  work: 'Работы клиента: цена и статус',
   portfolio: 'Возможности в работе: пауза, продолжить, закрыть',
   stats: 'Статистика цикла и метрики системы',
   review: 'Недельный разбор сейчас',
@@ -266,6 +270,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   const funnel = createFunnelFlow(deps);
   const costs = createCostFlow(deps);
   const incomes = createIncomeFlow(deps);
+  const clientFlow = createClientsFlow(deps);
   const allocations = createAllocateFlow(deps);
   const modelFlow = createModelsFlow(deps);
   const watch = createWatchlistFlow(deps);
@@ -443,6 +448,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       ),
       command('cost', 'cost.record', costs.cost),
       command('income', 'revenue.record', incomes.income),
+      command('client', 'client.manage', clientFlow.client),
+      command('clients', 'client.manage', clientFlow.clients),
+      command('work', 'client.manage', clientFlow.work),
       command('portfolio', 'research.read', (context) =>
         sendPortfolio(deps, (text, keyboard) => context.reply(text, keyboard)),
       ),
@@ -496,6 +504,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(FUNNEL_PREFIX, 'experiment.write', funnel.handleButton),
       button(COST_PREFIX, 'cost.record', costs.handleButton),
       button(INCOME_PREFIX, 'revenue.record', incomes.handleButton),
+      button(CLIENTS_PREFIX, 'client.manage', clientFlow.handleButton),
       button(ALLOCATE_PREFIX, 'decision.record', allocations.handleButton),
       button(MODELS_PREFIX, 'decision.record', modelFlow.handleButton),
       button(WATCHLIST_PREFIX, 'decision.record', watch.handleButton),

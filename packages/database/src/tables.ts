@@ -15,6 +15,10 @@ import {
   libraryVerticalSchema,
   mediaAssetSchema,
   propertySchema,
+  clientSchema,
+  engagementSchema,
+  type Client,
+  type Engagement,
   opportunitySchema,
   painSchema,
   principalSchema,
@@ -541,6 +545,7 @@ export const revenueEntriesTable: TableSpec<RevenueEntry> = {
     opportunity_id: entry.allocation.opportunityId ?? null,
     hypothesis_id: entry.allocation.hypothesisId ?? null,
     experiment_id: entry.allocation.experimentId ?? null,
+    client_id: entry.allocation.clientId ?? null,
     reversal_of: entry.reversalOf ?? null,
     ...immutableMetaColumns(entry),
   }),
@@ -556,6 +561,7 @@ export const revenueEntriesTable: TableSpec<RevenueEntry> = {
         opportunityId: row['opportunity_id'],
         hypothesisId: row['hypothesis_id'],
         experimentId: row['experiment_id'],
+        clientId: row['client_id'],
       }),
       reversalOf: row['reversal_of'],
       ...readImmutableMeta(row),
@@ -995,6 +1001,58 @@ export const propertiesTable: TableSpec<Property> = {
       nearby: row['nearby'],
       offer: row['offer'],
       cons: row['cons'],
+      status: row['status'],
+      ...readMutableMeta(row),
+    }),
+};
+
+// Agency clients and their work (phase 20c, ADR-0020): codes, never names.
+
+export const clientsTable: TableSpec<Client> = {
+  entity: 'client',
+  table: 'clients',
+  schema: clientSchema,
+  links: {},
+  toColumns: (client) => ({
+    id: client.id,
+    code: client.code,
+    vertical: client.vertical,
+    market: client.market,
+    channel: client.channel,
+    status: client.status,
+    ...mutableMetaColumns(client),
+  }),
+  fromRow: (row) =>
+    withoutNulls({
+      id: row['id'],
+      code: row['code'],
+      vertical: row['vertical'],
+      market: row['market'],
+      channel: row['channel'],
+      status: row['status'],
+      ...readMutableMeta(row),
+    }),
+};
+
+export const engagementsTable: TableSpec<Engagement> = {
+  entity: 'engagement',
+  table: 'engagements',
+  schema: engagementSchema,
+  links: {},
+  toColumns: (engagement) => ({
+    id: engagement.id,
+    client_id: engagement.clientId,
+    package: engagement.package,
+    price_cents: engagement.priceCents,
+    status: engagement.status,
+    ...mutableMetaColumns(engagement),
+  }),
+  fromRow: (row) =>
+    withoutNulls({
+      id: row['id'],
+      clientId: row['client_id'],
+      package: row['package'],
+      priceCents: row['price_cents'],
       status: row['status'],
       ...readMutableMeta(row),
     }),

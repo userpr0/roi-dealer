@@ -66,6 +66,7 @@ const PROJECT_MIGRATIONS = [
   '0028_library',
   '0029_properties',
   '0030_property_page',
+  '0031_agency_clients',
 ];
 
 describe('runMigrations with the project migrations', () => {

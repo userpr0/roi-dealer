@@ -170,6 +170,19 @@ export {
   type IncomeReport,
 } from './income.js';
 export {
+  CLIENT_CHANNEL_LABELS,
+  CLIENT_FORM,
+  CLIENT_STATUS_LABELS,
+  CLIENTS_PREFIX,
+  clientCard,
+  createClientsFlow,
+  parseClientForm,
+  WORK_USAGE,
+  type ClientForm,
+  type ClientsFlow,
+  type ClientsFlowDeps,
+} from './clients.js';
+export {
   applyExperimentLaunchDecision,
   ARTIFACT_LABELS,
   CHECK_LABELS,

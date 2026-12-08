@@ -49,6 +49,8 @@ export const PERMISSIONS = [
   'lead.manage',
   /** The owner's own real estate (phase 36, ADR-0016): only the owner adds and changes it. */
   'property.manage',
+  /** Agency clients, engagements and their contacts (phase 20c, ADR-0020). */
+  'client.manage',
   // Controls.
   'system.control',
   'access.propose',
@@ -86,8 +88,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     'cost.record',
     'contribution.write',
     'reward.write',
-    // The retention period erases contacts (PHASE 20).
+    // The retention period erases contacts (PHASE 20, phase 20c).
     'lead.manage',
+    'client.manage',
     'system.control',
     'access.propose',
   ],
@@ -107,6 +110,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     'research.write',
     'evidence.write',
     'approval.request',
+    'client.manage',
   ],
 };
 
@@ -145,6 +149,9 @@ export const ENTITY_WRITE_PERMISSIONS: Readonly<
   library_topic: { create: 'research.write', update: 'research.write' },
   // Only the owner adds an own object and changes it (domain, phase 36).
   property: { create: 'property.manage', update: 'property.manage' },
+  // The owner or a team member adds and moves clients and their work (domain, phase 20c).
+  client: { create: 'client.manage', update: 'client.manage' },
+  engagement: { create: 'client.manage', update: 'client.manage' },
 };
 
 export function writePermission(entity: EntityType, operation: WriteOperation): Permission {
