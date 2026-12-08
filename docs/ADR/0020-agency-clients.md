@@ -1,8 +1,8 @@
 # ADR-0020: Учёт клиентов агентства — услуги малому бизнесу
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
-- **Approved by:** —
+- **Approved by:** владелец, 2026-12-08 («одобряю ADR-0020», D-048)
 
 ## Context
 
