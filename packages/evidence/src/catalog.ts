@@ -736,12 +736,15 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       urls: [
         'https://developer.company-information.service.gov.uk/developer-guidelines',
         'https://developer-specs.company-information.service.gov.uk/guides/rateLimiting',
+        'https://www.gov.uk/guidance/companies-house-data-products',
+        'https://www.gov.uk/government/publications/companies-house-accreditation-to-information-fair-traders-scheme/public-task-copyright-and-crown-copyright',
       ],
       summary:
         'Public Data API реестра компаний Великобритании: поиск по коду отрасли SIC — число компаний для размера рынка.',
       conditions: [
-        'Подключать только после проверки лицензии данных',
+        'Ряды размера рынка ждут решения о хранении в фазе 05b: пока только каталог',
         'Не запрашивать должностных лиц; хранить только счётчики по SIC',
+        'Указывать Companies House как источник цифр',
       ],
     },
     cost: 'Бесплатно, ключ после регистрации',
@@ -763,11 +766,11 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     evidenceMarket: 'GB',
     defaultTrust: 'high',
     review: {
-      verdict: 'needs_review',
+      verdict: 'allowed',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
+      checkedOn: '2026-12-08',
       notes:
-        '30.11: gov.uk «Search the Companies House register»: «makes all of the public data we hold on companies available free of charge… You can also access this free data through our application program interface (API)». Developer Hub — «© Crown copyright»; Национальный архив: «The default licence for most Crown copyright … is the Open Government Licence». Явной лицензии на данные реестра нет — «по умолчанию» не равно «для этих данных».',
+        '8.12: gov.uk «Companies House data products» (обновлено 3.12.2026): «We impose no rules or requirements on how the information on the public register is used… You are responsible for complying with any applicable data protection, copyright and other legislation». «Our public task, copyright and Crown copyright»: «We place no restriction on how the information is used after purchase». Должностные лица — персональные данные: не запрашиваем.',
     },
   },
   {
@@ -1080,9 +1083,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-10-20',
+      checkedOn: '2026-12-08',
       notes:
-        'Условия (ред. 31.08.2026, через API сервера) запретов на чтение не содержат: «Anyone, or any computer, might access your Content via RSS aggregators… or index and store your Content in search engines and databases». Правила использования обещаны в декабре 2026; условия 2025 года запрещали автоматический сбор. Перепроверить в январе 2027.',
+        'Условия (ред. 31.08.2026, через API сервера; 8.12 новой редакции нет) запретов на чтение не содержат: «Anyone, or any computer, might access your Content via RSS aggregators… or index and store your Content in search engines and databases». Блог Mastodon: в декабре 2026 условия дополнят «dedicated Service Rules». Условия 2025 года запрещали автоматический сбор. Перепроверить после выхода правил.',
     },
   },
   {
@@ -1375,8 +1378,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'quora.com/about/tos отвечает 403 программам (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes:
+        'quora.com/about/tos и статья условий на help.quora.com отвечают 403 программам (8.12, снова). Условия не прочитаны.',
     },
   },
   {
@@ -1404,8 +1408,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'indiehackers.com/terms отвечает 403 программам (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes: 'indiehackers.com/terms отвечает 403 программам (8.12, снова). Условия не прочитаны.',
     },
   },
   {
@@ -1680,8 +1684,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'fred.stlouisfed.org закрыт сетью среды (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes:
+        'fred.stlouisfed.org закрыт сетью среды (8.12, снова); сам API api.stlouisfed.org доступен. Условия не прочитаны.',
     },
   },
   {
@@ -1922,12 +1927,16 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     },
     terms: {
       urls: [
+        'https://support.google.com/adspolicy/answer/13733850',
         'https://adstransparency.google.com/faq',
         'https://cloud.google.com/bigquery/public-data',
       ],
       summary:
-        'Объявления рекламодателей Google: кто и что рекламирует на рынке — контекст. Официальный доступ — публичный набор BigQuery; сайт не скрейпить.',
-      conditions: ['Подключать только после чтения условий набора данных'],
+        'Объявления рекламодателей Google: кто и что рекламирует на рынке. Через API — только реклама в ЕЭЗ; для рынков D-008 остаётся лишь сайт.',
+      conditions: [
+        'Не подключать: для рынков D-008 данных через API нет, а сайт — не API',
+        'Владелец смотрит рекламу конкурентов на сайте вручную и пишет заметку своими словами',
+      ],
     },
     cost: 'BigQuery: «The first 1 TB per month is free»; нужен проект Google Cloud',
     limits: { provider: 'Не проверено', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
@@ -1943,11 +1952,11 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     languages: ['en'],
     defaultTrust: 'medium',
     review: {
-      verdict: 'needs_review',
+      verdict: 'rejected',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
+      checkedOn: '2026-12-08',
       notes:
-        '30.11: adstransparency.google.com отвечает программам капчей Google; официального API и его условий не найдено. Условия не прочитаны.',
+        '8.12: справка Google «Ads transparency»: «Google provides API access to data about ads served in the EEA in the Ads Transparency Center»; «Google may provide regulators and self-regulatory organizations with API access … about ads served outside of the EEA». Для US, GB, CA, AU доступа через API нет; другой путь — скрейпинг сайта с капчей (§2.21). Ручной просмотр сайта владельцем — не источник системы.',
     },
   },
   {
@@ -2107,8 +2116,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'canada.ca закрыт сетью среды (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes: 'canada.ca закрыт сетью среды (8.12, снова). Условия не прочитаны.',
     },
   },
   {
@@ -2136,8 +2145,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'oecd.org отвечает 403 программам (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes:
+        'oecd.org отвечает 403 программам (8.12, снова); Data Explorer (data-explorer.oecd.org) ссылается на те же условия oecd.org/termsandconditions. Условия не прочитаны.',
     },
   },
   {
@@ -2211,17 +2221,19 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       urls: [
         'https://www.nhtsa.gov/nhtsa-datasets-and-apis',
         'https://www.nhtsa.gov/about-nhtsa/website-policies',
+        'https://catalog.data.gov/dataset/nhtsas-office-of-defects-investigation-odi-complaints-nhtsa-api',
+        'https://catalog.data.gov/harvest_record/1e41a901-14fc-4dc3-88bb-13bd81ab19ee/raw',
       ],
       summary:
         'Жалобы владельцев автомобилей в NHTSA (США): текст проблемы, компонент, марка и год — боли автомобильной ниши.',
       conditions: [
-        'Подключать только после чтения официальных условий',
+        'Коннектор — когда в плане появится автомобильная ниша (§2.15): API отдаёт жалобы по марке, модели и году',
         'Не хранить VIN, имена и контакты; текст жалобы — только после очистки',
       ],
     },
     cost: 'Бесплатно, без ключа',
     limits: {
-      provider: 'Лимиты в официальном тексте не прочитаны',
+      provider: 'Лимиты не опубликованы в прочитанных текстах; nhtsa.gov закрыт для программ',
       minIntervalMinutes: 1_440,
       maxItemsPerRun: 30,
     },
@@ -2239,10 +2251,11 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     evidenceMarket: 'US',
     defaultTrust: 'high',
     review: {
-      verdict: 'needs_review',
+      verdict: 'allowed',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-11-30',
-      notes: 'nhtsa.gov отвечает 403 программам (30.11, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-08',
+      notes:
+        "8.12: data.gov, запись DOT-81 «NHTSA's Office of Defects Investigation (ODI) - Complaints» — метаданные министерства транспорта США, издатель NHTSA: «license: http://www.usa.gov/publicdomain/label/1.0/», «accessLevel: public»; у записи «Complaints - NHTSA API» — «rights: public». Данные — общественное достояние США. Страницы nhtsa.gov отвечают 403 программам; лимиты API не прочитаны — свои лимиты вежливые.",
     },
   },
   {
@@ -2562,6 +2575,104 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       checkedOn: '2026-11-30',
       notes:
         'Справочник IG Hashtag Search: «Features: Instagram Public Content Access»; «You can query a maximum of 30 unique hashtags within a 7 day period». Platform Terms 3.a: запрещено «Processing Platform Data for purposes other than the applicable permitted purposes set forth in Meta’s Developer Docs». Нужно одобрение App Review.',
+    },
+  },
+  {
+    key: 'pinterest-trends',
+    name: 'Pinterest: тренды запросов (Trends API)',
+    siteUrl: 'https://trends.pinterest.com',
+    sourceKind: 'search_trends',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.pinterest.com/v5/trends/keywords',
+      authentication: 'oauth',
+    },
+    terms: {
+      urls: [
+        'https://developers.pinterest.com/docs/api/v5/trending_keywords-list/',
+        'https://developers.pinterest.com/terms/',
+        'https://policy.pinterest.com/en/developer-guidelines',
+      ],
+      summary:
+        'Растущие, месячные, годовые и сезонные запросы аудитории Pinterest по странам (US, CA, GB+IE, AU+NZ) и интересам — красота, дом, еда, мода: сигнал спроса для вертикалей.',
+      conditions: [
+        'Подключать только после письменного согласия Pinterest на хранение (письма достаточно)',
+        'Нужны бизнес-аккаунт, приложение разработчика и ссылка на политику конфиденциальности',
+        'Хранить только слова запросов и числа роста — не пины и не аккаунты',
+      ],
+    },
+    cost: 'Бесплатно; приложение разработчика Pinterest',
+    limits: {
+      provider: 'Категория лимитов trends_read; размер в прочитанных текстах не указан',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: [
+        'слова запросов',
+        'рост за неделю, месяц и год',
+        'тип тренда',
+        'доли по полу и возрасту',
+      ],
+      stored: [],
+    },
+    personalData: {
+      risk: 'low',
+      notes: 'Агрегаты по запросам; людей и аккаунтов в ответе нет.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'high',
+    review: {
+      verdict: 'needs_agreement',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-08',
+      notes:
+        'Developer and API Terms (ред. август 2026), п. 4: «you may not store any information accessed through the Materials without Pinterest’s express prior written consent». Developer Guidelines: «Instead, call the API each time you need to access information»; «platform insights, benchmarking, or competitor research features» — только «with explicit written authorization from Pinterest (email is sufficient)».',
+    },
+  },
+  {
+    key: 'etsy-open-api',
+    name: 'Etsy Open API v3',
+    siteUrl: 'https://www.etsy.com',
+    sourceKind: 'marketplace',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://openapi.etsy.com/v3',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://developers.etsy.com/documentation/', 'https://www.etsy.com/legal/api'],
+      summary:
+        'Товары и магазины Etsy: что продаётся в нишах подарков, декора и рукоделия — спрос для товарной вертикали.',
+      conditions: [
+        'Не подключать: новый ключ дают только продавцу для своего магазина, Commercial Access — только старым Personal Apps',
+        'Скрейпинг сайта запрещён условиями Etsy',
+      ],
+    },
+    cost: 'Бесплатно; нужен свой магазин Etsy',
+    limits: {
+      provider: 'Лимиты не изучались — источник не подходит',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 1,
+    },
+    dataFields: {
+      provided: ['объявления и цены', 'магазины', 'отзывы', 'избранное'],
+      stored: [],
+    },
+    personalData: {
+      risk: 'medium',
+      notes: 'Магазины часто ведут частные лица; в отзывах — имена покупателей.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'rejected',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-08',
+      notes:
+        'Документация Open API v3: «New apps are created as Seller Apps»; «Seller App Access is for your own shop use only»; «Commercial Access can only be requested by developers who already have an approved Personal App. Creating new Personal Apps is no longer available»; «Screen-scraping is not allowed». Изучать чужие товары через API нам нельзя. Полные условия etsy.com/legal/api — 403 программам.',
     },
   },
 ];
