@@ -86,6 +86,7 @@ describe('owner bot process', () => {
           'funnel',
           'economics',
           'cost',
+          'income',
           'portfolio',
           'stats',
           'review',

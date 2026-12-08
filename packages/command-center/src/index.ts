@@ -156,6 +156,20 @@ export {
   type CostReport,
 } from './economics.js';
 export {
+  createIncomeFlow,
+  INCOME_CHANNEL_LABELS,
+  INCOME_CHANNELS,
+  INCOME_PREFIX,
+  INCOME_USAGE,
+  incomeDescription,
+  MAX_RECORDED_INCOME_USD,
+  parseIncomeReport,
+  type IncomeChannel,
+  type IncomeFlow,
+  type IncomeFlowDeps,
+  type IncomeReport,
+} from './income.js';
+export {
   applyExperimentLaunchDecision,
   ARTIFACT_LABELS,
   CHECK_LABELS,
