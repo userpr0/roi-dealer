@@ -15,6 +15,8 @@ import type {
   LibraryVertical,
   MediaAsset,
   Property,
+  Client,
+  Engagement,
   Opportunity,
   OpportunityId,
   Pain,
@@ -55,6 +57,8 @@ import {
   libraryVerticalsTable,
   mediaAssetsTable,
   propertiesTable,
+  clientsTable,
+  engagementsTable,
   opportunitiesTable,
   painsTable,
   principalsTable,
@@ -98,6 +102,21 @@ export interface Repositories {
   readonly libraryTopics: VersionedRepository<LibraryTopic>;
   /** The owner's own real estate (phase 36). */
   readonly properties: PropertyRepository;
+  readonly clients: ClientRepository;
+  readonly engagements: EngagementRepository;
+}
+
+export interface ClientRepository extends VersionedRepository<Client> {
+  /** Clients by status, newest change first; at most 100. */
+  listByStatuses(statuses: readonly Client['status'][]): Promise<Client[]>;
+  getByCode(code: string): Promise<Client | undefined>;
+  /** The number of the next client code (`C-0001` is 1). */
+  nextNumber(): Promise<number>;
+}
+
+export interface EngagementRepository extends VersionedRepository<Engagement> {
+  /** The work of these clients, oldest first. */
+  listByClients(ids: readonly string[]): Promise<Engagement[]>;
 }
 
 export interface PropertyRepository extends VersionedRepository<Property> {
@@ -249,6 +268,41 @@ export function createRepositories(executor: Executor, context: WriteContext = {
         translated(async () => {
           const rows = await executor<Row[]>`select * from properties where slug = ${slug}`;
           return (await readRows(executor, propertiesTable, rows))[0];
+        }),
+    },
+    clients: {
+      ...createVersionedRepository(executor, clientsTable, context),
+      listByStatuses: (statuses) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`
+            select * from clients where status in ${executor([...statuses])}
+            order by updated_at desc, id limit 100
+          `;
+          return readRows(executor, clientsTable, rows);
+        }),
+      getByCode: (code) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`select * from clients where code = ${code}`;
+          return (await readRows(executor, clientsTable, rows))[0];
+        }),
+      nextNumber: () =>
+        translated(async () => {
+          const rows = await executor<{ next: number }[]>`
+            select coalesce(max(substring(code from 3)::integer), 0) + 1 as next from clients
+          `;
+          return Number(rows[0]?.next ?? 1);
+        }),
+    },
+    engagements: {
+      ...createVersionedRepository(executor, engagementsTable, context),
+      listByClients: (ids) =>
+        translated(async () => {
+          if (ids.length === 0) return [];
+          const rows = await executor<Row[]>`
+            select * from engagements where client_id = any(${[...ids]}::uuid[])
+            order by created_at, id
+          `;
+          return readRows(executor, engagementsTable, rows);
         }),
     },
     checkouts: {

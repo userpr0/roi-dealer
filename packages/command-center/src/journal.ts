@@ -42,6 +42,8 @@ export function isHistoryEvent(event: StoredEvent): boolean {
     case 'system_control':
     case 'principal':
     case 'property': // The owner's own objects (phase 36): added, listed, sold, withdrawn.
+    case 'client': // Agency clients (phase 20c): added, won, lost — the code only, no contacts.
+    case 'engagement':
     case 'checkout':
       return true;
     case 'experiment': {

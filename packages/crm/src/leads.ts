@@ -164,7 +164,10 @@ const DAY_MS = 86_400_000;
  * `LEAD_RETENTION_DAYS` after their test ended. The kill switch comes first.
  */
 export async function purgeExpiredContacts(options: {
-  readonly database: Pick<Database, 'repositories' | 'leadContacts' | 'properties' | 'transaction'>;
+  readonly database: Pick<
+    Database,
+    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'transaction'
+  >;
   readonly logger: Logger;
   readonly now: () => number;
 }): Promise<{ readonly erased: number }> {
@@ -186,6 +189,12 @@ export async function purgeExpiredContacts(options: {
     LEAD_RETENTION,
   );
   if (phones > 0) logger.info('object lead phones erased', { erased: phones });
+  // Phase 20c: contacts of lost and done agency clients go after their periods (D-048).
+  const clientContacts = await database.clients.purgeContacts(
+    toTimestamp(new Date(nowMs)),
+    LEAD_RETENTION,
+  );
+  if (clientContacts > 0) logger.info('client contacts erased', { erased: clientContacts });
   const expired = await database.leadContacts.expired(cutoff, LEAD_RETENTION);
   if (expired.length === 0) return { erased: 0 };
   const at = toTimestamp(new Date(nowMs));
@@ -206,7 +215,10 @@ export interface LeadRetention {
 
 /** The retention period on a schedule (PHASE 20): every 6 hours by default. */
 export function createLeadRetention(options: {
-  readonly database: Pick<Database, 'repositories' | 'leadContacts' | 'properties' | 'transaction'>;
+  readonly database: Pick<
+    Database,
+    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'transaction'
+  >;
   readonly logger: Logger;
   readonly intervalMs?: number;
   readonly now?: () => number;

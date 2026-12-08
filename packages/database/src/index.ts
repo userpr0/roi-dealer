@@ -112,6 +112,8 @@ export {
   type SourceRepository,
   type CheckoutRepository,
   type PropertyRepository,
+  type ClientRepository,
+  type EngagementRepository,
   type LeadRepository,
   type MediaAssetRepository,
 } from './repositories.js';
@@ -236,3 +238,11 @@ export {
   type PropertyPhotoInfo,
   type PropertyQueries,
 } from './properties.js';
+export {
+  createClientQueries,
+  emailHash,
+  type ClientContact,
+  type ClientFunnelCount,
+  type ClientQueries,
+  type ClientRevenue,
+} from './clients.js';

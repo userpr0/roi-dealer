@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   addMoney,
+  clientCodeSchema,
   formatUsd,
   hasContactOrLink,
   recordRevenueEntry,
@@ -10,6 +11,7 @@ import {
   toTimestamp,
   usd,
   type Actor,
+  type ClientId,
   type Money,
   type Timestamp,
 } from '@roi-dealer/domain';
@@ -58,8 +60,8 @@ const CHANNEL_WORDS: Readonly<Record<string, IncomeChannel>> = {
 };
 
 export const INCOME_USAGE = [
-  '💰 Записать доход: /income <сумма> <канал> <за что>',
-  'Например: /income 120 fiverr лендинг для кофейни',
+  '💰 Записать доход: /income <сумма> <канал> [код клиента] <за что>',
+  'Например: /income 120 fiverr лендинг для кофейни или /income 120 fiverr C-0001 лендинг',
   'Каналы: fiverr, upwork, прямой, партнёрка, другое.',
   'Сумма — сколько пришло вам в $, после комиссии площадки.',
   'Без имён, почты, телефонов и ссылок клиента.',
@@ -69,6 +71,8 @@ export interface IncomeReport {
   readonly amount: Money;
   readonly channel: IncomeChannel;
   readonly description: string;
+  /** The agency client this money came from (phase 20c), when the owner named one. */
+  readonly clientCode?: string | undefined;
 }
 
 /** Parses `/income` arguments, or explains what is wrong (in Russian, for the owner). */
@@ -83,7 +87,9 @@ export function parseIncomeReport(args: string): IncomeReport | string {
   if (channel === undefined) {
     return `Не знаю канал «${shorten(rawChannel ?? '', 30)}».\n\n${INCOME_USAGE}`;
   }
-  const description = rest.join(' ').trim();
+  const code = clientCodeSchema.safeParse((rest[0] ?? '').toUpperCase());
+  const words = code.success ? rest.slice(1) : rest;
+  const description = words.join(' ').trim();
   if (description === '') return `Напишите, за что доход.\n\n${INCOME_USAGE}`;
   if (hasContactOrLink(description)) {
     return `Без почты, телефонов и ссылок клиента — это персональные данные.\n\n${INCOME_USAGE}`;
@@ -92,6 +98,7 @@ export function parseIncomeReport(args: string): IncomeReport | string {
     amount: usd(Math.round(value * 100)),
     channel,
     description: shorten(description, 400),
+    ...(code.success ? { clientCode: code.data } : {}),
   };
 }
 
@@ -108,6 +115,7 @@ export interface IncomeFlow {
 
 interface PendingIncome {
   readonly report: IncomeReport;
+  readonly clientId?: ClientId | undefined;
   readonly expiresAtMs: number;
 }
 
@@ -120,7 +128,7 @@ export function createIncomeFlow(deps: IncomeFlowDeps): IncomeFlow {
   const pending = new Map<string, PendingIncome>();
   const nowMs = (): number => timestampMs(deps.now());
 
-  function remember(report: IncomeReport): string {
+  function remember(report: IncomeReport, clientId?: ClientId): string {
     const current = nowMs();
     for (const [nonce, item] of pending) {
       if (item.expiresAtMs <= current) pending.delete(nonce);
@@ -131,7 +139,7 @@ export function createIncomeFlow(deps: IncomeFlowDeps): IncomeFlow {
       pending.delete(oldest);
     }
     const nonce = randomBytes(8).toString('hex');
-    pending.set(nonce, { report, expiresAtMs: current + CONFIRMATION_TTL_MS });
+    pending.set(nonce, { report, clientId, expiresAtMs: current + CONFIRMATION_TTL_MS });
     return nonce;
   }
 
@@ -151,12 +159,20 @@ export function createIncomeFlow(deps: IncomeFlowDeps): IncomeFlow {
         await context.reply(report);
         return;
       }
+      const client =
+        report.clientCode === undefined
+          ? undefined
+          : await deps.database.repositories.clients.getByCode(report.clientCode);
+      if (report.clientCode !== undefined && client === undefined) {
+        await context.reply(`Клиента ${report.clientCode} нет. Список — /clients.`);
+        return;
+      }
       const after = addMoney(await monthReceived(), report.amount);
-      const nonce = remember(report);
+      const nonce = remember(report, client?.id);
       await context.reply(
         [
           '💰 Записать доход?',
-          `${INCOME_CHANNEL_LABELS[report.channel]} · ${formatUsd(report.amount)} · «${shorten(report.description, 120)}»`,
+          `${INCOME_CHANNEL_LABELS[report.channel]}${report.clientCode === undefined ? '' : ` · ${report.clientCode}`} · ${formatUsd(report.amount)} · «${shorten(report.description, 120)}»`,
           `Оплат за месяц станет ${formatUsd(after)}.`,
           '',
           'Подтверждение действует 10 минут.',
@@ -183,7 +199,7 @@ export function createIncomeFlow(deps: IncomeFlowDeps): IncomeFlow {
         return;
       }
       const actor = deps.owner(context.userId);
-      const { report } = confirmation;
+      const { report, clientId } = confirmation;
       const { outcome } = await deps.database.command(
         {
           name: 'economics.income',
@@ -199,7 +215,7 @@ export function createIncomeFlow(deps: IncomeFlowDeps): IncomeFlow {
               customers: 1,
               description: incomeDescription(report),
               receivedAt: at,
-              allocation: {},
+              allocation: clientId === undefined ? {} : { clientId },
             },
             { id: revenueEntryIdSchema.parse(uuidv7()), actor, at },
           );

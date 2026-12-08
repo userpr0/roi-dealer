@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { immutableMeta, immutableMetaShape, parseEntity, type CreateContext } from '../entity.js';
 import { addMoney, positiveMoneySchema, subtractMoney, ZERO_USD, type Money } from '../money.js';
 import {
+  clientIdSchema,
   experimentIdSchema,
   hypothesisIdSchema,
   opportunityIdSchema,
@@ -29,6 +30,8 @@ const newRevenueEntryShape = {
     opportunityId: opportunityIdSchema.optional(),
     hypothesisId: hypothesisIdSchema.optional(),
     experimentId: experimentIdSchema.optional(),
+    /** The agency client this money came from (phase 20c, ADR-0020). */
+    clientId: clientIdSchema.optional(),
   }),
   /** Corrections are new entries (§2.2): a reversal cancels the referenced entry. */
   reversalOf: revenueEntryIdSchema.optional(),

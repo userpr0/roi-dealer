@@ -346,8 +346,8 @@ export interface ForgetFlow {
 
 export const FORGET_USAGE =
   '🗑 Удалить данные человека по его просьбе: /forget anna@example.com — почта из всех тестов; ' +
-  '/forget 067 123 45 67 — телефон из заявок объектов. С подтверждением; заявки останутся в ' +
-  'цифрах без контакта.';
+  '/forget 067 123 45 67 — телефон из заявок объектов. Почта удаляется и из контактов клиентов ' +
+  'агентства и больше не получит писем. С подтверждением; заявки останутся в цифрах без контакта.';
 
 /**
  * /forget <email>: a person's deletion request (GDPR, UK GDPR). The email waits in memory for
@@ -369,7 +369,8 @@ export function createForgetFlow(deps: LeadFlowDeps): ForgetFlow {
       const count =
         email === undefined
           ? await deps.database.properties.phoneLeads(phone ?? '', actor)
-          : (await deps.database.leadContacts.leadsByEmail(email, actor)).length;
+          : (await deps.database.leadContacts.leadsByEmail(email, actor)).length +
+            (await deps.database.clients.countByEmail(email, actor));
       if (count === 0) {
         await context.reply(
           email === undefined
@@ -420,12 +421,17 @@ export function createForgetFlow(deps: LeadFlowDeps): ForgetFlow {
           idempotencyKey: `tg-callback-${context.callbackQueryId}`,
           correlationId: `tg-update-${String(context.updateId)}`,
         },
-        async (scope) => ({
-          erased:
-            confirmation.email === undefined
-              ? await scope.properties.forgetPhone(confirmation.phone ?? '', actor)
-              : await forgetEmail(scope, confirmation.email, actor, deps.now()),
-        }),
+        async (scope) => {
+          if (confirmation.email === undefined) {
+            return { erased: await scope.properties.forgetPhone(confirmation.phone ?? '', actor) };
+          }
+          // Phase 20c: the agency's contacts too, and the email never gets a letter again.
+          const clients = await scope.clients.forgetEmail(confirmation.email, actor);
+          await scope.clients.refuse(confirmation.email, actor, deps.now());
+          return {
+            erased: clients + (await forgetEmail(scope, confirmation.email, actor, deps.now())),
+          };
+        },
       );
       if (nonce !== undefined) pending.delete(nonce);
       context.logger.info('lead contacts erased on request', { erased: result.erased });

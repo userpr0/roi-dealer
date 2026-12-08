@@ -21,6 +21,7 @@ import { createWatchlistQueries, type WatchlistQueries } from './watchlist.js';
 import { createSeekQueries, type SeekQueries } from './seek.js';
 import { createLibraryQueries, type LibraryQueries } from './library.js';
 import { createPropertyQueries, type PropertyQueries } from './properties.js';
+import { createClientQueries, type ClientQueries } from './clients.js';
 import { createServiceWatch, type ServiceWatch } from './services.js';
 import { createFunnelLog, type FunnelLog } from './experiments.js';
 import { createStatsQueries, type StatsQueries } from './stats.js';
@@ -87,6 +88,8 @@ export interface TransactionScope {
   readonly library: LibraryQueries;
   /** Photos, funnel and lead phones of own objects (phase 36). */
   readonly properties: PropertyQueries;
+  /** Contacts, refusals and numbers of agency clients (phase 20c). */
+  readonly clients: ClientQueries;
 }
 
 export interface TransactionOptions {
@@ -158,6 +161,8 @@ export interface Database {
   readonly library: LibraryQueries;
   /** Photos, funnel and lead phones of own objects (phase 36). */
   readonly properties: PropertyQueries;
+  /** Contacts, refusals and numbers of agency clients (phase 20c). */
+  readonly clients: ClientQueries;
   /** Runs `work` in one transaction; it commits when `work` resolves and rolls back when it throws. */
   transaction<T>(
     work: (scope: TransactionScope) => Promise<T>,
@@ -214,6 +219,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     seek: createSeekQueries(tx),
     library: createLibraryQueries(tx),
     properties: createPropertyQueries(tx),
+    clients: createClientQueries(tx),
   };
 }
 
@@ -288,6 +294,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     seek: createSeekQueries(sql),
     library: createLibraryQueries(sql),
     properties: createPropertyQueries(sql),
+    clients: createClientQueries(sql),
 
     transaction: (work, transactionOptions = {}) =>
       recordingDenials(transactionOptions, (context) =>
