@@ -13,7 +13,12 @@ import {
   type MarketContextOutput,
 } from '@roi-dealer/agents';
 import { createAiRuntime, createAnthropicProvider, type AiRuntime } from '@roi-dealer/ai-runtime';
-import { agentsText, ensureAccessRequest, opportunitiesText } from '@roi-dealer/command-center';
+import {
+  agentsText,
+  ensureAccessRequest,
+  opportunitiesText,
+  radarText,
+} from '@roi-dealer/command-center';
 import type { Database } from '@roi-dealer/database';
 import {
   approvePrincipal,
@@ -391,6 +396,79 @@ describe('the research agent finds more posts about a pain (PHASE 10)', () => {
     expect(topic).toMatchObject({ query: 'escrow for freelancers', evidence: 0 });
     await expect(context(research())).resolves.toBe('idle');
     expect(hn.searches.slice(before)).toEqual(['escrow for freelancers']);
+  });
+
+  it('searches the scout topics of the verticals at most once a day (phase 06b)', async () => {
+    await db.verticals.addTopic({
+      vertical: 'small-business-ai',
+      market: 'US',
+      query: 'invoice reminders tool',
+      actorId: 'telegram:1',
+    });
+    expect(
+      await db.verticals.addTopic({
+        vertical: 'small-business-ai',
+        market: 'US',
+        query: 'invoice reminders tool',
+        actorId: 'telegram:1',
+      }),
+    ).toBe(false);
+    hn.answerSearch(() => []);
+    const before = hn.searches.length;
+    await expect(context(research())).resolves.toBe('done');
+    expect(hn.searches.slice(before)).toEqual(['invoice reminders tool']);
+    // The same day the topic waits; the next day it is searched again.
+    await expect(context(research())).resolves.toBe('idle');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    expect((await db.verticals.dueTopics(tomorrow, 5)).map((topic) => topic.query)).toEqual([
+      'invoice reminders tool',
+    ]);
+    const [topic] = await db.verticals.topics({ vertical: 'small-business-ai', market: 'US' });
+    expect(topic).toMatchObject({ runs: 1, evidence: 0 });
+
+    // Tomorrow the topic brings a post; its pain shows on the radar of the vertical.
+    hn.publish(
+      [
+        {
+          id: 7101,
+          type: 'story',
+          by: 'author_s',
+          time: Math.floor(Date.now() / 1_000) - 600,
+          title: 'Ask HN: How do you remind clients about unpaid invoices?',
+        },
+      ],
+      [],
+    );
+    hn.answerSearch((query) => (query === 'invoice reminders tool' ? [7101] : []));
+    await expect(
+      runAgent(research(), {
+        database: db,
+        logger,
+        runtime,
+        ensureAccess: ensureAccessRequest,
+        now: () => Date.now() + 86_400_000,
+        signal: new AbortController().signal,
+      }),
+    ).resolves.toBe('done');
+    const [run] = await db.sql<{ snapshot_id: string; evidence: number }[]>`
+      select snapshot_id, evidence from vertical_topic_runs where run_day = ${tomorrow}::date`;
+    expect(run?.evidence).toBe(1);
+    const [found] = await db.sql<{ id: string }[]>`
+      select id from evidence where snapshot_id = ${run?.snapshot_id ?? null}`;
+    const evidence = await db.repositories.evidence.getById(evidenceIdSchema.parse(found?.id));
+    const pain = await painOf(
+      'Owners forget to send invoice reminders',
+      evidence ?? expect.unreachable(),
+    );
+    expect(
+      (await db.verticals.radarPains('small-business-ai', 'US', 5)).map((row) => row.id),
+    ).toEqual([pain.id]);
+    expect(await db.verticals.radarPains('beauty', 'US', 5)).toEqual([]);
+    const radar = await radarText(db, 'us small-business-ai');
+    expect(radar).toContain('📡 Радар US · AI-инструменты и деньги малого бизнеса');
+    expect(radar).toContain('⚠️ Ограниченная вертикаль: без обещаний дохода');
+    expect(radar).toContain('• «invoice reminders tool» — поисков 2, найдено 1');
+    expect(radar).toContain('1. Owners forget to send invoice reminders');
   });
 
   it('refuses a search on a source whose catalog entry has no search', async () => {

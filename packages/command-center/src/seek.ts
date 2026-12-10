@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { timestampMs, type Actor, type Timestamp } from '@roi-dealer/domain';
+import { timestampMs, verticalOf, VERTICALS, type Actor, type Timestamp } from '@roi-dealer/domain';
 import type { Database } from '@roi-dealer/database';
 import { callbackButton, type CallbackContext, type CommandContext } from '@roi-dealer/telegram';
 import { CONFIRMATION_TTL_MS } from './kill-switch.js';
@@ -11,8 +11,39 @@ import { CONFIRMATION_TTL_MS } from './kill-switch.js';
  */
 
 export const SEEK_PREFIX = 'sk';
-export const SEEK_USAGE =
-  'Тема поиска: /seek escrow for freelancers — 2–5 английских слов (источники англоязычные).';
+export const SEEK_USAGE = [
+  'Тема поиска: /seek escrow for freelancers — 2–5 английских слов (источники англоязычные), один поиск.',
+  `Ищейка вертикали — каждый день: /seek <вертикаль> [us|gb|ca|au] <слова>, например /seek small-business-ai invoice reminders. Вертикали: ${VERTICALS.map((vertical) => vertical.key).join(', ')}.`,
+].join('\n');
+const MARKETS: Readonly<Record<string, string>> = {
+  us: 'US',
+  gb: 'GB',
+  uk: 'GB',
+  ca: 'CA',
+  au: 'AU',
+};
+
+export interface SeekRequest {
+  readonly query: string;
+  /** A scout topic of a vertical (phase 06b); absent for a one-off topic. */
+  readonly vertical?: string | undefined;
+  readonly market?: string | undefined;
+}
+
+/** The owner's /seek words: a vertical scout topic when the first word is a vertical key. */
+export function parseSeek(text: string): SeekRequest | undefined {
+  const [first = '', second = '', ...rest] = text.trim().split(/\s+/);
+  const vertical = verticalOf(first.toLowerCase());
+  if (vertical === undefined) {
+    const query = seekQuery(text);
+    return query === undefined ? undefined : { query };
+  }
+  const market = MARKETS[second.toLowerCase()];
+  const query = seekQuery((market === undefined ? [second, ...rest] : rest).join(' '));
+  return query === undefined
+    ? undefined
+    : { query, vertical: vertical.key, market: market ?? 'US' };
+}
 const MIN_WORDS = 2;
 const MAX_WORDS = 5;
 const MAX_CHARS = 60;
@@ -33,17 +64,37 @@ export function seekQuery(text: string): string | undefined {
     : query;
 }
 
-export async function seekListText(database: Pick<Database, 'seek'>): Promise<string> {
-  const topics = await database.seek.list(SHOWN);
-  if (topics.length === 0) return `🔎 Тем поиска нет.\n${SEEK_USAGE}`;
-  return [
-    '🔎 Темы поиска:',
-    ...topics.map(
-      (topic) =>
-        `• «${topic.query}» — ${topic.evidence === undefined ? 'ждёт агента исследований' : `найдено ${String(topic.evidence)}`}`,
-    ),
-    'Найденное идёт обычным путём: боли → оценка → ваше решение.',
-  ].join('\n');
+export async function seekListText(
+  database: Pick<Database, 'seek' | 'verticals'>,
+): Promise<string> {
+  const [topics, scouts] = await Promise.all([
+    database.seek.list(SHOWN),
+    database.verticals.topics(),
+  ]);
+  if (topics.length === 0 && scouts.length === 0) return `🔎 Тем поиска нет.\n${SEEK_USAGE}`;
+  const lines: string[] = [];
+  if (scouts.length > 0) {
+    lines.push(
+      '🐕 Ищейки вертикалей (каждый день):',
+      ...scouts
+        .slice(0, SHOWN)
+        .map(
+          (topic) =>
+            `• ${topic.vertical} · ${topic.market} · «${topic.query}» — поисков ${String(topic.runs)}, найдено ${String(topic.evidence)}`,
+        ),
+    );
+  }
+  if (topics.length > 0) {
+    lines.push(
+      '🔎 Разовые темы:',
+      ...topics.map(
+        (topic) =>
+          `• «${topic.query}» — ${topic.evidence === undefined ? 'ждёт агента исследований' : `найдено ${String(topic.evidence)}`}`,
+      ),
+    );
+  }
+  lines.push('Найденное идёт обычным путём: боли → оценка → ваше решение. Радар — /radar.');
+  return lines.join('\n');
 }
 
 export interface SeekFlowDeps {
@@ -58,7 +109,7 @@ export interface SeekFlow {
 }
 
 export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
-  const pending = new Map<string, { query: string; expiresAtMs: number }>();
+  const pending = new Map<string, SeekRequest & { expiresAtMs: number }>();
   const nowMs = (): number => timestampMs(deps.now());
 
   return {
@@ -67,8 +118,8 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
         await context.reply(await seekListText(deps.database));
         return;
       }
-      const query = seekQuery(context.args);
-      if (query === undefined) {
+      const request = parseSeek(context.args);
+      if (request === undefined) {
         await context.reply(`⛔ ${SEEK_USAGE}`);
         return;
       }
@@ -80,9 +131,11 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
         pending.delete(oldest);
       }
       const nonce = randomBytes(8).toString('hex');
-      pending.set(nonce, { query, expiresAtMs: current + CONFIRMATION_TTL_MS });
+      pending.set(nonce, { ...request, expiresAtMs: current + CONFIRMATION_TTL_MS });
       await context.reply(
-        `🔎 Искать «${query}»? Агент исследований поищет в следующий запуск в разрешённых источниках. Подтверждение действует 10 минут.`,
+        request.vertical === undefined
+          ? `🔎 Искать «${request.query}»? Агент исследований поищет в следующий запуск в разрешённых источниках. Подтверждение действует 10 минут.`
+          : `🐕 Ищейка ${request.vertical} · ${request.market ?? 'US'}: «${request.query}» — искать каждый день в разрешённых источниках? Подтверждение действует 10 минут.`,
         [
           [
             callbackButton('🔎 Искать', `${SEEK_PREFIX}:y:${nonce}`),
@@ -106,23 +159,39 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
         return;
       }
       const actor = deps.owner(context.userId);
-      await deps.database.command(
+      const { result } = await deps.database.command(
         {
           name: 'seek.add',
           idempotencyKey: `tg-callback-${context.callbackQueryId}`,
           correlationId: `tg-update-${String(context.updateId)}`,
         },
         async (scope) => {
+          if (confirmation.vertical !== undefined) {
+            const added = await scope.verticals.addTopic({
+              vertical: confirmation.vertical,
+              market: confirmation.market ?? 'US',
+              query: confirmation.query,
+              actorId: actor.id,
+              correlationId: `tg-update-${String(context.updateId)}`,
+            });
+            return { added };
+          }
           await scope.seek.add({
             query: confirmation.query,
             actorId: actor.id,
             correlationId: `tg-update-${String(context.updateId)}`,
           });
-          return { query: confirmation.query };
+          return { added: true };
         },
       );
       pending.delete(nonce ?? '');
-      await context.edit(`🔎 Тема «${confirmation.query}» записана. Итог — /seek.`);
+      await context.edit(
+        confirmation.vertical === undefined
+          ? `🔎 Тема «${confirmation.query}» записана. Итог — /seek.`
+          : `🐕 Ищейка ${confirmation.vertical} · ${confirmation.market ?? 'US'}: «${confirmation.query}» ${
+              result.added ? 'записана' : 'уже была'
+            }. Итог — /seek, радар — /radar.`,
+      );
     },
   };
 }

@@ -48,6 +48,23 @@ describe('owner buttons through the router of the bot', () => {
     expect(await db.seek.list(5)).toHaveLength(1);
   });
 
+  it('/seek with a vertical records a daily scout topic (phase 06b)', async () => {
+    const chat = ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
+    await chat.send('/seek small-business-ai late invoice follow up');
+    expect(chat.last()?.text).toContain(
+      '🐕 Ищейка small-business-ai · US: «late invoice follow up»',
+    );
+    await chat.press(
+      chat.buttons().find((data) => data.startsWith('sk:y:')) ?? expect.unreachable(),
+    );
+    expect(chat.last()?.text).toContain('записана. Итог — /seek, радар — /radar.');
+    expect((await db.verticals.topics()).map((topic) => topic.query)).toContain(
+      'late invoice follow up',
+    );
+    await chat.send('/radar us small-business-ai');
+    expect(chat.last()?.text).toContain('• «late invoice follow up» — поисков 0, найдено 0');
+  });
+
   it('/seek cancel records nothing', async () => {
     const chat = ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
     await chat.send('/seek dental billing software');

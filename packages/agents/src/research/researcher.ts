@@ -105,6 +105,34 @@ export function researcherAgent(options: ResearcherOptions): AgentDefinition {
         );
         searched += 1;
       }
+      // The vertical scouts (phase 06b): each topic at most once a day, after the owner's topics.
+      const day = new Date(context.now()).toISOString().slice(0, 10);
+      const scoutTopics =
+        batch - searched > 0 ? await database.verticals.dueTopics(day, batch - searched) : [];
+      for (const topic of scoutTopics) {
+        if (context.signal.aborted) break;
+        const collected = await collectEvidence(options.search, {
+          database,
+          logger,
+          now: context.now,
+          redactNames: options.redactNames,
+          signal: context.signal,
+          query: topic.query,
+        });
+        if (collected.status === 'skipped' && collected.reason !== 'nothing_new') {
+          logger.info('scout topic search stopped: the source is not available', {
+            reason: collected.reason,
+          });
+          return { outcome: 'done', processed: searched };
+        }
+        await database.verticals.recordRun({
+          topicId: topic.id,
+          day,
+          evidence: collected.status === 'collected' ? collected.evidenceCount : 0,
+          snapshotId: collected.status === 'collected' ? collected.snapshotId : undefined,
+        });
+        searched += 1;
+      }
       const pains =
         batch - searched > 0
           ? await database.agentWork.pendingPains({

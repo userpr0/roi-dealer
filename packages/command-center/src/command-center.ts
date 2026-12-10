@@ -39,6 +39,7 @@ import { ALLOCATE_PREFIX, createAllocateFlow } from './allocate.js';
 import { createModelsFlow, MODELS_PREFIX } from './models.js';
 import { createWatchlistFlow, WATCHLIST_PREFIX } from './watchlist.js';
 import { createSeekFlow, SEEK_PREFIX } from './seek.js';
+import { radarText } from './radar.js';
 import { createLibraryFlow, LIBRARY_PREFIX } from './library.js';
 import { createPropertyFlow, PROPERTY_PREFIX } from './properties.js';
 import { audienceText } from './audience.js';
@@ -180,6 +181,7 @@ const DESCRIPTIONS = {
   models: 'Модели AI: паспорт, допуск, претенденты по эталонам',
   watchlist: 'Лист наблюдения: отсечённое, которое снова растёт',
   seek: 'Тема поиска для агента исследований',
+  radar: 'Радар вертикали: ищейки и главные боли',
   library: 'Библиотека: вертикаль → проект → тема',
   property: 'Добавить свой объект недвижимости (анкета)',
   properties: 'Свои объекты: продажа, торг, сделка, снятие',
@@ -476,6 +478,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('models', 'status.read', modelFlow.models),
       command('watchlist', 'research.read', watch.watchlist),
       command('seek', 'research.read', seeker.seek),
+      command('radar', 'research.read', async (context) =>
+        context.reply(await radarText(database, context.args)),
+      ),
       command('library', 'research.read', libraryFlow.library),
       command('property', 'property.manage', propertyFlow.property),
       command('properties', 'property.manage', propertyFlow.properties),
