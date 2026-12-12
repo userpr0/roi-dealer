@@ -479,7 +479,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('watchlist', 'research.read', watch.watchlist),
       command('seek', 'research.read', seeker.seek),
       command('radar', 'research.read', async (context) =>
-        context.reply(await radarText(database, context.args)),
+        context.reply(await radarText(database, context.args, nowMs())),
       ),
       command('library', 'research.read', libraryFlow.library),
       command('property', 'property.manage', propertyFlow.property),

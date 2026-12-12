@@ -25,6 +25,8 @@ export interface FakeHackerNews {
   readonly searchUrl: string;
   /** The `query` of every search, in order. */
   readonly searches: readonly string[];
+  /** The `query` of every search by date (`search_by_date`), in order. */
+  readonly datedSearches: readonly string[];
   /** Replaces the Ask HN list (ids in ranking order) and adds the items. */
   publish(items: readonly FakeItem[], askIds?: readonly number[]): void;
   /** Ids of the Ask HN stories a search returns, by its words; default: none. */
@@ -46,6 +48,7 @@ export async function startFakeHackerNews(): Promise<FakeHackerNews> {
   let askIds: number[] = [];
   let failure: number | undefined;
   const searches: string[] = [];
+  const datedSearches: string[] = [];
   let search: (query: string) => readonly number[] = () => [];
 
   const respond = (res: ServerResponse, status: number, value: unknown): void => {
@@ -67,12 +70,21 @@ export async function startFakeHackerNews(): Promise<FakeHackerNews> {
       return;
     }
     const url = new URL(path, 'http://fake');
-    if (url.pathname === '/api/v1/search') {
+    if (url.pathname === '/api/v1/search' || url.pathname === '/api/v1/search_by_date') {
       const query = url.searchParams.get('query') ?? '';
       searches.push(query);
-      const hits = search(query).flatMap((id) => {
+      // search_by_date: `numericFilters=created_at_i>N`, newest first, as Algolia answers.
+      const byDate = url.pathname.endsWith('search_by_date');
+      if (byDate) datedSearches.push(query);
+      const after = Number(
+        /^created_at_i>(\d+)$/.exec(url.searchParams.get('numericFilters') ?? '')?.[1] ?? -1,
+      );
+      const found = search(query).flatMap((id) => {
         const item = items.get(id);
-        if (item === undefined) return [];
+        return item === undefined || (byDate && (item.time ?? 0) <= after) ? [] : [item];
+      });
+      if (byDate) found.sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
+      const hits = found.flatMap((item) => {
         return [
           {
             objectID: String(item.id),
@@ -106,6 +118,7 @@ export async function startFakeHackerNews(): Promise<FakeHackerNews> {
     requests,
     bodies,
     searches,
+    datedSearches,
     answerSearch(answer) {
       search = answer;
     },

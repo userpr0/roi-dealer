@@ -182,7 +182,7 @@ export {
   type ClientsFlow,
   type ClientsFlowDeps,
 } from './clients.js';
-export { parseRadar, RADAR_USAGE, radarText } from './radar.js';
+export { parseRadar, RADAR_USAGE, radarText, weeklyRadarText } from './radar.js';
 export {
   applyExperimentLaunchDecision,
   ARTIFACT_LABELS,
@@ -317,6 +317,7 @@ export {
   SEEK_PREFIX,
   SEEK_USAGE,
   seekListText,
+  shelfMark,
   seekQuery,
   parseSeek,
   type SeekRequest,

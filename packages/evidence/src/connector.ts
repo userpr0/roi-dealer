@@ -22,6 +22,11 @@ export interface FetchRequest {
   readonly signal?: AbortSignal | undefined;
   /** Words to search for (PHASE 10); only search connectors take it. */
   readonly query?: string | undefined;
+  /**
+   * With `query`: only items published after this moment, newest first (the hot topics of the
+   * vertical scouts, D-052). Without it a search ranks by relevance.
+   */
+  readonly since?: Timestamp | undefined;
 }
 
 export interface ConnectorRun {
