@@ -1,5 +1,6 @@
 import type { AgentRunOutcome, AgentStop } from '@roi-dealer/database';
 import { DomainError, toTimestamp } from '@roi-dealer/domain';
+import { agentModuleKey, assertModuleOn } from '@roi-dealer/modules';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
   assertAgentsRunning,
@@ -13,11 +14,12 @@ export interface RunnerDeps extends AgentContext {
   readonly ensureAccess: EnsureAccess;
 }
 
-/** `paused`: the kill switch was on, nothing was done or recorded. */
+/** `paused`: the kill switch or the agent's own switch was off, nothing was done or recorded. */
 export type RunResult = AgentRunOutcome | 'paused';
 
 const isPaused = (error: unknown): boolean =>
-  error instanceof DomainError && error.code === 'automation_paused';
+  error instanceof DomainError &&
+  (error.code === 'automation_paused' || error.code === 'module_paused');
 
 /** A short code of an error for the journal: never its message. */
 export function failureCode(error: unknown): string {
@@ -31,8 +33,9 @@ export function failureCode(error: unknown): string {
 }
 
 /**
- * One run of an agent (PHASE 10): kill switch → access request (the owner grants it once in
- * /decisions) → the agent's work → a row in `agent_runs`. On pause nothing is recorded.
+ * One run of an agent (PHASE 10): kill switch → the agent's own switch (ADR-0023) → access request
+ * (the owner grants it once in /decisions) → the agent's work → a row in `agent_runs`. On pause
+ * nothing is recorded.
  */
 export async function runAgent(agent: AgentDefinition, deps: RunnerDeps): Promise<RunResult> {
   const { database } = deps;
@@ -45,6 +48,7 @@ export async function runAgent(agent: AgentDefinition, deps: RunnerDeps): Promis
   let access: string | undefined;
   try {
     await assertAgentsRunning(database);
+    await assertModuleOn(database, agentModuleKey(agent.key));
     access = (
       await deps.ensureAccess(database, agent.access, {
         at: startedAt,
@@ -54,7 +58,11 @@ export async function runAgent(agent: AgentDefinition, deps: RunnerDeps): Promis
     report = await agent.run(deps);
   } catch (error) {
     if (isPaused(error)) {
-      logger.info('agent paused by the kill switch');
+      logger.info(
+        error instanceof DomainError && error.code === 'module_paused'
+          ? 'agent switched off'
+          : 'agent paused by the kill switch',
+      );
       return 'paused';
     }
     failure = failureCode(error);

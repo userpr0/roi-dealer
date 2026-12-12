@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DomainError, addDays, PULSE_WINDOW_DAYS } from '@roi-dealer/domain';
+import { assertModuleOn, createFuse, pulseModuleKey } from '@roi-dealer/modules';
 import type { CalendarEvent, MetricPoint } from '@roi-dealer/database';
 import type { Logger } from '@roi-dealer/observability';
 import { connectableEntry, findCatalogEntry, integrationActor, SOURCE_CATALOG } from './catalog.js';
@@ -109,6 +110,7 @@ export function createPulseScheduler(options: PulseSchedulerOptions): PulseSched
   let stopped = true;
   let stopping = false;
   let abort = new AbortController();
+  const fuse = createFuse({ database: options.database, logger, now });
 
   async function runCollector(collector: PulseCollector): Promise<void> {
     const entry = findCatalogEntry(collector.catalogKey, options.catalog ?? SOURCE_CATALOG);
@@ -116,17 +118,26 @@ export function createPulseScheduler(options: PulseSchedulerOptions): PulseSched
     const previous = lastRun.get(collector.catalogKey);
     if (previous !== undefined && now() - previous < minIntervalMs) return;
     const log: Logger = logger.child({ catalog_key: collector.catalogKey });
+    const moduleKey = pulseModuleKey(collector.catalogKey);
     try {
+      await assertModuleOn(options.database, moduleKey);
       const connection = await ensureConnection(collector.catalogKey, options);
       const outcome = await collectPulse(collector, { ...options, signal: abort.signal });
-      if (outcome.status === 'collected') lastRun.set(collector.catalogKey, now());
-      else
+      if (outcome.status === 'collected') {
+        lastRun.set(collector.catalogKey, now());
+        await fuse.record(moduleKey, true);
+      } else
         log.info('pulse collection skipped', { reason: outcome.reason, access: connection.access });
     } catch (error) {
       if (error instanceof DomainError && error.code === 'automation_paused') {
         log.info('pulse collection paused by the kill switch');
         return;
       }
+      if (error instanceof DomainError && error.code === 'module_paused') {
+        log.info('pulse collection switched off');
+        return;
+      }
+      await fuse.record(moduleKey, false);
       lastRun.set(collector.catalogKey, now());
       log.error('pulse collection failed', {
         code:

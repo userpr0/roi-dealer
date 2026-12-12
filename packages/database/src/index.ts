@@ -254,3 +254,4 @@ export {
   type VerticalTopic,
   type VerticalTopicStat,
 } from './verticals.js';
+export { createModuleQueries, type ModuleQueries } from './modules.js';

@@ -183,6 +183,8 @@ export {
   type ClientsFlowDeps,
 } from './clients.js';
 export { parseRadar, RADAR_USAGE, radarText, weeklyRadarText } from './radar.js';
+export { createModulesFlow, MODULES_PREFIX, modulesView } from './modules.js';
+export { fuseClosedText, fuseText } from './watchdog.js';
 export {
   applyExperimentLaunchDecision,
   ARTIFACT_LABELS,

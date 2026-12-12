@@ -16,7 +16,8 @@ import { instant } from './rows.js';
 export const SERVICES = ['bot', 'worker', 'api', 'backup'] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
-export const INCIDENT_KINDS = ['silent', 'version', 'ai_key'] as const;
+/** `fuse`: a module its fuse switched off (ADR-0023); the subject is the module key. */
+export const INCIDENT_KINDS = ['silent', 'version', 'ai_key', 'fuse'] as const;
 export type IncidentKind = (typeof INCIDENT_KINDS)[number];
 
 /** What a service has configured: switches and names, e.g. `{ ai: ['anthropic'], form: true }`. */
@@ -39,7 +40,7 @@ export interface ServiceHeartbeat {
 export interface ServiceIncident {
   readonly id: string;
   readonly kind: IncidentKind;
-  /** The service (`silent`, `version`) or the AI provider (`ai_key`). */
+  /** The service (`silent`, `version`), the AI provider (`ai_key`) or the module (`fuse`). */
   readonly subject: string;
   /** What identifies the incident: the last mark, the expected version, the day. */
   readonly detail: string;

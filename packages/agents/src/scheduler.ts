@@ -1,5 +1,6 @@
 import type { AiRuntime } from '@roi-dealer/ai-runtime';
 import type { Database } from '@roi-dealer/database';
+import { agentModuleKey, createFuse } from '@roi-dealer/modules';
 import type { Logger } from '@roi-dealer/observability';
 import type { AgentDefinition, EnsureAccess } from './agent.js';
 import { runAgent, type RunResult } from './runner.js';
@@ -29,7 +30,8 @@ export interface AgentScheduler {
 
 /**
  * One scheduler for every agent (PHASE 10): each agent runs right after start and then every
- * its `intervalMs`; runs go one at a time, so an agent never runs twice at once.
+ * its `intervalMs`; runs go one at a time, so an agent never runs twice at once. An agent that
+ * fails three runs in a row is switched off by its fuse (ADR-0023); the others go on.
  */
 export function createAgentScheduler(options: AgentSchedulerOptions): AgentScheduler {
   const { logger } = options;
@@ -44,10 +46,11 @@ export function createAgentScheduler(options: AgentSchedulerOptions): AgentSched
   let running: Promise<unknown> | undefined;
   let stopped = true;
   let abort = new AbortController();
+  const fuse = createFuse({ database: options.database, logger, now });
 
   async function run(schedule: AgentSchedule): Promise<RunResult> {
     try {
-      return await runAgent(schedule.agent, {
+      const result = await runAgent(schedule.agent, {
         database: options.database,
         logger,
         runtime: options.runtime,
@@ -55,6 +58,10 @@ export function createAgentScheduler(options: AgentSchedulerOptions): AgentSched
         now,
         signal: abort.signal,
       });
+      if (result !== 'paused') {
+        await fuse.record(agentModuleKey(schedule.agent.key), result !== 'failed');
+      }
+      return result;
     } finally {
       nextAt.set(schedule.agent.key, now() + schedule.intervalMs);
     }

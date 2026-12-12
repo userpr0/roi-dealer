@@ -9,6 +9,7 @@
     { "path": "./packages/events" },
     { "path": "./packages/database" },
     { "path": "./packages/policies" },
+    { "path": "./packages/modules" },
     { "path": "./packages/agents" },
     { "path": "./packages/judges" },
     { "path": "./packages/skills" },

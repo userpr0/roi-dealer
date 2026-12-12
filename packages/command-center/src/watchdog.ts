@@ -6,6 +6,7 @@ import type {
   ServiceIncident,
   ServiceName,
 } from '@roi-dealer/database';
+import { moduleOf, moduleStateOf } from '@roi-dealer/modules';
 import type { Logger } from '@roi-dealer/observability';
 import { decidableRequests } from './approvals.js';
 import { formatTime } from './texts.js';
@@ -197,6 +198,22 @@ export interface ServiceWatchdog {
   stop(): Promise<void>;
 }
 
+const moduleName = (moduleKey: string): string => moduleOf(moduleKey)?.name ?? moduleKey;
+
+/** The notice of a module its fuse switched off (ADR-0023). */
+export function fuseText(moduleKey: string): string {
+  return [
+    `🟡 Предохранитель выключил модуль «${moduleName(moduleKey)}» после 3 сбоев подряд.`,
+    'Остальные модули работают. Включить после ремонта — /modules.',
+  ].join('\n');
+}
+
+export function fuseClosedText(moduleKey: string, on: boolean): string {
+  return on
+    ? `🟢 Модуль «${moduleName(moduleKey)}» снова включён.`
+    : `⏸ Модуль «${moduleName(moduleKey)}» оставлен выключенным — его включает владелец в /modules.`;
+}
+
 export function createServiceWatchdog(options: ServiceWatchdogOptions): ServiceWatchdog {
   const { database, logger } = options;
   const nowMs = options.now ?? Date.now;
@@ -276,6 +293,7 @@ export function createServiceWatchdog(options: ServiceWatchdogOptions): ServiceW
 
     sent += await watchBackup(now, heartbeats, open);
     sent += await watchAiKeys(now, open);
+    sent += await watchFuses(open);
     if (options.setup !== undefined) sent += await announceSetup(options.setup, now);
     return sent;
   }
@@ -312,6 +330,29 @@ export function createServiceWatchdog(options: ServiceWatchdogOptions): ServiceW
     }
     if (!missed && incident !== undefined) return close(incident, backupRecoveredText(backup));
     return 0;
+  }
+
+  /**
+   * A module its fuse switched off (ADR-0023) is told once; when the owner turns it back on (or
+   * leaves it off himself), the incident closes with one notice.
+   */
+  async function watchFuses(open: readonly ServiceIncident[]): Promise<number> {
+    const controls = await database.modules.controls();
+    let sent = 0;
+    for (const [moduleKey, control] of controls) {
+      const state = moduleStateOf(control);
+      const incident = open.find((item) => item.kind === 'fuse' && item.subject === moduleKey);
+      if (state === 'fused' && incident === undefined) {
+        sent += await report(
+          { kind: 'fuse', subject: moduleKey, detail: `v${String(control.version)}` },
+          fuseText(moduleKey),
+        );
+      } else if (state !== 'fused' && incident !== undefined) {
+        sent += await close(incident, fuseClosedText(moduleKey, state === 'on'));
+      }
+    }
+    // A fused module whose switch row is gone cannot exist: rows are never deleted.
+    return sent;
   }
 
   async function watchAiKeys(now: number, open: readonly ServiceIncident[]): Promise<number> {
