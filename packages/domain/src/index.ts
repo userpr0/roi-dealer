@@ -41,6 +41,7 @@ export * from './entities/checkout.js';
 export * from './entities/library.js';
 export * from './entities/property.js';
 export * from './entities/client.js';
+export * from './entities/vertical.js';
 export * from './ai-budget.js';
 export * from './markets.js';
 export * from './market-context.js';

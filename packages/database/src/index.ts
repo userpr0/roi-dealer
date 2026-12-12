@@ -246,3 +246,10 @@ export {
   type ClientQueries,
   type ClientRevenue,
 } from './clients.js';
+export {
+  createVerticalQueries,
+  type RadarPain,
+  type VerticalQueries,
+  type VerticalTopic,
+  type VerticalTopicStat,
+} from './verticals.js';

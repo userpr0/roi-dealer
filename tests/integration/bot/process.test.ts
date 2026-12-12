@@ -101,6 +101,7 @@ describe('owner bot process', () => {
           'models',
           'watchlist',
           'seek',
+          'radar',
           'library',
           'property',
           'properties',
