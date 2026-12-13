@@ -167,6 +167,8 @@ export async function collectEvidence(
      * items; the source must have a search endpoint.
      */
     readonly query?: string | undefined;
+    /** With `query`: only items published after this moment (D-052). */
+    readonly since?: Timestamp | undefined;
   },
 ): Promise<CollectOutcome> {
   const { database, logger } = deps;
@@ -195,6 +197,7 @@ export async function collectEvidence(
     known: (ids) => database.repositories.evidence.knownExternalIds(source.id, ids),
     signal: deps.signal,
     query: deps.query,
+    since: deps.query === undefined ? undefined : deps.since,
   });
   if (run.itemCount === 0) return { status: 'skipped', reason: 'nothing_new' };
 

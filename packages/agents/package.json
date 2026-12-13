@@ -23,6 +23,7 @@
     "@roi-dealer/domain": "workspace:*",
     "@roi-dealer/evidence": "workspace:*",
     "@roi-dealer/media": "workspace:*",
+    "@roi-dealer/modules": "workspace:*",
     "@roi-dealer/observability": "workspace:*",
     "@roi-dealer/opportunities": "workspace:*",
     "@roi-dealer/shared": "workspace:*",

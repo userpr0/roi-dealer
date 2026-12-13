@@ -20,6 +20,7 @@ import {
 import { buildDigest } from './digest.js';
 import { formatKyivDate } from './kyiv-time.js';
 import { forecastReviewLine } from './roi.js';
+import { weeklyRadarText } from './radar.js';
 
 /*
  * Statistics and the weekly review (PHASE 13, D-014 п.11–12): the cycle from evidence to
@@ -194,6 +195,9 @@ export async function sendWeeklyReview(
         nowMs,
       );
       await deliver(`${await weeklyReviewText(database, nowMs)}\n\n${daily}`);
+      // The weekly radar of the scouts (D-052), when they have topics.
+      const radar = await weeklyRadarText(database, nowMs);
+      if (radar !== undefined) await deliver(radar);
       if (deliverCard !== undefined) {
         for (const proposal of await weeklyProposals(database, nowMs)) {
           await deliverCard(proposal.text, proposal.keyboard);

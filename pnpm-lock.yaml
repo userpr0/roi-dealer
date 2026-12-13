@@ -47,6 +47,9 @@ importers:
       '@roi-dealer/media':
         specifier: workspace:*
         version: link:packages/media
+      '@roi-dealer/modules':
+        specifier: workspace:*
+        version: link:packages/modules
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:packages/observability
@@ -249,6 +252,9 @@ importers:
       '@roi-dealer/media':
         specifier: workspace:*
         version: link:../media
+      '@roi-dealer/modules':
+        specifier: workspace:*
+        version: link:../modules
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:../observability
@@ -330,6 +336,9 @@ importers:
       '@roi-dealer/media':
         specifier: workspace:*
         version: link:../media
+      '@roi-dealer/modules':
+        specifier: workspace:*
+        version: link:../modules
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:../observability
@@ -429,6 +438,9 @@ importers:
       '@roi-dealer/domain':
         specifier: workspace:*
         version: link:../domain
+      '@roi-dealer/modules':
+        specifier: workspace:*
+        version: link:../modules
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:../observability
@@ -471,6 +483,21 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/modules:
+    dependencies:
+      '@roi-dealer/database':
+        specifier: workspace:*
+        version: link:../database
+      '@roi-dealer/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@roi-dealer/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@roi-dealer/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/observability: {}
 

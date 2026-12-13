@@ -1,6 +1,18 @@
 import { AiTaskError } from '@roi-dealer/ai-runtime';
 import type { AgentStop, AgentWorkOutcome, AgentWorkResult } from '@roi-dealer/database';
-import type { Actor, NewPrincipal, Pain } from '@roi-dealer/domain';
+import {
+  planTopics,
+  searchSince,
+  toTimestamp,
+  topicDue,
+  topicPriority,
+  topicState,
+  TRACKING_LIMITS,
+  utcDay,
+  type Actor,
+  type NewPrincipal,
+  type Pain,
+} from '@roi-dealer/domain';
 import {
   collectEvidence,
   integrationActor,
@@ -25,7 +37,9 @@ export const RESEARCHER_ACCESS: NewPrincipal = {
   purpose:
     'Для болей, у которых пока мало сигналов, подбирает с помощью AI короткий поисковый ' +
     'запрос и ищет похожие посты Ask HN через поиск Hacker News (HN Search API, Algolia): до 3 ' +
-    'запросов за 6 часов. Посты сохраняет интеграция Hacker News с очисткой персональных данных. ' +
+    'запросов за 6 часов. Ищейки вертикалей (D-052): добавляет темы календаря и стартового ' +
+    'списка, ищет горячие раз в день, вечные — раз в 7 дней, до 6 запросов за запуск. ' +
+    'Посты сохраняет интеграция Hacker News с очисткой персональных данных. ' +
     'Решения, деньги и доступы не трогает. AI — в пределах 3 % дневной квоты.',
 };
 
@@ -40,6 +54,10 @@ export interface ResearcherOptions {
   readonly redactNames?: EngineDeps['redactNames'];
   /** Pains per run; default 3. */
   readonly batchSize?: number;
+  /** Searches of the vertical scouts per run; default `TRACKING_LIMITS.searchesPerRun`; 0 — none. */
+  readonly scoutBatchSize?: number;
+  /** Whether the scouts add the calendar and starting-list topics themselves; default true. */
+  readonly planScoutTopics?: boolean;
 }
 
 function stopOf(error: AiTaskError): AgentStop {
@@ -105,12 +123,38 @@ export function researcherAgent(options: ResearcherOptions): AgentDefinition {
         );
         searched += 1;
       }
-      // The vertical scouts (phase 06b): each topic at most once a day, after the owner's topics.
-      const day = new Date(context.now()).toISOString().slice(0, 10);
-      const scoutTopics =
-        batch - searched > 0 ? await database.verticals.dueTopics(day, batch - searched) : [];
-      for (const topic of scoutTopics) {
+      const ownerSearched = searched;
+      // The vertical scouts (phase 06b, D-052): first the topics the calendar and the starting
+      // lists add today (rules in code, within the limits), then the due topics — hot daily on
+      // fresh posts, evergreen once in 7 days, archived never; hot first, the longest unsearched
+      // first. At most once a day each.
+      const day = utcDay(context.now());
+      if (options.planScoutTopics ?? true) {
+        const planned = planTopics(day, await database.verticals.topics({ day }));
+        for (const topic of planned) {
+          await database.verticals.addTopic({
+            ...topic,
+            actorId: RESEARCHER.id,
+            at: toTimestamp(new Date(context.now())),
+          });
+        }
+        if (planned.length > 0) logger.info('scout topics added', { count: planned.length });
+      }
+      const scoutBatch = options.scoutBatchSize ?? TRACKING_LIMITS.searchesPerRun;
+      const tracked = scoutBatch > 0 ? await database.verticals.topics({ day }) : [];
+      const scoutTopics = tracked
+        .map((topic) => ({ topic, state: topicState(topic, day) }))
+        .filter(({ topic, state }) => topicDue(state, topic.lastRunDay, day))
+        .sort(
+          (a, b) =>
+            topicPriority(a.state) - topicPriority(b.state) ||
+            (a.topic.lastRunDay ?? '').localeCompare(b.topic.lastRunDay ?? '') ||
+            a.topic.id - b.topic.id,
+        )
+        .slice(0, scoutBatch);
+      for (const { topic, state } of scoutTopics) {
         if (context.signal.aborted) break;
+        const since = searchSince(state, topic.lastRunDay, day);
         const collected = await collectEvidence(options.search, {
           database,
           logger,
@@ -118,6 +162,7 @@ export function researcherAgent(options: ResearcherOptions): AgentDefinition {
           redactNames: options.redactNames,
           signal: context.signal,
           query: topic.query,
+          since: since === undefined ? undefined : toTimestamp(new Date(`${since}T00:00:00.000Z`)),
         });
         if (collected.status === 'skipped' && collected.reason !== 'nothing_new') {
           logger.info('scout topic search stopped: the source is not available', {
@@ -134,11 +179,11 @@ export function researcherAgent(options: ResearcherOptions): AgentDefinition {
         searched += 1;
       }
       const pains =
-        batch - searched > 0
+        batch - ownerSearched > 0
           ? await database.agentWork.pendingPains({
               agent: RESEARCHER.id,
               maxSignals: RESEARCH_MAX_SIGNALS,
-              limit: batch - searched,
+              limit: batch - ownerSearched,
             })
           : [];
       if (pains.length === 0) {

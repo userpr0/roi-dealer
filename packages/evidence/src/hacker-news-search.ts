@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { toTimestamp } from '@roi-dealer/domain';
+import { timestampMs, toTimestamp } from '@roi-dealer/domain';
 import type { CollectedItem, ConnectorRun, FetchRequest, SourceConnector } from './connector.js';
 import { EvidenceEngineError } from './errors.js';
 import { HACKER_NEWS_CATALOG_KEY } from './hacker-news.js';
@@ -29,7 +29,9 @@ const responseSchema = z.object({
 
 /**
  * Ask HN stories found by words (PHASE 10, research agent): the same source and ids as the Ask
- * HN list, so known posts are skipped and nothing is stored twice. Needs `request.query`.
+ * HN list, so known posts are skipped and nothing is stored twice. Needs `request.query`; with
+ * `request.since` it asks the same API by date (`search_by_date`) for posts after that moment —
+ * the fresh posts of a hot scout topic (D-052).
  */
 export function createHackerNewsSearchConnector(
   options: { readonly baseUrl?: string; readonly requestTimeoutMs?: number } = {},
@@ -53,7 +55,14 @@ export function createHackerNewsSearchConnector(
         hitsPerPage: String(HITS_PER_PAGE),
         attributesToRetrieve: ATTRIBUTES,
       });
-      const requestUrl = `${baseUrl}/search?${params.toString()}`;
+      if (request.since !== undefined) {
+        params.set(
+          'numericFilters',
+          `created_at_i>${String(Math.floor(timestampMs(request.since) / 1_000))}`,
+        );
+      }
+      const endpoint = request.since === undefined ? 'search' : 'search_by_date';
+      const requestUrl = `${baseUrl}/${endpoint}?${params.toString()}`;
       const timeout = AbortSignal.timeout(timeoutMs);
       let response: Response;
       try {

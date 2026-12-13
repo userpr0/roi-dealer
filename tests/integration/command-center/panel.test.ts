@@ -220,6 +220,27 @@ describe('alerts and the weekly review (PHASE 13, D-014 п.12)', () => {
     const [manual] = await run('review');
     expect(manual?.text).toContain('🗓 Недельный разбор');
   });
+
+  it('is followed by the weekly radar when the scouts have topics (D-052)', async () => {
+    await db.verticals.addTopic({
+      vertical: 'small-business-ai',
+      market: 'US',
+      query: 'weekly radar topic',
+      shelf: 'hot',
+      actorId: 'telegram:1',
+    });
+    const sent: string[] = [];
+    const deliver = (text: string) => {
+      sent.push(text);
+      return Promise.resolve();
+    };
+    await expect(sendWeeklyReview(db, '2026-10-26', Date.now(), deliver)).resolves.toBe('sent');
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain('🗓 Недельный разбор');
+    expect(sent[1]).toContain('📡 Радар недели · US');
+    expect(sent[1]).toContain('• small-business-ai — 🔥 1 · 🌲 0 · 🆕 1 · найдено за неделю 0');
+    expect(sent[1]).toContain('  🔥 «weekly radar topic»');
+  });
 });
 
 describe('/portfolio (PHASE 13)', () => {

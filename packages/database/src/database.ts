@@ -23,6 +23,7 @@ import { createLibraryQueries, type LibraryQueries } from './library.js';
 import { createPropertyQueries, type PropertyQueries } from './properties.js';
 import { createClientQueries, type ClientQueries } from './clients.js';
 import { createVerticalQueries, type VerticalQueries } from './verticals.js';
+import { createModuleQueries, type ModuleQueries } from './modules.js';
 import { createServiceWatch, type ServiceWatch } from './services.js';
 import { createFunnelLog, type FunnelLog } from './experiments.js';
 import { createStatsQueries, type StatsQueries } from './stats.js';
@@ -93,6 +94,8 @@ export interface TransactionScope {
   readonly clients: ClientQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
+  /** The switches of the modules (phase 41, ADR-0023). */
+  readonly modules: ModuleQueries;
 }
 
 export interface TransactionOptions {
@@ -168,6 +171,8 @@ export interface Database {
   readonly clients: ClientQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
+  /** The switches of the modules (phase 41, ADR-0023). */
+  readonly modules: ModuleQueries;
   /** Runs `work` in one transaction; it commits when `work` resolves and rolls back when it throws. */
   transaction<T>(
     work: (scope: TransactionScope) => Promise<T>,
@@ -226,6 +231,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     properties: createPropertyQueries(tx),
     clients: createClientQueries(tx),
     verticals: createVerticalQueries(tx),
+    modules: createModuleQueries(tx),
   };
 }
 
@@ -302,6 +308,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     properties: createPropertyQueries(sql),
     clients: createClientQueries(sql),
     verticals: createVerticalQueries(sql),
+    modules: createModuleQueries(sql),
 
     transaction: (work, transactionOptions = {}) =>
       recordingDenials(transactionOptions, (context) =>

@@ -13,6 +13,8 @@ export type DomainErrorCode =
   | 'invariant_violation'
   /** The kill switch is on: automations and automated spend must not run (13b). */
   | 'automation_paused'
+  /** The module's own switch is off: the owner or its fuse turned it off (ADR-0023). */
+  | 'module_paused'
   /** The actor's role lacks the permission, or its principal is not active (PHASE 04). */
   | 'permission_denied';
 

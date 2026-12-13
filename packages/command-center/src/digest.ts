@@ -245,6 +245,7 @@ const INCIDENT_LABELS = {
   silent: (subject: string) => `${subject} молчал`,
   version: (subject: string) => `${subject} на другой версии`,
   ai_key: (subject: string) => `ключ ${subject} не принят`,
+  fuse: (subject: string) => `модуль ${subject} выключен предохранителем`,
 } as const;
 
 function incidentLabel(incident: Pick<ServiceIncident, 'kind' | 'subject'>): string {

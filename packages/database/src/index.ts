@@ -248,8 +248,10 @@ export {
 } from './clients.js';
 export {
   createVerticalQueries,
+  TOPIC_MENTION_WINDOWS,
   type RadarPain,
   type VerticalQueries,
   type VerticalTopic,
   type VerticalTopicStat,
 } from './verticals.js';
+export { createModuleQueries, type ModuleQueries } from './modules.js';

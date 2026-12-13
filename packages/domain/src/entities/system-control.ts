@@ -11,9 +11,32 @@ import { DomainError } from '../errors.js';
 import { systemControlIdSchema, text, type SystemControlId } from '../primitives.js';
 import { defineStateMachine } from '../state-machine.js';
 
-/** Switches of the whole system. `automation`: the kill switch of 13b (D-002). */
+/**
+ * Switches of the system. `automation`: the kill switch of 13b (D-002). `module:<kind>:<name>`:
+ * the switch of one module (ADR-0023) — no row means the module is on.
+ */
 export const SYSTEM_CONTROL_KEYS = ['automation'] as const;
-export type SystemControlKey = (typeof SYSTEM_CONTROL_KEYS)[number];
+export const MODULE_CONTROL_PATTERN = /^module:[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$/;
+export type ModuleControlKey = `module:${string}`;
+export type SystemControlKey = (typeof SYSTEM_CONTROL_KEYS)[number] | ModuleControlKey;
+
+/** The switch key of a module (`agent:researcher` → `module:agent:researcher`). */
+export function moduleControlKey(moduleKey: string): ModuleControlKey {
+  const key: ModuleControlKey = `module:${moduleKey}`;
+  if (!MODULE_CONTROL_PATTERN.test(key) || key.length > 64) {
+    throw new DomainError('invariant_violation', 'Not a module key', { module: moduleKey });
+  }
+  return key;
+}
+
+const systemControlKeySchema = z.union([
+  z.enum(SYSTEM_CONTROL_KEYS),
+  z
+    .string()
+    .max(64)
+    .regex(MODULE_CONTROL_PATTERN)
+    .transform((key) => key as ModuleControlKey),
+]);
 
 /** Well-known id of the automation kill switch; the row is created by migration 0003. */
 export const AUTOMATION_CONTROL_ID: SystemControlId = systemControlIdSchema.parse(
@@ -31,7 +54,7 @@ export const systemControlLifecycle = defineStateMachine<SystemControlStatus>('s
 export const systemControlSchema = z
   .object({
     id: systemControlIdSchema,
-    key: z.enum(SYSTEM_CONTROL_KEYS),
+    key: systemControlKeySchema,
     status: z.enum(SYSTEM_CONTROL_STATUSES),
     /** Why the system was paused; present exactly while paused. */
     reason: text(500).optional(),
@@ -89,6 +112,15 @@ export function resumeSystem(control: SystemControl, context: DomainContext): Sy
 export function assertAutomationRunning(control: SystemControl): void {
   if (control.status === 'paused') {
     throw new DomainError('automation_paused', 'Automation is paused by the kill switch', {
+      control: control.key,
+    });
+  }
+}
+
+/** Right after the kill switch: a module whose own switch is off does not run (ADR-0023). */
+export function assertModuleRunning(control: SystemControl | undefined): void {
+  if (control?.status === 'paused') {
+    throw new DomainError('module_paused', 'The module is switched off', {
       control: control.key,
     });
   }

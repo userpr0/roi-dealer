@@ -39,6 +39,7 @@ import { ALLOCATE_PREFIX, createAllocateFlow } from './allocate.js';
 import { createModelsFlow, MODELS_PREFIX } from './models.js';
 import { createWatchlistFlow, WATCHLIST_PREFIX } from './watchlist.js';
 import { createSeekFlow, SEEK_PREFIX } from './seek.js';
+import { createModulesFlow, MODULES_PREFIX } from './modules.js';
 import { radarText } from './radar.js';
 import { createLibraryFlow, LIBRARY_PREFIX } from './library.js';
 import { createPropertyFlow, PROPERTY_PREFIX } from './properties.js';
@@ -182,6 +183,7 @@ const DESCRIPTIONS = {
   watchlist: 'Лист наблюдения: отсечённое, которое снова растёт',
   seek: 'Тема поиска для агента исследований',
   radar: 'Радар вертикали: ищейки и главные боли',
+  modules: 'Модули системы: что есть, выключатели',
   library: 'Библиотека: вертикаль → проект → тема',
   property: 'Добавить свой объект недвижимости (анкета)',
   properties: 'Свои объекты: продажа, торг, сделка, снятие',
@@ -220,6 +222,7 @@ function withoutDatabase(): Pick<
       MODELS_PREFIX,
       WATCHLIST_PREFIX,
       SEEK_PREFIX,
+      MODULES_PREFIX,
       LIBRARY_PREFIX,
       PROPERTY_PREFIX,
       PORTFOLIO_PREFIX,
@@ -277,6 +280,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   const modelFlow = createModelsFlow(deps);
   const watch = createWatchlistFlow(deps);
   const seeker = createSeekFlow(deps);
+  const moduleFlow = createModulesFlow(deps);
   const libraryFlow = createLibraryFlow(deps);
   const propertyFlow = createPropertyFlow(deps);
   const rewards = createRewardFlow(deps);
@@ -479,8 +483,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('watchlist', 'research.read', watch.watchlist),
       command('seek', 'research.read', seeker.seek),
       command('radar', 'research.read', async (context) =>
-        context.reply(await radarText(database, context.args)),
+        context.reply(await radarText(database, context.args, nowMs())),
       ),
+      command('modules', 'status.read', moduleFlow.modules),
       command('library', 'research.read', libraryFlow.library),
       command('property', 'property.manage', propertyFlow.property),
       command('properties', 'property.manage', propertyFlow.properties),
@@ -514,6 +519,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(MODELS_PREFIX, 'decision.record', modelFlow.handleButton),
       button(WATCHLIST_PREFIX, 'decision.record', watch.handleButton),
       button(SEEK_PREFIX, 'research.write', seeker.handleButton),
+      button(MODULES_PREFIX, 'system.control', moduleFlow.handleButton),
       button(LIBRARY_PREFIX, 'research.write', libraryFlow.handleButton),
       button(PROPERTY_PREFIX, 'property.manage', propertyFlow.handleButton),
       button(PORTFOLIO_PREFIX, 'decision.record', (context) =>

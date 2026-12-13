@@ -1,4 +1,5 @@
 import { DomainError } from '@roi-dealer/domain';
+import { assertModuleOn, createFuse, sourceModuleKey } from '@roi-dealer/modules';
 import type { Logger } from '@roi-dealer/observability';
 import { findCatalogEntry, SOURCE_CATALOG } from './catalog.js';
 import {
@@ -36,7 +37,8 @@ function errorFields(error: unknown): Record<string, unknown> {
 /**
  * Wakes up every `intervalMs` (and right after start): for each connector it sets up the
  * connection (source record, access request) and loads new items, never two runs at once.
- * The kill switch, a refused catalog entry or a missing grant stop a connector, not the worker.
+ * The kill switch, the source's own switch (ADR-0023), a refused catalog entry or a missing grant
+ * stop a connector, not the worker; three failed loads in a row switch the source off.
  */
 export function createEvidenceScheduler(options: EvidenceSchedulerOptions): EvidenceScheduler {
   const { logger } = options;
@@ -47,6 +49,7 @@ export function createEvidenceScheduler(options: EvidenceSchedulerOptions): Evid
   let stopped = true;
   let stopping = false;
   let abort = new AbortController();
+  const fuse = createFuse({ database: options.database, logger, now });
 
   async function runConnector(connector: SourceConnector): Promise<void> {
     const entry = findCatalogEntry(connector.catalogKey, options.catalog ?? SOURCE_CATALOG);
@@ -55,7 +58,9 @@ export function createEvidenceScheduler(options: EvidenceSchedulerOptions): Evid
     if (previous !== undefined && now() - previous < minIntervalMs) return;
 
     const log: Logger = logger.child({ catalog_key: connector.catalogKey });
+    const moduleKey = sourceModuleKey(connector.catalogKey);
     try {
+      await assertModuleOn(options.database, moduleKey);
       const connection = await ensureConnection(connector.catalogKey, options);
       const outcome: CollectOutcome = await collectEvidence(connector, {
         ...options,
@@ -64,6 +69,7 @@ export function createEvidenceScheduler(options: EvidenceSchedulerOptions): Evid
       // The interval limits requests to the source: a run without a request does not count.
       if (outcome.status === 'collected' || outcome.reason === 'nothing_new') {
         lastRun.set(connector.catalogKey, now());
+        await fuse.record(moduleKey, true);
       }
       if (outcome.status === 'skipped') {
         log.info('evidence collection skipped', {
@@ -76,8 +82,13 @@ export function createEvidenceScheduler(options: EvidenceSchedulerOptions): Evid
         log.info('evidence collection paused by the kill switch');
         return;
       }
+      if (error instanceof DomainError && error.code === 'module_paused') {
+        log.info('evidence collection switched off');
+        return;
+      }
       lastRun.set(connector.catalogKey, now());
       log.error('evidence collection failed', errorFields(error));
+      await fuse.record(moduleKey, false);
     }
   }
 

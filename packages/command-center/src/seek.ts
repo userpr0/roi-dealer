@@ -1,5 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { timestampMs, verticalOf, VERTICALS, type Actor, type Timestamp } from '@roi-dealer/domain';
+import {
+  timestampMs,
+  topicState,
+  utcDay,
+  verticalOf,
+  VERTICALS,
+  type Actor,
+  type Timestamp,
+  type TopicShelf,
+  type TopicState,
+} from '@roi-dealer/domain';
 import type { Database } from '@roi-dealer/database';
 import { callbackButton, type CallbackContext, type CommandContext } from '@roi-dealer/telegram';
 import { CONFIRMATION_TTL_MS } from './kill-switch.js';
@@ -13,8 +23,16 @@ import { CONFIRMATION_TTL_MS } from './kill-switch.js';
 export const SEEK_PREFIX = 'sk';
 export const SEEK_USAGE = [
   'Тема поиска: /seek escrow for freelancers — 2–5 английских слов (источники англоязычные), один поиск.',
-  `Ищейка вертикали — каждый день: /seek <вертикаль> [us|gb|ca|au] <слова>, например /seek small-business-ai invoice reminders. Вертикали: ${VERTICALS.map((vertical) => vertical.key).join(', ')}.`,
+  `Тема ищейки: /seek <вертикаль> [us|gb|ca|au] [сейчас] <слова>. Без «сейчас» — вечная (поиск раз в 7 дней), со «сейчас» — горячая (каждый день, свежие посты за 30 дней). Например /seek small-business-ai сейчас invoice reminders. Вертикали: ${VERTICALS.map((vertical) => vertical.key).join(', ')}.`,
 ].join('\n');
+/** The shelf words of /seek (D-052): «сейчас» — hot, «всегда» — evergreen (the default). */
+const SHELF_WORDS: Readonly<Record<string, TopicShelf>> = {
+  сейчас: 'hot',
+  now: 'hot',
+  hot: 'hot',
+  всегда: 'evergreen',
+  always: 'evergreen',
+};
 const MARKETS: Readonly<Record<string, string>> = {
   us: 'US',
   gb: 'GB',
@@ -28,21 +46,35 @@ export interface SeekRequest {
   /** A scout topic of a vertical (phase 06b); absent for a one-off topic. */
   readonly vertical?: string | undefined;
   readonly market?: string | undefined;
+  /** The shelf of a scout topic (D-052); evergreen unless «сейчас». */
+  readonly shelf?: TopicShelf | undefined;
 }
 
-/** The owner's /seek words: a vertical scout topic when the first word is a vertical key. */
+/**
+ * The owner's /seek words: a vertical scout topic when the first word is a vertical key, then an
+ * optional market and shelf word in any order.
+ */
 export function parseSeek(text: string): SeekRequest | undefined {
-  const [first = '', second = '', ...rest] = text.trim().split(/\s+/);
+  const [first = '', ...rest] = text.trim().split(/\s+/);
   const vertical = verticalOf(first.toLowerCase());
   if (vertical === undefined) {
     const query = seekQuery(text);
     return query === undefined ? undefined : { query };
   }
-  const market = MARKETS[second.toLowerCase()];
-  const query = seekQuery((market === undefined ? [second, ...rest] : rest).join(' '));
+  let words = rest;
+  let market: string | undefined;
+  let shelf: TopicShelf | undefined;
+  for (let leading = 0; leading < 2; leading += 1) {
+    const word = (words[0] ?? '').toLowerCase();
+    if (market === undefined && MARKETS[word] !== undefined) market = MARKETS[word];
+    else if (shelf === undefined && SHELF_WORDS[word] !== undefined) shelf = SHELF_WORDS[word];
+    else break;
+    words = words.slice(1);
+  }
+  const query = seekQuery(words.join(' '));
   return query === undefined
     ? undefined
-    : { query, vertical: vertical.key, market: market ?? 'US' };
+    : { query, vertical: vertical.key, market: market ?? 'US', shelf: shelf ?? 'evergreen' };
 }
 const MIN_WORDS = 2;
 const MAX_WORDS = 5;
@@ -64,23 +96,31 @@ export function seekQuery(text: string): string | undefined {
     : query;
 }
 
+/** The current shelf and state of a scout topic as one mark. */
+export function shelfMark(state: TopicState): string {
+  if (state.shelf === 'evergreen') return '🌲';
+  return state.status === 'active' ? '🔥' : state.status === 'fading' ? '↘' : '🗄';
+}
+
 export async function seekListText(
   database: Pick<Database, 'seek' | 'verticals'>,
+  nowMs: number,
 ): Promise<string> {
+  const day = utcDay(nowMs);
   const [topics, scouts] = await Promise.all([
     database.seek.list(SHOWN),
-    database.verticals.topics(),
+    database.verticals.topics({ day }),
   ]);
   if (topics.length === 0 && scouts.length === 0) return `🔎 Тем поиска нет.\n${SEEK_USAGE}`;
   const lines: string[] = [];
   if (scouts.length > 0) {
     lines.push(
-      '🐕 Ищейки вертикалей (каждый день):',
+      `🐕 Темы ищеек: ${String(scouts.length)} (🔥 горячая, ↘ угасает, 🌲 вечная, 🗄 архив)`,
       ...scouts
         .slice(0, SHOWN)
         .map(
           (topic) =>
-            `• ${topic.vertical} · ${topic.market} · «${topic.query}» — поисков ${String(topic.runs)}, найдено ${String(topic.evidence)}`,
+            `• ${shelfMark(topicState(topic, day))} ${topic.vertical} · ${topic.market} · «${topic.query}» — поисков ${String(topic.runs)}, найдено ${String(topic.evidence)}`,
         ),
     );
   }
@@ -115,7 +155,7 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
   return {
     async seek(context) {
       if (context.args.trim() === '') {
-        await context.reply(await seekListText(deps.database));
+        await context.reply(await seekListText(deps.database, nowMs()));
         return;
       }
       const request = parseSeek(context.args);
@@ -135,7 +175,9 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
       await context.reply(
         request.vertical === undefined
           ? `🔎 Искать «${request.query}»? Агент исследований поищет в следующий запуск в разрешённых источниках. Подтверждение действует 10 минут.`
-          : `🐕 Ищейка ${request.vertical} · ${request.market ?? 'US'}: «${request.query}» — искать каждый день в разрешённых источниках? Подтверждение действует 10 минут.`,
+          : request.shelf === 'hot'
+            ? `🔥 Горячая тема ${request.vertical} · ${request.market ?? 'US'}: «${request.query}» — искать каждый день свежие посты за 30 дней? Без роста 14 дней тема угасает, через 30 — в архиве. Подтверждение действует 10 минут.`
+            : `🌲 Вечная тема ${request.vertical} · ${request.market ?? 'US'}: «${request.query}» — искать раз в 7 дней в разрешённых источниках? Подтверждение действует 10 минут.`,
         [
           [
             callbackButton('🔎 Искать', `${SEEK_PREFIX}:y:${nonce}`),
@@ -171,6 +213,9 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
               vertical: confirmation.vertical,
               market: confirmation.market ?? 'US',
               query: confirmation.query,
+              shelf: confirmation.shelf ?? 'evergreen',
+              origin: 'owner',
+              at: deps.now(),
               actorId: actor.id,
               correlationId: `tg-update-${String(context.updateId)}`,
             });
@@ -188,7 +233,7 @@ export function createSeekFlow(deps: SeekFlowDeps): SeekFlow {
       await context.edit(
         confirmation.vertical === undefined
           ? `🔎 Тема «${confirmation.query}» записана. Итог — /seek.`
-          : `🐕 Ищейка ${confirmation.vertical} · ${confirmation.market ?? 'US'}: «${confirmation.query}» ${
+          : `${confirmation.shelf === 'hot' ? '🔥 Горячая' : '🌲 Вечная'} тема ${confirmation.vertical} · ${confirmation.market ?? 'US'}: «${confirmation.query}» ${
               result.added ? 'записана' : 'уже была'
             }. Итог — /seek, радар — /radar.`,
       );

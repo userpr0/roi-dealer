@@ -48,21 +48,40 @@ describe('owner buttons through the router of the bot', () => {
     expect(await db.seek.list(5)).toHaveLength(1);
   });
 
-  it('/seek with a vertical records a daily scout topic (phase 06b)', async () => {
+  it('/seek with a vertical records an evergreen or a hot scout topic (06b, D-052)', async () => {
     const chat = ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
     await chat.send('/seek small-business-ai late invoice follow up');
     expect(chat.last()?.text).toContain(
-      '🐕 Ищейка small-business-ai · US: «late invoice follow up»',
+      '🌲 Вечная тема small-business-ai · US: «late invoice follow up» — искать раз в 7 дней',
     );
     await chat.press(
       chat.buttons().find((data) => data.startsWith('sk:y:')) ?? expect.unreachable(),
     );
     expect(chat.last()?.text).toContain('записана. Итог — /seek, радар — /radar.');
-    expect((await db.verticals.topics()).map((topic) => topic.query)).toContain(
-      'late invoice follow up',
+    await chat.send('/seek small-business-ai сейчас invoice reminders tool');
+    expect(chat.last()?.text).toContain(
+      '🔥 Горячая тема small-business-ai · US: «invoice reminders tool» — искать каждый день свежие посты за 30 дней?',
     );
+    await chat.press(
+      chat.buttons().find((data) => data.startsWith('sk:y:')) ?? expect.unreachable(),
+    );
+    expect(chat.last()?.text).toContain('🔥 Горячая тема small-business-ai · US');
+    const topics = await db.verticals.topics({ vertical: 'small-business-ai' });
+    expect(topics.map((topic) => [topic.query, topic.shelf, topic.origin]).sort()).toEqual([
+      ['invoice reminders tool', 'hot', 'owner'],
+      ['late invoice follow up', 'evergreen', 'owner'],
+    ]);
     await chat.send('/radar us small-business-ai');
-    expect(chat.last()?.text).toContain('• «late invoice follow up» — поисков 0, найдено 0');
+    const radar = chat.last()?.text ?? '';
+    expect(radar).toContain('🔥 Сейчас — 1');
+    expect(radar).toContain('• «invoice reminders tool» — ваша тема · найдено 0, за 7 дн. 0');
+    expect(radar).toContain('🌲 Всегда — 1');
+    expect(radar).toContain('• «late invoice follow up» — недель с упоминаниями 0/8 · найдено 0');
+    expect(radar).toContain('🆕 Новых тем за 7 дней: 2 (ваши 2)');
+    await chat.send('/seek');
+    expect(chat.last()?.text).toContain('🐕 Темы ищеек: 2');
+    expect(chat.last()?.text).toContain('• 🔥 small-business-ai · US · «invoice reminders tool»');
+    expect(chat.last()?.text).toContain('• 🌲 small-business-ai · US · «late invoice follow up»');
   });
 
   it('/seek cancel records nothing', async () => {

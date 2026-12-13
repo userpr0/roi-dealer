@@ -18,6 +18,7 @@ import {
   ensureAccessRequest,
   opportunitiesText,
   radarText,
+  weeklyRadarText,
 } from '@roi-dealer/command-center';
 import type { Database } from '@roi-dealer/database';
 import {
@@ -106,8 +107,30 @@ function context(agent: AgentDefinition) {
   });
 }
 
+/** The research agent on pains and owner topics only; the scouts have their own tests. */
 const research = () =>
-  researcherAgent({ search: createHackerNewsSearchConnector({ baseUrl: hn.searchUrl }) });
+  researcherAgent({
+    search: createHackerNewsSearchConnector({ baseUrl: hn.searchUrl }),
+    scoutBatchSize: 0,
+    planScoutTopics: false,
+  });
+/** The research agent with the vertical scouts (phase 06b, D-052). */
+const scouts = (options: { readonly planScoutTopics?: boolean } = {}) =>
+  researcherAgent({
+    search: createHackerNewsSearchConnector({ baseUrl: hn.searchUrl }),
+    ...options,
+  });
+const at = (day: string) => () => Date.parse(`${day}T09:00:00.000Z`);
+function runOn(agent: AgentDefinition, clock: () => number) {
+  return runAgent(agent, {
+    database: db,
+    logger,
+    runtime,
+    ensureAccess: ensureAccessRequest,
+    now: clock,
+    signal: new AbortController().signal,
+  });
+}
 
 async function grant(actor: Actor): Promise<void> {
   const principal = await db.repositories.principals.getByActor(actor);
@@ -398,11 +421,12 @@ describe('the research agent finds more posts about a pain (PHASE 10)', () => {
     expect(hn.searches.slice(before)).toEqual(['escrow for freelancers']);
   });
 
-  it('searches the scout topics of the verticals at most once a day (phase 06b)', async () => {
+  it('searches a hot owner topic once a day on fresh posts; its pain shows on the radar (06b)', async () => {
     await db.verticals.addTopic({
       vertical: 'small-business-ai',
       market: 'US',
       query: 'invoice reminders tool',
+      shelf: 'hot',
       actorId: 'telegram:1',
     });
     expect(
@@ -415,16 +439,16 @@ describe('the research agent finds more posts about a pain (PHASE 10)', () => {
     ).toBe(false);
     hn.answerSearch(() => []);
     const before = hn.searches.length;
-    await expect(context(research())).resolves.toBe('done');
+    const dated = hn.datedSearches.length;
+    await expect(context(scouts({ planScoutTopics: false }))).resolves.toBe('done');
     expect(hn.searches.slice(before)).toEqual(['invoice reminders tool']);
+    // A hot topic asks the source by date: only posts of the last 30 days.
+    expect(hn.datedSearches.slice(dated)).toEqual(['invoice reminders tool']);
     // The same day the topic waits; the next day it is searched again.
-    await expect(context(research())).resolves.toBe('idle');
+    await expect(context(scouts({ planScoutTopics: false }))).resolves.toBe('idle');
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    expect((await db.verticals.dueTopics(tomorrow, 5)).map((topic) => topic.query)).toEqual([
-      'invoice reminders tool',
-    ]);
     const [topic] = await db.verticals.topics({ vertical: 'small-business-ai', market: 'US' });
-    expect(topic).toMatchObject({ runs: 1, evidence: 0 });
+    expect(topic).toMatchObject({ runs: 1, evidence: 0, shelf: 'hot', origin: 'owner' });
 
     // Tomorrow the topic brings a post; its pain shows on the radar of the vertical.
     hn.publish(
@@ -436,22 +460,22 @@ describe('the research agent finds more posts about a pain (PHASE 10)', () => {
           time: Math.floor(Date.now() / 1_000) - 600,
           title: 'Ask HN: How do you remind clients about unpaid invoices?',
         },
+        {
+          id: 7102,
+          type: 'story',
+          by: 'author_o',
+          time: Math.floor(Date.now() / 1_000) - 90 * 86_400,
+          title: 'Ask HN: Invoice reminders that clients do not ignore?',
+        },
       ],
       [],
     );
-    hn.answerSearch((query) => (query === 'invoice reminders tool' ? [7101] : []));
-    await expect(
-      runAgent(research(), {
-        database: db,
-        logger,
-        runtime,
-        ensureAccess: ensureAccessRequest,
-        now: () => Date.now() + 86_400_000,
-        signal: new AbortController().signal,
-      }),
-    ).resolves.toBe('done');
+    hn.answerSearch((query) => (query === 'invoice reminders tool' ? [7101, 7102] : []));
+    const tomorrowClock = () => Date.now() + 86_400_000;
+    await expect(runOn(scouts({ planScoutTopics: false }), tomorrowClock)).resolves.toBe('done');
     const [run] = await db.sql<{ snapshot_id: string; evidence: number }[]>`
       select snapshot_id, evidence from vertical_topic_runs where run_day = ${tomorrow}::date`;
+    // The 90-day-old post is outside the 30 days of a hot topic.
     expect(run?.evidence).toBe(1);
     const [found] = await db.sql<{ id: string }[]>`
       select id from evidence where snapshot_id = ${run?.snapshot_id ?? null}`;
@@ -464,11 +488,120 @@ describe('the research agent finds more posts about a pain (PHASE 10)', () => {
       (await db.verticals.radarPains('small-business-ai', 'US', 5)).map((row) => row.id),
     ).toEqual([pain.id]);
     expect(await db.verticals.radarPains('beauty', 'US', 5)).toEqual([]);
-    const radar = await radarText(db, 'us small-business-ai');
+    const radar = await radarText(db, 'us small-business-ai', tomorrowClock());
     expect(radar).toContain('📡 Радар US · AI-инструменты и деньги малого бизнеса');
     expect(radar).toContain('⚠️ Ограниченная вертикаль: без обещаний дохода');
-    expect(radar).toContain('• «invoice reminders tool» — поисков 2, найдено 1');
+    expect(radar).toContain('🔥 Сейчас — 1');
+    expect(radar).toContain('• «invoice reminders tool» — ваша тема · найдено 1, за 7 дн. 1');
+    expect(radar).toContain('🌲 Всегда — 0');
+    expect(radar).toContain('🆕 Новых тем за 7 дней: 1 (ваши 1)');
     expect(radar).toContain('1. Owners forget to send invoice reminders');
+  });
+
+  it('adds the calendar and seed topics within the limits, hot first (D-052)', async () => {
+    hn.answerSearch(() => []);
+    const dated = hn.datedSearches.length;
+    const before = hn.searches.length;
+    await expect(runOn(scouts(), at('2026-12-12'))).resolves.toBe('done');
+    const added = await db.sql<
+      { vertical: string; query: string; shelf: string; origin: string }[]
+    >`
+      select vertical, query, shelf, origin from vertical_topics
+      where origin <> 'owner' order by id`;
+    // Five new topics per vertical in 7 days: the events of the next 30 days first, then seeds.
+    expect(added).toHaveLength(35);
+    expect(added.filter((topic) => topic.vertical === 'small-business-ai')).toEqual([
+      {
+        vertical: 'small-business-ai',
+        query: 'year end bookkeeping',
+        shelf: 'hot',
+        origin: 'calendar',
+      },
+      {
+        vertical: 'small-business-ai',
+        query: 'late invoice payments',
+        shelf: 'evergreen',
+        origin: 'seed',
+      },
+      {
+        vertical: 'small-business-ai',
+        query: 'small business bookkeeping',
+        shelf: 'evergreen',
+        origin: 'seed',
+      },
+      {
+        vertical: 'small-business-ai',
+        query: 'reply to customer reviews',
+        shelf: 'evergreen',
+        origin: 'seed',
+      },
+      {
+        vertical: 'small-business-ai',
+        query: 'appointment no shows',
+        shelf: 'evergreen',
+        origin: 'seed',
+      },
+    ]);
+    expect(
+      added.filter((topic) => topic.origin === 'calendar').map((topic) => topic.query),
+    ).toEqual([
+      'year end bookkeeping',
+      'holiday party makeup',
+      'dry january',
+      'new year resolutions',
+      'new years eve date',
+      'dating apps new year',
+      'holiday spending debt',
+      'new year budget',
+      'christmas gift ideas',
+    ]);
+    // Six searches a run: the hot topics first, on fresh posts.
+    expect(hn.searches.slice(before)).toEqual([
+      'year end bookkeeping',
+      'holiday party makeup',
+      'dry january',
+      'new year resolutions',
+      'new years eve date',
+      'dating apps new year',
+    ]);
+    expect(hn.datedSearches.slice(dated)).toEqual(hn.searches.slice(before));
+
+    // The same day: the rest of the hot topics, then the first evergreen ones by relevance.
+    await expect(runOn(scouts(), at('2026-12-12'))).resolves.toBe('done');
+    expect(hn.searches.slice(before + 6)).toEqual([
+      'holiday spending debt',
+      'new year budget',
+      'christmas gift ideas',
+      'late invoice payments',
+      'small business bookkeeping',
+      'reply to customer reviews',
+    ]);
+    expect(hn.datedSearches.slice(dated + 6)).toEqual([
+      'holiday spending debt',
+      'new year budget',
+      'christmas gift ideas',
+    ]);
+    const [{ count } = { count: '0' }] = await db.sql<{ count: string }[]>`
+      select count(*)::text as count from vertical_topics where origin <> 'owner'`;
+    expect(count).toBe('35');
+
+    // A week later the limit is free again: the next event comes first, then the next seeds.
+    await expect(runOn(scouts(), at('2026-12-19'))).resolves.toBe('done');
+    const week = await db.sql<{ query: string }[]>`
+      select query from vertical_topics
+      where vertical = 'small-business-ai' and origin <> 'owner'
+        and (created_at at time zone 'UTC')::date = '2026-12-19' order by id`;
+    expect(week.map((topic) => topic.query)).toEqual([
+      'quarterly estimated tax payments',
+      'writing job quotes',
+      'social media for small business',
+      'hiring first employee',
+      'ai tools small business',
+    ]);
+    const weekly = await weeklyRadarText(db, at('2026-12-19')());
+    expect(weekly).toContain('📡 Радар недели · US');
+    expect(weekly).toContain('• small-business-ai — 🔥 ');
+    expect(weekly).toContain('Подробно: /radar us <вертикаль>.');
   });
 
   it('refuses a search on a source whose catalog entry has no search', async () => {
