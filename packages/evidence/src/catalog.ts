@@ -1084,9 +1084,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
+      checkedOn: '2026-12-14',
       notes:
-        'Условия (ред. 31.08.2026, через API сервера; 8.12 новой редакции нет) запретов на чтение не содержат: «Anyone, or any computer, might access your Content via RSS aggregators… or index and store your Content in search engines and databases». Блог Mastodon: в декабре 2026 условия дополнят «dedicated Service Rules». Условия 2025 года запрещали автоматический сбор. Перепроверить после выхода правил.',
+        'Страница условий mastodon.social отдаёт пустую страницу без текста (14.12). В блоге Mastodon (blog.joinmastodon.org) по 8.12.2026 новостей о новых правилах сервиса нет. Перепроверка после их выхода.',
     },
   },
   {
@@ -1379,9 +1379,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
-      notes:
-        'quora.com/about/tos и статья условий на help.quora.com отвечают 403 программам (8.12, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-14',
+      notes: 'Страницы условий quora.com отвечают 403 программам (14.12, снова).',
     },
   },
   {
@@ -1409,8 +1408,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
-      notes: 'indiehackers.com/terms отвечает 403 программам (8.12, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-14',
+      notes: 'Страницы условий indiehackers.com отвечают 403 программам (14.12, снова).',
     },
   },
   {
@@ -1671,23 +1670,36 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     },
     terms: {
       urls: ['https://fred.stlouisfed.org/docs/api/terms_of_use.html'],
-      summary: 'FRED API: экономические ряды США — контекст рынка.',
-      conditions: ['Подключать только после чтения условий'],
+      summary:
+        'FRED API: экономические ряды США — цены, занятость, продажи — контекст рынка. Ряды госагентств США — свободно; ряды третьих лиц — только с их разрешения.',
+      conditions: [
+        'Ключ API после регистрации владельца — переменная FRED_API_KEY',
+        'Только ряды госагентств США (BLS, BEA, Census и др.); ряды третьих лиц — с разрешения их владельцев',
+        'Пометка в системе: «This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.»',
+        'Ряды размера рынка ждут решения о хранении (05b)',
+      ],
     },
     cost: 'Бесплатно, ключ после регистрации',
-    limits: { provider: 'Не проверено', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
-    dataFields: { provided: ['ряд', 'дата', 'значение'], stored: [] },
+    limits: {
+      provider: 'Лимиты в условиях не указаны',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: ['ряд', 'дата', 'значение', 'владелец ряда'],
+      stored: ['ряд, дата, значение'],
+    },
     personalData: { risk: 'low', notes: 'Агрегаты; людей в данных нет.' },
     markets: ['US'],
     languages: ['en'],
     evidenceMarket: 'US',
     defaultTrust: 'high',
     review: {
-      verdict: 'needs_review',
+      verdict: 'allowed',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
+      checkedOn: '2026-12-14',
       notes:
-        'fred.stlouisfed.org закрыт сетью среды (8.12, снова); сам API api.stlouisfed.org доступен. Условия не прочитаны.',
+        'FRED API Terms of Use: «Before using data series owned by third parties for anything other than your own personal use, you must contact the data owner to obtain permission»; обязательна пометка «This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.» Запрета на коммерческое использование нет; берём только ряды госагентств США.',
     },
   },
   {
@@ -2094,17 +2106,23 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     access: {
       method: 'manual',
       endpoint: 'https://www.canada.ca/en/revenue-agency/services/tax/public-holidays.html',
-      authentication: 'none',
+      authentication: 'agreement',
     },
     terms: {
-      urls: ['https://www.canada.ca/en/transparency/terms.html'],
+      urls: [
+        'https://www.canada.ca/en/revenue-agency/services/tax/public-holidays.html',
+        'https://www.canada.ca/en/transparency/terms.html',
+      ],
       summary:
-        'canada.ca: государственные праздники Канады — для календаря «Пульса». Условия не прочитаны: домен закрыт сетью среды.',
-      conditions: ['Подключать только после проверки лицензии данных'],
+        'canada.ca: государственные праздники Канады — для календаря «Пульса». Коммерческое использование материалов сайта — только с письменного разрешения.',
+      conditions: [
+        'Коммерческое воспроизведение — только с письменного разрешения администратора авторских прав',
+        'Альтернатива — наборы под Open Government Licence – Canada на open.canada.ca (не проверено)',
+      ],
     },
     cost: 'Бесплатно',
     limits: {
-      provider: 'Не проверено',
+      provider: 'Страница со списком праздников на год',
       minIntervalMinutes: 1_440,
       maxItemsPerRun: 20,
     },
@@ -2115,10 +2133,11 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     evidenceMarket: 'CA',
     defaultTrust: 'high',
     review: {
-      verdict: 'needs_review',
+      verdict: 'needs_agreement',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
-      notes: 'canada.ca закрыт сетью среды (8.12, снова). Условия не прочитаны.',
+      checkedOn: '2026-12-14',
+      notes:
+        'canada.ca «Terms and conditions» (2025-09-05): «you may reproduce the materials in whole or in part for non-commercial purposes»; для коммерческих целей воспроизводить нельзя «without prior written permission from the copyright administrator». Страница праздников (2026-01-06) лицензию не называет.',
     },
   },
   {
@@ -2146,9 +2165,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-08',
-      notes:
-        'oecd.org отвечает 403 программам (8.12, снова); Data Explorer (data-explorer.oecd.org) ссылается на те же условия oecd.org/termsandconditions. Условия не прочитаны.',
+      checkedOn: '2026-12-14',
+      notes: 'Страницы условий oecd.org отвечают 403 программам (14.12, снова).',
     },
   },
   {
@@ -2674,6 +2692,161 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       checkedOn: '2026-12-08',
       notes:
         'Документация Open API v3: «New apps are created as Seller Apps»; «Seller App Access is for your own shop use only»; «Commercial Access can only be requested by developers who already have an approved Personal App. Creating new Personal Apps is no longer available»; «Screen-scraping is not allowed». Изучать чужие товары через API нам нельзя. Полные условия etsy.com/legal/api — 403 программам.',
+    },
+  },
+  {
+    key: 'us-nws-weather',
+    name: 'US: погода и предупреждения (NWS)',
+    siteUrl: 'https://www.weather.gov',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.weather.gov',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://www.weather.gov/documentation/services-web-api',
+        'https://www.weather.gov/disclaimer',
+      ],
+      summary:
+        'API Национальной метеослужбы США: предупреждения и прогнозы по районам — сезонные поводы горячих тем (жара, бури, холод) для вертикалей дом, здоровье и товары (D-052).',
+      conditions: [
+        'User-Agent с названием и контактом (PUBLIC_CONTACT_EMAIL)',
+        'При недоступности — повтор не чаще раза в минуту',
+        'Не выдавать данные NWS за свои; название и эмблема NWS — товарные знаки',
+        'Храним только агрегаты: тип предупреждения, штат, даты',
+        'Коннектор — с частью 3 фазы 06b',
+      ],
+    },
+    cost: 'Бесплатно, без ключа (позже NWS введёт ключ API)',
+    limits: {
+      provider: 'Лимит не публикуется; при превышении — ошибка и повтор примерно через 5 секунд',
+      minIntervalMinutes: 360,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: [
+        'предупреждения: тип, район, начало, конец',
+        'прогнозы по сетке',
+        'наблюдения станций за 7 дней',
+      ],
+      stored: ['тип предупреждения, штат, даты'],
+    },
+    personalData: { risk: 'low', notes: 'Погода и районы; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-14',
+      notes:
+        'Документация API (обновлена 24.03.2026): «All of the information presented via the API is intended to be open data, free to use for any purpose»; «A User Agent is required to identify your application». Disclaimer NWS: материалы «are in the public domain, unless specifically noted otherwise, and may be used without charge for any lawful purpose so long as you do not: 1) claim it is your own».',
+    },
+  },
+  {
+    key: 'us-census-bfs',
+    name: 'US Census: заявки на новый бизнес (BFS)',
+    siteUrl: 'https://www.census.gov/econ/bfs/index.html',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://www.census.gov/econ/bfs/data.html',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://www.census.gov/econ/bfs/index.html',
+        'https://www.census.gov/econ/bfs/data.html',
+        'https://www.census.gov/data/developers/about/terms-of-service.html',
+      ],
+      summary:
+        'Business Formation Statistics: заявки на открытие бизнеса в США по месяцам и штатам — рост рынка вертикали малого бизнеса (D-044). API нет, только файлы.',
+      conditions: [
+        'Произведение правительства США: 17 U.S.C. §105',
+        'Только файлы с census.gov, раз в месяц: данные выходят через 11–12 дней после месяца',
+        'Изменённые данные не выдавать за данные Census',
+        'Ряды размера рынка ждут решения о хранении (05b)',
+      ],
+    },
+    cost: 'Бесплатно',
+    limits: { provider: 'Файлы раз в месяц', minIntervalMinutes: 1_440, maxItemsPerRun: 60 },
+    dataFields: {
+      provided: ['месяц', 'штат', 'число заявок', 'виды заявок'],
+      stored: ['месяц, штат, число заявок'],
+    },
+    personalData: { risk: 'low', notes: 'Агрегаты по штатам; ни людей, ни компаний.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-14',
+      notes:
+        'census.gov/econ/bfs: «BFS provide timely and high frequency information on new business applications and formations in the United States»; «Monthly BFS data are released approximately 11-12 days after the end of the observed month»; с 29.08.2024 недельные оценки не публикуются. В списке API Census набора BFS нет — только файлы. Данные Census — произведение правительства США (17 U.S.C. §105).',
+    },
+  },
+  {
+    key: 'google-trends-trending',
+    name: 'Google Trends: в тренде сейчас (RSS)',
+    siteUrl: 'https://trends.google.com/trending',
+    sourceKind: 'search_trends',
+    access: {
+      method: 'rss',
+      endpoint: 'https://trends.google.com/trending/rss',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://support.google.com/trends/answer/4365538',
+        'https://policies.google.com/terms',
+        'https://trends.google.com/robots.txt',
+      ],
+      summary:
+        'Лента «в тренде сейчас»: растущие поисковые запросы по странам с примерным числом поисков — горячие темы недели для ищеек (D-052). Не путать с Trends API (отдельная запись, нужен доступ).',
+      conditions: [
+        'Подпись «Data source: Google Trends (https://www.google.com/trends)»',
+        'Перед каждым запуском — robots.txt trends.google.com: путь /trending/rss не закрыт',
+        'Не чаще раза в час на страну',
+        'Храним только запрос, примерное число поисков, страну и время; новости из ленты (заголовки, картинки) — чужой контент, не храним',
+        'Запросы с именами людей не храним',
+        'Данные Trends не смешивать с данными Google Ads',
+      ],
+    },
+    cost: 'Бесплатно, без ключа',
+    limits: {
+      provider: 'Лимит не указан; лента обновляется в течение дня',
+      minIntervalMinutes: 60,
+      maxItemsPerRun: 20,
+    },
+    dataFields: {
+      provided: [
+        'запрос',
+        'примерное число поисков',
+        'время',
+        'картинка и её источник',
+        'новости: заголовок, ссылка, источник',
+      ],
+      stored: ['запрос без имён людей, примерное число поисков, страна, время'],
+    },
+    personalData: {
+      risk: 'medium',
+      notes:
+        'В запросах бывают имена людей (новости, знаменитости) — такие строки отбрасываются до записи.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-14',
+      notes:
+        'Справка Trends: «You can use any information from Google Trends, subject to the Google Terms of Service»; «If you reuse Trends data, attribute the information to Google with a citation». Условия Google (с 30.07.2026) запрещают «using automated means to access content from any of our services in violation of the machine-readable instructions on our web pages (for example, robots.txt files…)». robots.txt закрывает только «/explore?» и «/trends/explore?»; лента /trending/rss открыта.',
     },
   },
 ];
