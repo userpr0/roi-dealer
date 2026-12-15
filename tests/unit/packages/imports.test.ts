@@ -10,6 +10,7 @@ import * as evidence from '@roi-dealer/evidence';
 import * as judges from '@roi-dealer/judges';
 import * as observability from '@roi-dealer/observability';
 import * as opportunities from '@roi-dealer/opportunities';
+import * as outreach from '@roi-dealer/outreach';
 import * as policies from '@roi-dealer/policies';
 import * as rewards from '@roi-dealer/rewards';
 import * as schemas from '@roi-dealer/schemas';
@@ -31,6 +32,7 @@ describe('workspace packages', () => {
     ['@roi-dealer/judges', judges],
     ['@roi-dealer/observability', observability],
     ['@roi-dealer/opportunities', opportunities],
+    ['@roi-dealer/outreach', outreach],
     ['@roi-dealer/policies', policies],
     ['@roi-dealer/rewards', rewards],
     ['@roi-dealer/schemas', schemas],

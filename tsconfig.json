@@ -10,6 +10,7 @@
     { "path": "./packages/database" },
     { "path": "./packages/policies" },
     { "path": "./packages/modules" },
+    { "path": "./packages/outreach" },
     { "path": "./packages/agents" },
     { "path": "./packages/judges" },
     { "path": "./packages/skills" },

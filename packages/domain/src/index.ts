@@ -47,6 +47,7 @@ export * from './markets.js';
 export * from './market-context.js';
 export * from './pulse.js';
 export * from './tracking.js';
+export * from './outreach.js';
 export * from './forecast.js';
 export * from './stopping.js';
 export * from './portfolio.js';
