@@ -182,6 +182,14 @@ export {
   type ClientsFlow,
   type ClientsFlowDeps,
 } from './clients.js';
+export {
+  companiesText,
+  COMPANIES_PREFIX,
+  createCompaniesFlow,
+  FINDING_LABELS,
+  type CompaniesFlow,
+  type CompaniesFlowDeps,
+} from './companies.js';
 export { parseRadar, RADAR_USAGE, radarText, weeklyRadarText } from './radar.js';
 export { createModulesFlow, MODULES_PREFIX, modulesView } from './modules.js';
 export { fuseClosedText, fuseText } from './watchdog.js';

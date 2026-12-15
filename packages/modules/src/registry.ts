@@ -2,10 +2,11 @@
  * The registry of modules (phase 41, ADR-0023): every part of the system that runs on its own —
  * services, agents, sources, Pulse collectors and loops — with its passport. A new module is a
  * passport here in the same pull request; the CI test refuses a scheduled agent, source or
- * collector without one. Only agents, sources and Pulse collectors have switches in part 1.
+ * collector without one. Agents, sources, Pulse collectors and robots have switches; loops and
+ * services do not yet.
  */
 
-export const MODULE_KINDS = ['service', 'agent', 'source', 'pulse', 'loop'] as const;
+export const MODULE_KINDS = ['service', 'agent', 'source', 'pulse', 'robot', 'loop'] as const;
 export type ModuleKind = (typeof MODULE_KINDS)[number];
 
 export interface ModulePassport {
@@ -31,6 +32,10 @@ export const MODULE_KEY_PATTERN = /^[a-z]+:[a-z0-9]+(-[a-z0-9]+)*$/;
 export const agentModuleKey = (agentKey: string): string => `agent:${agentKey}`;
 export const sourceModuleKey = (catalogKey: string): string => `source:${catalogKey}`;
 export const pulseModuleKey = (catalogKey: string): string => `pulse:${catalogKey}`;
+export const robotModuleKey = (name: string): string => `robot:${name}`;
+
+/** Kinds whose modules may have a switch. */
+const SWITCHABLE_KINDS: readonly ModuleKind[] = ['agent', 'source', 'pulse', 'robot'];
 
 const service = (key: string, name: string, uses: readonly string[]): ModulePassport => ({
   key: `service:${key}`,
@@ -135,6 +140,26 @@ export const MODULES: readonly ModulePassport[] = [
   pulse('uk-bank-holidays', 'Праздники UK'),
   pulse('us-federal-holidays', 'Праздники US'),
   pulse('wikimedia-pageviews', 'Просмотры Википедии'),
+  {
+    key: sourceModuleKey('overture-places'),
+    name: 'Overture: компании для писем',
+    kind: 'source',
+    version: 1,
+    switchable: true,
+    spends: false,
+    uses: ['companies', 'company_contacts'],
+    dependsOn: ['service:worker'],
+  },
+  {
+    key: robotModuleKey('site-check'),
+    name: 'Робот проверки сайтов компаний',
+    kind: 'robot',
+    version: 1,
+    switchable: true,
+    spends: false,
+    uses: ['companies', 'company_checks', 'company_contacts', 'сайты компаний'],
+    dependsOn: ['service:worker'],
+  },
   loop(
     'ai-maintenance',
     'Обслуживание AI: эталоны и проверка моделей',
@@ -146,7 +171,7 @@ export const MODULES: readonly ModulePassport[] = [
   loop(
     'lead-retention',
     'Сроки хранения контактов',
-    ['lead_contacts', 'client_contacts'],
+    ['lead_contacts', 'client_contacts', 'company_contacts'],
     ['service:worker'],
   ),
   loop('digest', 'Дайджест и недельный разбор', ['все отчёты'], ['service:bot']),
@@ -177,7 +202,7 @@ export function validateModules(modules: readonly ModulePassport[] = MODULES): s
     if (!Number.isInteger(module.version) || module.version < 1) {
       problems.push(`module ${module.key} has a bad version`);
     }
-    if (module.switchable && !['agent', 'source', 'pulse'].includes(module.kind)) {
+    if (module.switchable && !SWITCHABLE_KINDS.includes(module.kind)) {
       problems.push(`module ${module.key} cannot have a switch yet`);
     }
   }

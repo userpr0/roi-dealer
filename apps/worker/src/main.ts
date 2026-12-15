@@ -37,6 +37,12 @@ import {
   type PulseCollector,
 } from '@roi-dealer/evidence';
 import { MEDIA_TASKS } from '@roi-dealer/media';
+import {
+  createCompanyCollector,
+  createPageFetcher,
+  createSiteRobot,
+  siteRobotUserAgent,
+} from '@roi-dealer/outreach';
 import { createLogger } from '@roi-dealer/observability';
 import {
   createShutdownManager,
@@ -45,6 +51,7 @@ import {
   serviceVersion,
 } from '@roi-dealer/shared';
 import { OPPORTUNITY_TASKS } from '@roi-dealer/opportunities';
+import { SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
 import { SIGNAL_TASKS } from '@roi-dealer/signals';
 import { loadWorkerConfig } from './config.js';
 import { createWorker } from './worker.js';
@@ -214,12 +221,42 @@ function main(): void {
     logger,
     intervalMs: config.LEAD_RETENTION_INTERVAL_MS,
   });
+  // The company base (phase 44): Overture asks for access in /decisions first, then adds the
+  // companies of our niches and areas at most once a day.
+  const companies = createCompanyCollector({
+    database,
+    logger,
+    overture: { bucket: config.OVERTURE_BUCKET_URL },
+    ensureAccess: ensureAccessRequest,
+    intervalMs: config.COMPANIES_COLLECT_INTERVAL_MS,
+  });
+  // The site robot names itself with a link to its page on the api; without that page it waits.
+  const robotInfo =
+    config.PUBLIC_API_URL === undefined
+      ? undefined
+      : new URL(SITE_ROBOT_PAGE_PATH, config.PUBLIC_API_URL).toString();
+  const robot =
+    robotInfo === undefined
+      ? undefined
+      : createSiteRobot({
+          database,
+          logger,
+          fetchPage: createPageFetcher({ publicOnly: true }),
+          userAgent: siteRobotUserAgent(robotInfo),
+          ensureAccess: ensureAccessRequest,
+          intervalMs: config.SITE_CHECK_INTERVAL_MS,
+        });
+  if (robot === undefined) logger.info('site robot waits for PUBLIC_API_URL');
   // The bot's watchdog (13c): the worker marks that it runs and which AI providers it has.
   const heartbeat = createServiceHeartbeat({
     watch: database.services,
     service: SERVICE,
     version: serviceVersion(config),
-    setup: { ai: providers.map((provider) => provider.provider), ai_free: freeTier },
+    setup: {
+      ai: providers.map((provider) => provider.provider),
+      ai_free: freeTier,
+      site_robot: robot !== undefined,
+    },
     logger,
     intervalMs: config.WORKER_HEARTBEAT_INTERVAL_MS,
   });
@@ -230,6 +267,8 @@ function main(): void {
   agents.start();
   spendGuard.start();
   retention.start();
+  companies.start();
+  robot?.start();
   // Registered last, so they stop first: work finishes before the database closes.
   shutdown.register('ai-maintenance', () => maintenance.stop());
   shutdown.register('evidence-collection', () => evidence.stop());
@@ -237,6 +276,8 @@ function main(): void {
   shutdown.register('agents', () => agents.stop());
   shutdown.register('spend-guard', () => spendGuard.stop());
   shutdown.register('lead-retention', () => retention.stop());
+  shutdown.register('company-collection', () => companies.stop());
+  if (robot !== undefined) shutdown.register('site-robot', () => robot.stop());
   shutdown.register('heartbeat', () => heartbeat.stop());
 }
 

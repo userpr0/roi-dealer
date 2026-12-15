@@ -55,9 +55,12 @@ export const catalogEntrySchema = z.strictObject({
   limits: z.strictObject({
     /** What the provider states. */
     provider: noteSchema,
-    /** Our own politeness limits: at most one load per interval, at most N items per load. */
+    /**
+     * Our own politeness limits: at most one load per interval, at most N items per load (above
+     * 100 only for a bulk file of open data, like Overture — phase 44).
+     */
     minIntervalMinutes: z.int().min(5).max(1_440),
-    maxItemsPerRun: z.int().min(1).max(100),
+    maxItemsPerRun: z.int().min(1).max(500),
     /** At most N new items per search (PHASE 10); required with `access.searchEndpoint`. */
     maxItemsPerSearch: z.int().min(1).max(30).optional(),
   }),
@@ -2847,6 +2850,67 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
       checkedOn: '2026-12-14',
       notes:
         'Справка Trends: «You can use any information from Google Trends, subject to the Google Terms of Service»; «If you reuse Trends data, attribute the information to Google with a citation». Условия Google (с 30.07.2026) запрещают «using automated means to access content from any of our services in violation of the machine-readable instructions on our web pages (for example, robots.txt files…)». robots.txt закрывает только «/explore?» и «/trends/explore?»; лента /trending/rss открыта.',
+    },
+  },
+  {
+    key: 'overture-places',
+    name: 'Overture Maps: компании для писем',
+    siteUrl: 'https://overturemaps.org',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://docs.overturemaps.org/guides/places/',
+        'https://docs.overturemaps.org/attribution/',
+        'https://cdla.dev/permissive-2-0/',
+      ],
+      summary:
+        'Открытая база мест Overture: компании США по виду деятельности и району — название, сайт, телефон, адрес, иногда почта. Основа базы писем (фаза 44, ADR-0028).',
+      conditions: [
+        'Только записи с лицензиями CDLA Permissive 2.0, Apache 2.0 и CC0 1.0; запись с другой лицензией пропускаем',
+        'Только США: ниши и районы из кода; закрытые места пропускаем',
+        'Базу не публикуем; выборку в открытом виде — с подписью «Overture Maps Foundation, overturemaps.org» и уведомлениями источников (NOTICE Foursquare)',
+        'Контакты — только в company_contacts, удаляются по-настоящему (D-063); «не пишите» — сразу в do_not_contact',
+      ],
+    },
+    cost: 'Бесплатно, без ключа: открытые файлы на S3',
+    limits: {
+      provider: 'Публичное хранилище без ключа; новый выпуск раз в месяц',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 500,
+    },
+    dataFields: {
+      provided: [
+        'название',
+        'вид деятельности',
+        'адрес и координаты',
+        'сайты, телефоны, почта (редко)',
+        'источник и лицензия записи',
+      ],
+      stored: [
+        'код, ниша, район, номер записи — companies',
+        'название, сайт, телефон, адрес, деловая почта — только company_contacts',
+      ],
+    },
+    personalData: {
+      risk: 'medium',
+      notes:
+        'Компании, не люди; но у мелкого бизнеса название и почта бывают именем владельца — поэтому только company_contacts: без событий и логов, удаление по-настоящему.',
+    },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (фаза 44, D-068)',
+      checkedOn: '2026-12-15',
+      notes:
+        'Гид Places: «The theme is published under the CDLA Permissive 2.0 and Apache 2.0 licenses. It contains no OpenStreetMap data and carries none of the share-alike obligations of the Open Database License (ODbL)»; источники: AllThePlaces — CC0-1.0, Foursquare — Apache-2.0, остальные — CDLA-Permissive-2.0; данные «freely available on both Amazon S3 and Microsoft Azure Blob Storage».',
     },
   },
 ];

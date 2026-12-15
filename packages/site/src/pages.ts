@@ -12,6 +12,8 @@ import {
   MEDIA_SLUG_PATTERN,
   PREVIEW_TOKEN_PATTERN,
   RELEASABLE_EXPERIMENT_STATUSES,
+  SITE_CHECK_INTERVAL_DAYS,
+  SITE_ROBOT_TOKEN,
   toTimestamp,
   type LandingDisclosure,
   type MediaAsset,
@@ -137,6 +139,36 @@ export function privacyPage(contactEmail: string | undefined): SitePage {
         'become a customer. You can ask us to delete it at any time, and to see what we hold ' +
         `about you: write to ${contactEmail}.`,
     ),
+  ]);
+}
+
+/**
+ * The page about the site robot (phase 44, ADR-0028): its User-Agent links here. Who runs it, what
+ * it reads and how to keep it away; with the contact address, how to stop the letters.
+ */
+export function robotPage(contactEmail: string | undefined): SitePage {
+  return documentPage(200, 'About our site checker', [
+    paragraph(
+      `${SITE_ROBOT_TOKEN} is the site checker of ROI Dealer. It looks at public websites of ` +
+        'local service businesses in the United States to see what could work better for their ' +
+        'customers: whether a site works on phones, loads quickly and lets people book online.',
+    ),
+    paragraph(
+      'It reads at most two pages of a site — the home page and the contact page — once in ' +
+        `${String(SITE_CHECK_INTERVAL_DAYS)} days. It reads robots.txt first and follows it. It ` +
+        'does not fill in forms, log in or download files, and it does not keep the text of pages.',
+    ),
+    paragraph('To keep it away from your site, add these lines to your robots.txt:'),
+    `<pre>User-agent: ${escapeHtml(SITE_ROBOT_TOKEN)}\nDisallow: /</pre>`,
+    ...(contactEmail === undefined
+      ? []
+      : [
+          paragraph(
+            'If you do not want our emails, or want us to delete what we hold about your ' +
+              `business, write to ${contactEmail}. We remove your address at once and do not ` +
+              'write again.',
+          ),
+        ]),
   ]);
 }
 

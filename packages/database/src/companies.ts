@@ -90,6 +90,11 @@ export interface CompanyQueries {
   /** The last check of a company. */
   lastCheck(companyId: CompanyId, actor: Actor): Promise<CompanyCheck | undefined>;
   /**
+   * The last check since `since` of any company with this site: several companies of a chain
+   * share one site, and the robot reads a site at most once in `SITE_CHECK_INTERVAL_DAYS`.
+   */
+  lastCheckOfSite(site: string, since: Timestamp, actor: Actor): Promise<CompanyCheck | undefined>;
+  /**
    * Companies the robot should check now, oldest first: found or checked, never checked or last
    * checked more than `SITE_CHECK_INTERVAL_DAYS` ago.
    */
@@ -141,6 +146,16 @@ function readFindings(raw: unknown): SiteFinding[] {
       item !== null &&
       KNOWN_FINDINGS.has(String((item as { code?: unknown }).code)),
   );
+}
+
+function toCheck(row: CheckRow): CompanyCheck {
+  return {
+    companyId: row.company_id,
+    checkedAt: toTimestamp(row.checked_at),
+    robotVersion: row.robot_version,
+    pages: row.pages,
+    findings: readFindings(row.findings),
+  };
 }
 
 export function createCompanyQueries(executor: Executor): CompanyQueries {
@@ -255,14 +270,20 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
           where company_id = ${companyId} order by checked_at desc, id desc limit 1
         `;
         const [row] = rows;
-        if (row === undefined) return undefined;
-        return {
-          companyId: row.company_id,
-          checkedAt: toTimestamp(row.checked_at),
-          robotVersion: row.robot_version,
-          pages: row.pages,
-          findings: readFindings(row.findings),
-        };
+        return row === undefined ? undefined : toCheck(row);
+      }),
+
+    lastCheckOfSite: (site, since, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'company.write');
+        const rows = await executor<CheckRow[]>`
+          select k.company_id, k.checked_at, k.robot_version, k.pages, k.findings
+          from company_checks k join company_contacts c on c.company_id = k.company_id
+          where c.site = ${site} and k.checked_at >= ${since}
+          order by k.checked_at desc, k.id desc limit 1
+        `;
+        const [row] = rows;
+        return row === undefined ? undefined : toCheck(row);
       }),
 
     dueForCheck: (now, limit, actor) =>

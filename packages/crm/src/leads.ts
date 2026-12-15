@@ -166,7 +166,7 @@ const DAY_MS = 86_400_000;
 export async function purgeExpiredContacts(options: {
   readonly database: Pick<
     Database,
-    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'transaction'
+    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'companies' | 'transaction'
   >;
   readonly logger: Logger;
   readonly now: () => number;
@@ -195,6 +195,12 @@ export async function purgeExpiredContacts(options: {
     LEAD_RETENTION,
   );
   if (clientContacts > 0) logger.info('client contacts erased', { erased: clientContacts });
+  // Phase 44: contacts of companies never written to, or lost, go after a year.
+  const companyContacts = await database.companies.purgeContacts(
+    toTimestamp(new Date(nowMs)),
+    LEAD_RETENTION,
+  );
+  if (companyContacts > 0) logger.info('company contacts erased', { erased: companyContacts });
   const expired = await database.leadContacts.expired(cutoff, LEAD_RETENTION);
   if (expired.length === 0) return { erased: 0 };
   const at = toTimestamp(new Date(nowMs));
@@ -217,7 +223,7 @@ export interface LeadRetention {
 export function createLeadRetention(options: {
   readonly database: Pick<
     Database,
-    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'transaction'
+    'repositories' | 'leadContacts' | 'properties' | 'clients' | 'companies' | 'transaction'
   >;
   readonly logger: Logger;
   readonly intervalMs?: number;

@@ -20,6 +20,7 @@ export {
   noticePage,
   previewPage,
   privacyPage,
+  robotPage,
   type LandingRouteDeps,
   type LandingStep,
   type SitePage,

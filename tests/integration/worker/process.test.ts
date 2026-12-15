@@ -124,6 +124,8 @@ describe('worker process with a database (PHASE 05)', () => {
       LEMMY_API_URL: 'http://127.0.0.1:9/api/v3',
       GOV_UK_URL: 'http://127.0.0.1:9',
       WIKIMEDIA_API_URL: 'http://127.0.0.1:9/api/rest_v1',
+      // The company base (phase 44) asks for access too; never granted here, nothing is read.
+      OVERTURE_BUCKET_URL: 'http://127.0.0.1:9/',
       RAILWAY_GIT_COMMIT_SHA: 'f00dfeed0123456789abcdef0123456789abcdef',
     });
 
@@ -135,7 +137,7 @@ describe('worker process with a database (PHASE 05)', () => {
           expect.objectContaining({
             service: 'worker',
             version: 'f00dfee',
-            setup: { ai: [], ai_free: [] },
+            setup: { ai: [], ai_free: [], site_robot: false },
           }),
         ]);
       });
@@ -339,6 +341,8 @@ describe('worker process with AI providers (PHASE 09, 06, 07, 10)', () => {
       LEMMY_API_URL: 'http://127.0.0.1:9/api/v3',
       GOV_UK_URL: 'http://127.0.0.1:9',
       WIKIMEDIA_API_URL: 'http://127.0.0.1:9/api/rest_v1',
+      // The company base (phase 44) asks for access too; never granted here, nothing is read.
+      OVERTURE_BUCKET_URL: 'http://127.0.0.1:9/',
       HACKER_NEWS_SEARCH_URL: hn.searchUrl,
       ...keys,
       ANTHROPIC_BASE_URL: claude.baseUrl,

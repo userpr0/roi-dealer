@@ -5,5 +5,24 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "references": [{ "path": "../domain" }]
+  "references": [
+    {
+      "path": "../database"
+    },
+    {
+      "path": "../domain"
+    },
+    {
+      "path": "../evidence"
+    },
+    {
+      "path": "../modules"
+    },
+    {
+      "path": "../observability"
+    },
+    {
+      "path": "../shared"
+    }
+  ]
 }

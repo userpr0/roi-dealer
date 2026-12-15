@@ -228,6 +228,9 @@ importers:
       '@roi-dealer/opportunities':
         specifier: workspace:*
         version: link:../../packages/opportunities
+      '@roi-dealer/outreach':
+        specifier: workspace:*
+        version: link:../../packages/outreach
       '@roi-dealer/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -530,9 +533,30 @@ importers:
 
   packages/outreach:
     dependencies:
+      '@roi-dealer/database':
+        specifier: workspace:*
+        version: link:../database
       '@roi-dealer/domain':
         specifier: workspace:*
         version: link:../domain
+      '@roi-dealer/evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@roi-dealer/modules':
+        specifier: workspace:*
+        version: link:../modules
+      '@roi-dealer/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@roi-dealer/shared':
+        specifier: workspace:*
+        version: link:../shared
+      fzstd:
+        specifier: 0.1.1
+        version: 0.1.1
+      hyparquet:
+        specifier: 1.33.2
+        version: 1.33.2
 
   packages/payments:
     dependencies:
@@ -1444,6 +1468,9 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  fzstd@0.1.1:
+    resolution: {integrity: sha512-dkuVSOKKwh3eas5VkJy1AW1vFpet8TA/fGmVA5krThl8YcOVE/8ZIoEA1+U1vEn5ckxxhLirSdY837azmbaNHA==}
+
   gaxios@7.3.1:
     resolution: {integrity: sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==}
     engines: {node: '>=18'}
@@ -1491,6 +1518,9 @@ packages:
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
+
+  hyparquet@1.33.2:
+    resolution: {integrity: sha512-ShBSTCzDKG+ruyf2LpZ8DkNjYSmMA/VoBiFBQKi3lpQbste0NFGQfrAobgtnqLA+k+WU9dnXYM0wtIxmuid5Cg==}
 
   ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
@@ -2735,6 +2765,8 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
+  fzstd@0.1.1: {}
+
   gaxios@7.3.1:
     dependencies:
       extend: 3.0.2
@@ -2792,6 +2824,8 @@ snapshots:
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
+
+  hyparquet@1.33.2: {}
 
   ignore@5.3.2: {}
 

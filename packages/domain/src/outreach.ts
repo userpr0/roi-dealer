@@ -114,6 +114,11 @@ export interface SiteFinding {
   readonly count?: number;
 }
 
+/** The site robot's name in its User-Agent and in robots.txt (ADR-0028). */
+export const SITE_ROBOT_TOKEN = 'ROIDealerSiteCheck';
+/** The public page about the robot (`apps/api`): who runs it, what it reads, how to keep it away. */
+export const SITE_ROBOT_PAGE_PATH = '/robot';
+
 /** The robot reads the home page and the contact page — at most two pages of a site per check. */
 export const SITE_CHECK_PAGES = 2;
 /** A site is checked at most once in this many days (ADR-0028). */

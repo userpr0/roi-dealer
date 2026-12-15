@@ -9,6 +9,7 @@ import {
   wikipediaArticleSchema,
 } from '@roi-dealer/evidence';
 import { LOG_LEVELS } from '@roi-dealer/observability';
+import { OVERTURE_BUCKET } from '@roi-dealer/outreach';
 import { loadConfig, nodeEnvSchema, railwayCommitSchema, type EnvSource } from '@roi-dealer/shared';
 
 const workerConfigSchema = z.object({
@@ -140,6 +141,28 @@ const workerConfigSchema = z.object({
     .default(6 * 3_600_000),
   /** How often models, evals and the daily cost are maintained. Default: one hour. */
   AI_MAINTENANCE_INTERVAL_MS: z.coerce.number().int().min(100).default(3_600_000),
+  /**
+   * The company base (phase 44): how often the collector wakes up; it reads Overture at most once
+   * a day (catalog interval). Default: one hour.
+   */
+  COMPANIES_COLLECT_INTERVAL_MS: z.coerce.number().int().min(100).default(3_600_000),
+  /** The public Overture bucket by default; tests point it to a local fake. */
+  OVERTURE_BUCKET_URL: z.url({ protocol: /^https?$/ }).default(OVERTURE_BUCKET),
+  /** How often the site robot checks the next companies (phase 44). Default: 10 minutes. */
+  SITE_CHECK_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .default(10 * 60_000),
+  /**
+   * The public https address of `apps/api`: the robot's User-Agent links to its `/robot` page
+   * there. Without it the site robot does not run; an invalid value counts as not set, so the
+   * rest of the worker keeps running.
+   */
+  PUBLIC_API_URL: z
+    .url({ protocol: /^https$/ })
+    .optional()
+    .catch(undefined),
 });
 
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;

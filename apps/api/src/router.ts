@@ -1,3 +1,4 @@
+import { SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
 import type { HealthRegistry } from '@roi-dealer/observability';
 import type { LandingStep, PropertyStep, SiteVisit } from '@roi-dealer/site';
 
@@ -62,6 +63,8 @@ export interface SiteRoutes {
   landing(slug: string, step: LandingStep, visit: SiteVisit, form?: string): Promise<SiteResponse>;
   /** The privacy notice (PHASE 20). */
   privacy(): SiteResponse;
+  /** The page about the site robot its User-Agent links to (phase 44). */
+  robot?(): SiteResponse;
   /** An own object's page, its lead form and thanks (phase 36); `form` is a posted lead. */
   property?(
     slug: string,
@@ -195,6 +198,11 @@ export function createRouter(deps: RouterDeps): Router {
         status: result.status,
         body: result.status === 200 ? { received: true } : { error: 'not_recorded' },
       };
+    }
+    if (request.path === SITE_ROBOT_PAGE_PATH && deps.site?.robot !== undefined) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return PAGE_METHOD_NOT_ALLOWED;
+      const page = deps.site.robot();
+      return { status: page.status, body: undefined, html: page.html };
     }
     if (request.path === '/privacy' && deps.site !== undefined) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return PAGE_METHOD_NOT_ALLOWED;
