@@ -40,6 +40,8 @@ Updated: 2026-10-20
 
 **2026-12-15, D-066:** владелец выбрал новые услуги; тексты для Fiverr (4 услуги — лимит нового продавца) и Upwork — [`sales/fiverr-upwork.md`](sales/fiverr-upwork.md). Предложены [ADR-0026](ADR/0026-music.md) (музыка), [ADR-0027](ADR/0027-lead-sites.md) (свои сайты заявок и ищейки по США), [ADR-0028](ADR/0028-business-outreach.md) (письма компаниям) — ждут одобрения.
 
+**2026-12-15, D-067:** Fiverr и Upwork отложены — клиентов находит система. Предложена стратегия [ADR-0029](ADR/0029-money-machine-strategy.md): машина предложений, ступени $100 / $1 000 / $10 000 в день чистыми, операторы-роли, журнал доступов, копии. Обновлены [ADR-0028](ADR/0028-business-outreach.md) (робот берёт деловой адрес, опубликованный самой компанией; база — Overture Maps) и [ADR-0027](ADR/0027-lead-sites.md) (ниши по прибыли, лицензии — владелец).
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented
