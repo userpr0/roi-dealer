@@ -1,8 +1,8 @@
 # ADR-0024: Версии модулей — обновление по одному и откат модуля
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-13
-- **Approved by:** —
+- **Approved by:** владелец, 2026-12-15 («одобряю ADR-0024», D-062)
 
 ## Context
 

@@ -158,7 +158,7 @@ describe('agency clients through the router of the bot (phase 20c)', () => {
     expect(await db.clients.refused('joe@joescoffee.com', OWNER)).toBe(true);
   });
 
-  it('the retention period deletes contacts of lost clients after 180 days (D-048)', async () => {
+  it('the retention period deletes contacts of lost clients after 12 months (D-063)', async () => {
     const owner = chat();
     await owner.send(FORM.replace('joe@joescoffee.com', 'sam@shop.com'));
     await owner.press(
@@ -173,9 +173,9 @@ describe('agency clients through the router of the bot (phase 20c)', () => {
     );
     const id = client?.id ?? expect.unreachable();
 
-    await purgeExpiredContacts({ database: db, logger, now: () => Date.now() + 170 * 86_400_000 });
+    await purgeExpiredContacts({ database: db, logger, now: () => Date.now() + 355 * 86_400_000 });
     expect(await db.clients.contact(id, OWNER)).toBeDefined();
-    await purgeExpiredContacts({ database: db, logger, now: () => Date.now() + 181 * 86_400_000 });
+    await purgeExpiredContacts({ database: db, logger, now: () => Date.now() + 366 * 86_400_000 });
     expect(await db.clients.contact(id, OWNER)).toBeUndefined();
   });
 
