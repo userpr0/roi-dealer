@@ -64,6 +64,7 @@ export function isHistoryEvent(event: StoredEvent): boolean {
     case 'library_vertical':
     case 'library_project':
     case 'library_topic':
+    case 'company': // The outreach base (phase 44): thousands of rows, not the owner's history.
       return false;
   }
 }

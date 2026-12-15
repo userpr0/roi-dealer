@@ -43,6 +43,7 @@
 | DB driver       | `postgres` (postgres.js)                                                | `^3.4.9`                     | без зависимостей; только через `@roi-dealer/database`; [ADR-0005](ADR/0005-postgresql-driver-and-migrations.md)                                                      |
 | Migrations      | SQL-файлы + собственный раннер                                          | —                            | `database/migrations/`, `pnpm db:migrate`; SHA-256 и advisory lock; [ADR-0005](ADR/0005-postgresql-driver-and-migrations.md)                                         |
 | AI providers    | `@anthropic-ai/sdk`, `openai`, `@google/genai`                          | `^0.135` / `^7.38` / `^2.26` | только через `runTask` в `@roi-dealer/ai-runtime`; без автоповторов SDK; [ADR-0006](ADR/0006-ai-providers-and-runtime.md)                                            |
+| Parquet         | `hyparquet`, `fzstd`                                                    | `1.33.2` / `0.1.1`           | чтение файлов Overture и распаковка ZSTD (фаза 44): чистый JS без нативного кода и зависимостей, MIT; только в `@roi-dealer/outreach`                                |
 | Local infra     | Docker Compose                                                          | v2+                          | `infra/docker/compose.yaml`                                                                                                                                          |
 | CI              | GitHub Actions                                                          | —                            | `.github/workflows/ci.yml`                                                                                                                                           |
 | Hosting miniapp | GitHub Pages                                                            | —                            | `.github/workflows/miniapp-pages.yml` после зелёного CI; [ADR-0002](ADR/0002-miniapp-hosting-github-pages.md)                                                        |
@@ -90,6 +91,6 @@
 ## Политика зависимостей
 
 1. Новая зависимость допускается, только если без неё нельзя выполнить задачу текущей Phase (Feature Kill Gate, §2.15); причина указывается в Phase Report.
-2. Runtime-зависимости сейчас: `zod`, `react`, `react-dom`, `postgres` (PHASE 02, ADR-0005), SDK AI-провайдеров `@anthropic-ai/sdk`, `openai`, `@google/genai` (PHASE 09, ADR-0006). Всё остальное — dev-инструменты. Telegram-интеграция не добавляет зависимостей.
+2. Runtime-зависимости сейчас: `zod`, `react`, `react-dom`, `postgres` (PHASE 02, ADR-0005), SDK AI-провайдеров `@anthropic-ai/sdk`, `openai`, `@google/genai` (PHASE 09, ADR-0006), `hyparquet` и `fzstd` (фаза 44: файлы Overture в Parquet со сжатием ZSTD). Всё остальное — dev-инструменты. Telegram-интеграция не добавляет зависимостей.
 3. Install-скрипты зависимостей не выполняются (`onlyBuiltDependencies: []`). Разрешение — только после review, с записью в `pnpm-workspace.yaml`.
 4. `pnpm-lock.yaml` коммитится; CI использует `--frozen-lockfile`.

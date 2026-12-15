@@ -107,6 +107,8 @@ EOF
   put "$ENV_DIR/bot.env" PUBLIC_API_URL "https://$host"
 
   put "$ENV_DIR/worker.env" DATABASE_URL "$database_url"
+  # The site robot names itself with a link to the api's /robot page (phase 44).
+  put "$ENV_DIR/worker.env" PUBLIC_API_URL "https://$host"
   local key
   for key in GEMINI_API_KEY GEMINIFREE_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY \
     AI_MONTHLY_LIMIT_USD AI_DAILY_LIMIT_USD PUBLIC_CONTACT_EMAIL PULSE_WIKIPEDIA_ARTICLES; do

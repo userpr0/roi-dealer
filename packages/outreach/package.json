@@ -1,0 +1,30 @@
+{
+  "name": "@roi-dealer/outreach",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Letters to US businesses: the company base and the site robot (phase 44, ADR-0028)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@roi-dealer/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@roi-dealer/database": "workspace:*",
+    "@roi-dealer/domain": "workspace:*",
+    "@roi-dealer/evidence": "workspace:*",
+    "@roi-dealer/modules": "workspace:*",
+    "@roi-dealer/observability": "workspace:*",
+    "@roi-dealer/shared": "workspace:*",
+    "fzstd": "0.1.1",
+    "hyparquet": "1.33.2"
+  }
+}

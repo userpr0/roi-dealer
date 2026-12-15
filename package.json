@@ -41,6 +41,7 @@
     "@roi-dealer/judges": "workspace:*",
     "@roi-dealer/media": "workspace:*",
     "@roi-dealer/modules": "workspace:*",
+    "@roi-dealer/outreach": "workspace:*",
     "@roi-dealer/observability": "workspace:*",
     "@roi-dealer/opportunities": "workspace:*",
     "@roi-dealer/payments": "workspace:*",

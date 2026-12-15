@@ -86,12 +86,13 @@ describe('source catalog (D-014 п.5)', () => {
       'us-nws-weather': 'allowed',
       'us-census-bfs': 'allowed',
       'google-trends-trending': 'allowed',
+      'overture-places': 'allowed',
     });
   });
 
   it('lets connectors work only with allowed entries', () => {
     expect(connectableEntry('hacker-news').key).toBe('hacker-news');
-    for (const key of ['npm-downloads', 'bluesky', 'gdelt', 'sec-edgar']) {
+    for (const key of ['npm-downloads', 'bluesky', 'gdelt', 'sec-edgar', 'overture-places']) {
       expect(connectableEntry(key).key).toBe(key);
     }
     expect(() => connectableEntry('unknown-forum')).toThrow(

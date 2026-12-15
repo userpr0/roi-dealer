@@ -425,11 +425,16 @@ export function createForgetFlow(deps: LeadFlowDeps): ForgetFlow {
           if (confirmation.email === undefined) {
             return { erased: await scope.properties.forgetPhone(confirmation.phone ?? '', actor) };
           }
-          // Phase 20c: the agency's contacts too, and the email never gets a letter again.
+          // Phase 20c and 44: the agency's and the outreach base's contacts too, and the email
+          // never gets a letter again.
           const clients = await scope.clients.forgetEmail(confirmation.email, actor);
+          const companies = await scope.companies.forgetEmail(confirmation.email, actor);
           await scope.clients.refuse(confirmation.email, actor, deps.now());
           return {
-            erased: clients + (await forgetEmail(scope, confirmation.email, actor, deps.now())),
+            erased:
+              clients +
+              companies +
+              (await forgetEmail(scope, confirmation.email, actor, deps.now())),
           };
         },
       );

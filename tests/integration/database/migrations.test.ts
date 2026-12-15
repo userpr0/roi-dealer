@@ -70,6 +70,7 @@ const PROJECT_MIGRATIONS = [
   '0032_vertical_topics',
   '0033_topic_shelves',
   '0034_module_switches',
+  '0035_companies',
 ];
 
 describe('runMigrations with the project migrations', () => {

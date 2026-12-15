@@ -247,6 +247,17 @@ export {
   type ClientRevenue,
 } from './clients.js';
 export {
+  COMPANY_EMAIL_SOURCES,
+  createCompanyQueries,
+  type CompanyCheck,
+  type CompanyContact,
+  type CompanyCount,
+  type CompanyEmailSource,
+  type CompanyQueries,
+  type CompanyToCheck,
+  type FindingShare,
+} from './companies.js';
+export {
   createVerticalQueries,
   TOPIC_MENTION_WINDOWS,
   type RadarPain,

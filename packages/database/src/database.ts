@@ -22,6 +22,7 @@ import { createSeekQueries, type SeekQueries } from './seek.js';
 import { createLibraryQueries, type LibraryQueries } from './library.js';
 import { createPropertyQueries, type PropertyQueries } from './properties.js';
 import { createClientQueries, type ClientQueries } from './clients.js';
+import { createCompanyQueries, type CompanyQueries } from './companies.js';
 import { createVerticalQueries, type VerticalQueries } from './verticals.js';
 import { createModuleQueries, type ModuleQueries } from './modules.js';
 import { createServiceWatch, type ServiceWatch } from './services.js';
@@ -92,6 +93,8 @@ export interface TransactionScope {
   readonly properties: PropertyQueries;
   /** Contacts, refusals and numbers of agency clients (phase 20c). */
   readonly clients: ClientQueries;
+  /** Contacts, site checks and numbers of the outreach base (phase 44). */
+  readonly companies: CompanyQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -169,6 +172,8 @@ export interface Database {
   readonly properties: PropertyQueries;
   /** Contacts, refusals and numbers of agency clients (phase 20c). */
   readonly clients: ClientQueries;
+  /** Contacts, site checks and numbers of the outreach base (phase 44). */
+  readonly companies: CompanyQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -230,6 +235,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     library: createLibraryQueries(tx),
     properties: createPropertyQueries(tx),
     clients: createClientQueries(tx),
+    companies: createCompanyQueries(tx),
     verticals: createVerticalQueries(tx),
     modules: createModuleQueries(tx),
   };
@@ -307,6 +313,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     library: createLibraryQueries(sql),
     properties: createPropertyQueries(sql),
     clients: createClientQueries(sql),
+    companies: createCompanyQueries(sql),
     verticals: createVerticalQueries(sql),
     modules: createModuleQueries(sql),
 

@@ -34,6 +34,7 @@ const KIND_TITLES: Readonly<Record<ModuleKind, string>> = {
   agent: 'Агенты',
   source: 'Источники',
   pulse: '«Пульс»',
+  robot: 'Роботы',
   loop: 'Циклы',
 };
 

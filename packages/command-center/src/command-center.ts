@@ -56,6 +56,7 @@ import { handleHypothesisButton, HYPOTHESIS_PREFIX, sendHypotheses } from './hyp
 import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
+import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
 import { opportunitiesText } from './opportunities.js';
@@ -117,7 +118,7 @@ export interface CommandCenter {
   /**
    * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
    * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
-   * /stats, /review, /agents, /sources
+   * /stats, /review, /agents, /sources, /companies
    */
   readonly commands: readonly BotCommandDefinition[];
   readonly callbacks: readonly CallbackHandlerDefinition[];
@@ -195,6 +196,7 @@ const DESCRIPTIONS = {
   leads: 'Заявки со страниц тестов: связаться, клиент, итог',
   forget: 'Удалить почту человека по его просьбе',
   checkout: 'Ссылка на оплату предзаказа (Lemon Squeezy)',
+  companies: 'База писем: компании, проверки сайтов, находки',
 } as const;
 
 const NO_PERMISSION_TEXT = '⛔ Нет прав на это действие.';
@@ -231,6 +233,7 @@ function withoutDatabase(): Pick<
       LEADS_PREFIX,
       FORGET_PREFIX,
       CHECKOUT_PREFIX,
+      COMPANIES_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -286,6 +289,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   const rewards = createRewardFlow(deps);
   const forget = createForgetFlow(deps);
   const checkouts = createCheckoutFlow(deps);
+  const companyFlow = createCompaniesFlow(deps);
   const audit = createAccessAudit({ database, logger, now, owner: ownerActor });
 
   /** Checks the permission and records the use before running the handler. */
@@ -499,6 +503,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('leads', 'lead.manage', (context) => sendLeads(deps, context)),
       command('forget', 'lead.manage', forget.forget),
       command('checkout', 'experiment.write', checkouts.checkout),
+      command('companies', 'company.write', companyFlow.companies),
     ],
     callbacks: [
       button(APPROVAL_PREFIX, 'approval.update', (context) => handleApprovalButton(deps, context)),
@@ -532,6 +537,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(LEADS_PREFIX, 'lead.manage', (context) => handleLeadButton(deps, context)),
       button(FORGET_PREFIX, 'lead.manage', forget.handleButton),
       button(CHECKOUT_PREFIX, 'experiment.write', checkouts.handleButton),
+      button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),

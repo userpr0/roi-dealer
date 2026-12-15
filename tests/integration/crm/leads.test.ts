@@ -25,6 +25,7 @@ import {
   landingPage,
   previewPage,
   privacyPage,
+  robotPage,
   SITE_ACCESS,
 } from '@roi-dealer/site';
 import type { CallbackContext, InlineKeyboard } from '@roi-dealer/telegram';
@@ -164,6 +165,7 @@ beforeAll(async () => {
         preview: (token) => previewPage(db, token, { contactEmail: CONTACT }),
         landing: (slug, step, visit, form) => landingPage(pages, slug, step, visit, form),
         privacy: () => privacyPage(CONTACT),
+        robot: () => robotPage(CONTACT),
       },
     }),
     logger,
@@ -174,6 +176,20 @@ beforeAll(async () => {
 afterAll(async () => {
   await server.close();
   await test.drop();
+});
+
+describe('the page about the site robot (phase 44)', () => {
+  it('says who reads the sites, what it reads and how to keep it away', async () => {
+    const page = await get('/robot');
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('ROIDealerSiteCheck');
+    expect(html).toContain('User-agent: ROIDealerSiteCheck\nDisallow: /');
+    expect(html).toContain('once in 30 days');
+    expect(html).toContain(`write to ${CONTACT}`);
+    expect(html).not.toMatch(/<script/i);
+    expect((await fetch(`${api}/robot`, { method: 'POST' })).status).toBe(405);
+  });
 });
 
 describe('the sign-up form (PHASE 20)', () => {

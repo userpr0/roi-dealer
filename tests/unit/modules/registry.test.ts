@@ -26,6 +26,7 @@ import {
   WIKIPEDIA_PAGEVIEWS_CATALOG_KEY,
 } from '@roi-dealer/evidence';
 import { judgesAgent } from '@roi-dealer/judges';
+import { OVERTURE_MODULE_KEY } from '@roi-dealer/outreach';
 import {
   agentModuleKey,
   FUSE_ACTOR,
@@ -46,7 +47,7 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
     expect(validateModules()).toEqual([]);
   });
 
-  it('has a passport with a switch for every agent, source and Pulse collector the worker runs', () => {
+  it('has a passport with a switch for every agent, source, Pulse collector and robot the worker runs', () => {
     const agents = [
       painAnalystAgent(),
       opportunityAnalystAgent(),
@@ -66,6 +67,8 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
         pulseModuleKey(collector.catalogKey),
       ),
       pulseModuleKey(WIKIPEDIA_PAGEVIEWS_CATALOG_KEY),
+      OVERTURE_MODULE_KEY,
+      'robot:site-check',
     ];
     for (const key of keys) expect(moduleOf(key), key).toMatchObject({ switchable: true });
     expect(MODULES.filter((module) => module.switchable)).toHaveLength(keys.length);

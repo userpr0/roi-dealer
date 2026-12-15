@@ -114,6 +114,7 @@ describe('owner bot process', () => {
           'leads',
           'forget',
           'checkout',
+          'companies',
           'status',
           'help',
         ].map((command) => ({ command, description: expect.any(String) as unknown })),
