@@ -1,8 +1,8 @@
 # ADR-0021: Хранилище — разметка гео / вертикаль / тема и зеркала в Telegram и Google Drive
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-12
-- **Approved by:** —
+- **Approved by:** владелец, 2026-12-13 («одобряю ADR-0021», D-059)
 
 ## Context
 

@@ -59,7 +59,7 @@ describe('source catalog (D-014 п.5)', () => {
       'lemmy-world': 'allowed',
       threads: 'needs_agreement',
       tumblr: 'rejected',
-      fred: 'needs_review',
+      fred: 'allowed',
       'us-bea': 'allowed',
       'uk-nomis': 'allowed',
       'regulations-gov': 'allowed',
@@ -71,7 +71,7 @@ describe('source catalog (D-014 п.5)', () => {
       'uk-bank-holidays': 'allowed',
       'us-federal-holidays': 'allowed',
       'au-public-holidays': 'allowed',
-      'ca-public-holidays': 'needs_review',
+      'ca-public-holidays': 'needs_agreement',
       openfda: 'allowed',
       'nhtsa-complaints': 'allowed',
       'uk-petitions': 'allowed',
@@ -83,6 +83,9 @@ describe('source catalog (D-014 п.5)', () => {
       'instagram-hashtag-search': 'needs_agreement',
       'pinterest-trends': 'needs_agreement',
       'etsy-open-api': 'rejected',
+      'us-nws-weather': 'allowed',
+      'us-census-bfs': 'allowed',
+      'google-trends-trending': 'allowed',
     });
   });
 
