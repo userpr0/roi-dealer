@@ -16,6 +16,7 @@ import type {
   MediaAsset,
   Property,
   Client,
+  Company,
   Engagement,
   Opportunity,
   OpportunityId,
@@ -58,6 +59,7 @@ import {
   mediaAssetsTable,
   propertiesTable,
   clientsTable,
+  companiesTable,
   engagementsTable,
   opportunitiesTable,
   painsTable,
@@ -104,6 +106,8 @@ export interface Repositories {
   readonly properties: PropertyRepository;
   readonly clients: ClientRepository;
   readonly engagements: EngagementRepository;
+  /** The outreach base (phase 44). */
+  readonly companies: CompanyRepository;
 }
 
 export interface ClientRepository extends VersionedRepository<Client> {
@@ -111,6 +115,14 @@ export interface ClientRepository extends VersionedRepository<Client> {
   listByStatuses(statuses: readonly Client['status'][]): Promise<Client[]>;
   getByCode(code: string): Promise<Client | undefined>;
   /** The number of the next client code (`C-0001` is 1). */
+  nextNumber(): Promise<number>;
+}
+
+export interface CompanyRepository extends VersionedRepository<Company> {
+  getByCode(code: string): Promise<Company | undefined>;
+  /** The company of a source record, so open data adds a company once. */
+  getBySourceRecord(source: string, record: string): Promise<Company | undefined>;
+  /** The number of the next company code (`P-000001` is 1). */
   nextNumber(): Promise<number>;
 }
 
@@ -289,6 +301,28 @@ export function createRepositories(executor: Executor, context: WriteContext = {
         translated(async () => {
           const rows = await executor<{ next: number }[]>`
             select coalesce(max(substring(code from 3)::integer), 0) + 1 as next from clients
+          `;
+          return Number(rows[0]?.next ?? 1);
+        }),
+    },
+    companies: {
+      ...createVersionedRepository(executor, companiesTable, context),
+      getByCode: (code) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`select * from companies where code = ${code}`;
+          return (await readRows(executor, companiesTable, rows))[0];
+        }),
+      getBySourceRecord: (source, record) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`
+            select * from companies where source = ${source} and source_record = ${record}
+          `;
+          return (await readRows(executor, companiesTable, rows))[0];
+        }),
+      nextNumber: () =>
+        translated(async () => {
+          const rows = await executor<{ next: number }[]>`
+            select coalesce(max(substring(code from 3)::integer), 0) + 1 as next from companies
           `;
           return Number(rows[0]?.next ?? 1);
         }),

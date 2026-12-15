@@ -16,8 +16,10 @@ import {
   mediaAssetSchema,
   propertySchema,
   clientSchema,
+  companySchema,
   engagementSchema,
   type Client,
+  type Company,
   type Engagement,
   opportunitySchema,
   painSchema,
@@ -1053,6 +1055,36 @@ export const engagementsTable: TableSpec<Engagement> = {
       clientId: row['client_id'],
       package: row['package'],
       priceCents: row['price_cents'],
+      status: row['status'],
+      ...readMutableMeta(row),
+    }),
+};
+
+// The outreach base (phase 44, ADR-0028): businesses by code, never a name.
+
+export const companiesTable: TableSpec<Company> = {
+  entity: 'company',
+  table: 'companies',
+  schema: companySchema,
+  links: {},
+  toColumns: (company) => ({
+    id: company.id,
+    code: company.code,
+    niche: company.niche,
+    area: company.area,
+    source: company.source,
+    source_record: company.sourceRecord,
+    status: company.status,
+    ...mutableMetaColumns(company),
+  }),
+  fromRow: (row) =>
+    withoutNulls({
+      id: row['id'],
+      code: row['code'],
+      niche: row['niche'],
+      area: row['area'],
+      source: row['source'],
+      sourceRecord: row['source_record'],
       status: row['status'],
       ...readMutableMeta(row),
     }),

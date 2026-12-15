@@ -36,11 +36,12 @@ describe('event types', () => {
     expect(VERSIONED_ENTITY_TYPES).toHaveLength(
       ENTITY_TYPES.length - APPEND_ONLY_ENTITY_TYPES.length,
     );
-    expect(EVENT_TYPES).toHaveLength(26 + 20);
+    expect(EVENT_TYPES).toHaveLength(27 + 21);
     expect(EVENT_TYPES).toContain('library_topic.updated');
     expect(EVENT_TYPES).toContain('property.updated');
     expect(EVENT_TYPES).toContain('client.updated');
     expect(EVENT_TYPES).toContain('engagement.created');
+    expect(EVENT_TYPES).toContain('company.updated');
     expect(EVENT_TYPES).toContain('system_control.updated');
     expect(EVENT_TYPES).toContain('principal.updated');
     expect(EVENT_TYPES).toContain('approval_request.updated');

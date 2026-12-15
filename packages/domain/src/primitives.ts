@@ -27,6 +27,7 @@ export const ENTITY_TYPES = [
   'property',
   'client',
   'engagement',
+  'company',
 ] as const;
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 export type EntityType = z.infer<typeof entityTypeSchema>;
@@ -84,6 +85,8 @@ export const clientIdSchema = z.uuid().brand<'ClientId'>();
 export type ClientId = z.infer<typeof clientIdSchema>;
 export const engagementIdSchema = z.uuid().brand<'EngagementId'>();
 export type EngagementId = z.infer<typeof engagementIdSchema>;
+export const companyIdSchema = z.uuid().brand<'CompanyId'>();
+export type CompanyId = z.infer<typeof companyIdSchema>;
 
 /** ISO-8601 instant in UTC (`…Z`). Offsets are rejected so all stored times are UTC. */
 export const timestampSchema = z.iso.datetime().brand<'Timestamp'>();

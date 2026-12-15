@@ -54,7 +54,7 @@ describe('roles and permissions (PHASE 04)', () => {
     expect(isPermitted(AGENT, 'approval.request')).toBe(true);
   });
 
-  it('let an integration deliver only evidence, costs, own pages’ events and sign-ups, and payments', () => {
+  it('let an integration deliver only evidence, costs, own pages’ events and sign-ups, payments and companies', () => {
     expect(ROLE_PERMISSIONS.integration).toEqual([
       'evidence.write',
       'cost.record',
@@ -62,7 +62,12 @@ describe('roles and permissions (PHASE 04)', () => {
       'lead.capture',
       'revenue.record',
       'payment.record',
+      'company.write',
+      'company.contacts',
     ]);
+    // AI never touches the outreach base (phase 44).
+    expect(isPermitted(AGENT, 'company.write')).toBe(false);
+    expect(isPermitted(AGENT, 'company.contacts')).toBe(false);
     // Reading or erasing contacts stays with the owner (PHASE 20).
     expect(isPermitted({ type: 'integration', id: 'site' }, 'lead.manage')).toBe(false);
     // Funnel numbers reported by the owner and experiment changes stay out of reach (PHASE 21).

@@ -51,6 +51,10 @@ export const PERMISSIONS = [
   'property.manage',
   /** Agency clients, engagements and their contacts (phase 20c, ADR-0020). */
   'client.manage',
+  /** The outreach base (phase 44, ADR-0028): adding, checking and moving companies. */
+  'company.write',
+  /** Contacts of the outreach base: the site the robot reads, the address a person writes to. */
+  'company.contacts',
   // Controls.
   'system.control',
   'access.propose',
@@ -91,6 +95,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     // The retention period erases contacts (PHASE 20, phase 20c).
     'lead.manage',
     'client.manage',
+    // Queues companies for operators and erases their contacts after the retention (phase 44).
+    'company.write',
+    'company.contacts',
     'system.control',
     'access.propose',
   ],
@@ -102,6 +109,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     'lead.capture',
     'revenue.record',
     'payment.record',
+    // Open data adds companies; the site robot reads their sites and records what it found.
+    'company.write',
+    'company.contacts',
   ],
   member: [
     'decisions.read',
@@ -111,6 +121,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     'evidence.write',
     'approval.request',
     'client.manage',
+    'company.write',
+    'company.contacts',
   ],
 };
 
@@ -152,6 +164,8 @@ export const ENTITY_WRITE_PERMISSIONS: Readonly<
   // The owner or a team member adds and moves clients and their work (domain, phase 20c).
   client: { create: 'client.manage', update: 'client.manage' },
   engagement: { create: 'client.manage', update: 'client.manage' },
+  // Integrations and people add companies; the domain decides who may move them (phase 44).
+  company: { create: 'company.write', update: 'company.write' },
 };
 
 export function writePermission(entity: EntityType, operation: WriteOperation): Permission {

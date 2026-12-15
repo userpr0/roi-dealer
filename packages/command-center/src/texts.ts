@@ -47,6 +47,7 @@ export const ENTITY_LABELS: Readonly<Record<EntityType, string>> = {
   property: 'Объект недвижимости',
   client: 'Клиент агентства',
   engagement: 'Работа для клиента',
+  company: 'Компания базы писем',
 };
 
 export const APPROVAL_KIND_LABELS: Readonly<Record<ApprovalKind, string>> = {
