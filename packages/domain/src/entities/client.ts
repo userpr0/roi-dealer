@@ -167,9 +167,12 @@ export function moveEngagement(
   return transition(engagement, engagementLifecycle, engagementSchema, status, context);
 }
 
-/** Contacts are deleted this long after a client was lost, or after the work was done (D-048). */
-export const LOST_CLIENT_RETENTION_DAYS = 180;
-export const DONE_CLIENT_RETENTION_DAYS = 730;
+/**
+ * Contacts are deleted this long after a client was lost (12 months), or after the work was done
+ * (36 months) — D-048, lengthened by D-063.
+ */
+export const LOST_CLIENT_RETENTION_DAYS = 365;
+export const DONE_CLIENT_RETENTION_DAYS = 1_095;
 
 /** Where a contact came from (ADR-0020 §4): only lawful ways, entered by hand. */
 export const CLIENT_CONTACT_SOURCES = ['platform', 'inbound', 'referral', 'public_site'] as const;

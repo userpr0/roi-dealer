@@ -64,7 +64,7 @@ export interface ClientQueries {
   refuse(email: string, actor: Actor, at: Timestamp): Promise<void>;
   /** Whether this email refused letters. */
   refused(email: string, actor: Actor): Promise<boolean>;
-  /** Deletes contacts past the retention of D-048 (lost: 180 days, done: 730 days). */
+  /** Deletes contacts past the retention of D-063 (lost: 365 days, done: 1 095 days). */
   purgeContacts(now: Timestamp, actor: Actor): Promise<number>;
   /** Clients by status and channel. */
   funnel(actor: Actor): Promise<ClientFunnelCount[]>;
