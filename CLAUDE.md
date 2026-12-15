@@ -78,6 +78,7 @@ pnpm dev:bot          # owner bot; needs TELEGRAM_* in .env — use a separate t
 - Kill switch: every automation and automated spend calls `assertAutomationRunning` (from `@roi-dealer/domain`, with the `automation` SystemControl loaded from the database) as its first step.
 - Code and comments are in English; project documentation is in Russian.
 - Replies to the owner (owner, 2026-11-04): short and plain Russian, no filler — what is done, what needs the owner, what is next. Money only in USD, never in other currencies (owner, 2026-11-06).
+- Judge every owner action and decision, and every proposal of yours, by its effect on the current stage goal of the strategy (net profit per day: $100, then $1,000, then $10,000, then $100,000 — `docs/STRATEGY.md`, `docs/BUDGET_2027.md`, D-069), and say it in one line of the reply.
 
 ## Routine helper
 
