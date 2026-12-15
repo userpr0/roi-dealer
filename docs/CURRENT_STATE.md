@@ -38,6 +38,8 @@ Updated: 2026-10-20
 
 **2026-12-15, D-065:** PR 46 влит; принят [ADR-0025](ADR/0025-site-factory.md), одобрена фаза 42 «Фабрика сайтов» ([спецификация](phases/42_site_factory.md)). Часть 1 — репозиторий `roi-sites`, шаблоны и 3 демо-сайта — начнётся, когда владелец создаст пустой репозиторий и аккаунт Cloudflare.
 
+**2026-12-15, D-066:** владелец выбрал новые услуги; тексты для Fiverr (4 услуги — лимит нового продавца) и Upwork — [`sales/fiverr-upwork.md`](sales/fiverr-upwork.md). Предложены [ADR-0026](ADR/0026-music.md) (музыка), [ADR-0027](ADR/0027-lead-sites.md) (свои сайты заявок и ищейки по США), [ADR-0028](ADR/0028-business-outreach.md) (письма компаниям) — ждут одобрения.
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented
