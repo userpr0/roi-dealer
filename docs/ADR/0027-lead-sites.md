@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-15
-- **Approved by:** —
+- **Approved by:** — отложен до первых 10 клиентов (D-084)
 
 ## Context
 
