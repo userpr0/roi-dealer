@@ -1,3 +1,8 @@
+import type { AnyAiTask } from '@roi-dealer/ai-runtime';
+import { describeSiteTask } from './tasks/describe-site.js';
+import { reviewOutreachTask } from './tasks/review-outreach.js';
+import { writeOutreachTask } from './tasks/write-outreach.js';
+
 export { ALLOW_ALL, DISALLOW_ALL, parseRobots, robotsAllows } from './robots.js';
 export type { RobotsGroup, RobotsRule, RobotsRules } from './robots.js';
 export { analyzePage } from './page.js';
@@ -67,5 +72,57 @@ export type {
   SiteRobotDeps,
   SiteRobotOptions,
 } from './robot.js';
+
+export { checkOutreach, composeOutreach, optOutLine, OUTREACH_LIMITS } from './letter.js';
+export type { OutreachAnswer, OutreachLetter, OutreachSender } from './letter.js';
+export { MAX_SITE_TEXT, siteText } from './page.js';
+export {
+  checkOutreachLetter,
+  findingFact,
+  letterKeys,
+  MAX_DESCRIPTION,
+  MAX_NOTE,
+  outreachFacts,
+  outreachMaterial,
+  outreachMaterialSchema,
+  scoreWriteOutreach,
+  writeOutreachTask,
+} from './tasks/write-outreach.js';
+export type {
+  OutreachCompanyFacts,
+  OutreachMaterial,
+  WriteOutreachExpected,
+  WriteOutreachInput,
+  WriteOutreachOutput,
+} from './tasks/write-outreach.js';
+export { describeSiteTask, scoreDescribeSite, toSiteDescription } from './tasks/describe-site.js';
+export type {
+  DescribeSiteExpected,
+  DescribeSiteInput,
+  DescribeSiteOutput,
+} from './tasks/describe-site.js';
+export {
+  REVIEW_GOLDEN_LETTERS,
+  REVIEW_PROBLEMS,
+  reviewIssues,
+  reviewOutreachTask,
+  scoreReviewOutreach,
+  toReview,
+} from './tasks/review-outreach.js';
+export type {
+  Review,
+  ReviewOutreachExpected,
+  ReviewOutreachInput,
+  ReviewOutreachOutput,
+  ReviewProblem,
+  ReviewProblemKind,
+} from './tasks/review-outreach.js';
+
+/** The AI tasks of the letters (phase 44 part 2), for the worker's evals and budget. */
+export const OUTREACH_TASKS: readonly AnyAiTask[] = [
+  describeSiteTask,
+  writeOutreachTask,
+  reviewOutreachTask,
+];
 
 export const PACKAGE_NAME = '@roi-dealer/outreach';

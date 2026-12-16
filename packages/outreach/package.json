@@ -18,6 +18,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
+    "@roi-dealer/ai-runtime": "workspace:*",
     "@roi-dealer/database": "workspace:*",
     "@roi-dealer/domain": "workspace:*",
     "@roi-dealer/evidence": "workspace:*",
@@ -25,6 +26,7 @@
     "@roi-dealer/observability": "workspace:*",
     "@roi-dealer/shared": "workspace:*",
     "fzstd": "0.1.1",
-    "hyparquet": "1.33.2"
+    "hyparquet": "1.33.2",
+    "zod": "^4.6.7"
   }
 }

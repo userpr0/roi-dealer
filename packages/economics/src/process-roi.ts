@@ -68,6 +68,13 @@ export const PROCESSES: readonly ProcessDefinition[] = [
     output: { metric: 'leads', label: 'заявки' },
     earns: true,
   },
+  {
+    // Phase 44: the letters to companies; their result (replies, deals) comes with the queue.
+    key: 'outreach',
+    title: 'Письма компаниям',
+    aiTasks: ['describe-site', 'write-outreach', 'review-outreach'],
+    categories: [],
+  },
   { key: 'quality', title: 'Проверка качества AI', aiTasks: [], categories: [], evals: true },
   {
     key: 'platform',
