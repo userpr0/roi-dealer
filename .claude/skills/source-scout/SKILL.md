@@ -13,17 +13,42 @@ You find data sources for ROI Dealer that may be used **legally** and record the
 2. `packages/evidence/src/catalog.ts` — `SOURCE_CATALOG`: the archive of every checked source and its verdict. The owner sees it in Telegram with `/sources`.
 3. The latest `docs/sources/scout-*.md` — candidates already considered and set aside, with the reason.
 4. `docs/OWNER_DECISIONS.md` — D-008 (markets), D-019, D-024, D-026.
+5. `docs/sources/requests.md` — sources the owner asked to check.
+
+## Owner requests first
+
+Check every open request in `docs/sources/requests.md` before the rotation, exactly like any other candidate. Then set its status in the file: `проверен YYYY-MM-DD — <verdict>`. When the owner names a source in the chat, add it to the file first.
+
+## Rotation by market and vertical
+
+The owner asked for source search by geography, vertical and topic (`docs/DETAILED_PLAN.md`, 4.17). Each run takes one slice of this table: slice = (ISO week number mod 10) + 1; a daily run uses the day of the year instead of the week. Name the slice in the report.
+
+| Slice | Market             | Vertical                                                              |
+| ----- | ------------------ | --------------------------------------------------------------------- |
+| 1     | US                 | Local services of the outreach letters: house cleaning, roofing, HVAC |
+| 2     | US                 | `small-business-ai`                                                   |
+| 3     | US                 | `home`                                                                |
+| 4     | US                 | `beauty`, `health-habits`                                             |
+| 5     | US                 | `money-personal`                                                      |
+| 6     | US                 | `goods`, online shops                                                 |
+| 7     | US                 | Creators: bloggers and podcasts                                       |
+| 8     | GB, CA, AU, IE, NZ | Local services                                                        |
+| 9     | GB, CA, AU, IE, NZ | `small-business-ai`                                                   |
+| 10    | Any market         | Creative styles and format trends                                     |
+
+On every run also re-check the `needs_agreement` entries whose access may have opened — above all the owner's applications: Google Trends API and Google Ads Keyword Planner.
 
 ## What to look for
 
-Four roles, in this order of value:
+Five roles, in this order of value:
 
-| Role        | Examples                                                                       |
-| ----------- | ------------------------------------------------------------------------------ |
-| Pains       | Q&A sites, forums, social networks, app reviews with an official API           |
-| Demand      | Search volumes, trends, page views, package downloads                          |
-| Market size | Official statistics: companies by industry, workers by occupation (US, UK, EU) |
-| Context     | News, new regulations, company filings, product launches                       |
+| Role            | Examples                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Pains           | Q&A sites, forums, social networks, app reviews with an official API                          |
+| Demand          | Search volumes, trends, page views, package downloads                                         |
+| Market size     | Official statistics: companies by industry, workers by occupation (US, UK, EU)                |
+| Context         | News, new regulations, company filings, product launches                                      |
+| Creative styles | Formats, hooks and trends of short videos and ads from official APIs and open reports (§2.20) |
 
 Markets: the US first, then the English-speaking Tier-1 markets (D-008).
 
