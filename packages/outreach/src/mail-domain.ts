@@ -27,10 +27,40 @@ export function systemResolveMx(): ResolveMx {
 /** Answers that mean the domain does not exist or has no mail records. */
 const NO_MAIL_CODES = new Set(['ENOTFOUND', 'ENODATA', 'NXDOMAIN']);
 
+/** Large mail services take mail for every address of theirs: no lookup needed. */
+export const KNOWN_MAIL_DOMAINS: ReadonlySet<string> = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'ymail.com',
+  'aol.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+]);
+
+/** A domain known to take mail: when even it shows no mail server, DNS itself is broken. */
+const CANARY_DOMAIN = 'gmail.com';
+
+async function lookup(domain: string, resolveMx: ResolveMx): Promise<MailDomainCheck> {
+  try {
+    const records = await resolveMx(domain);
+    const servers = records.filter((record) => record.exchange !== '' && record.exchange !== '.');
+    return servers.length > 0 ? 'ok' : 'no_mail_server';
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === 'string' && NO_MAIL_CODES.has(code) ? 'no_mail_server' : 'unknown';
+  }
+}
+
 /**
- * `ok` when the domain names a mail server; `no_mail_server` when it does not exist, has no mail
- * records or says it takes no mail (a null MX, RFC 7505); `unknown` when DNS did not answer — the
- * address is then shown, so a slow DNS never blocks a seller.
+ * `ok` when the domain names a mail server or is a large mail service; `no_mail_server` when it
+ * does not exist, has no mail records or says it takes no mail (a null MX, RFC 7505); `unknown`
+ * when DNS did not answer — or answered «no mail» even for a domain known to take mail, so a broken
+ * DNS never hides every address. On `unknown` the address is shown: a seller is never blocked.
  */
 export async function checkMailDomain(
   email: string,
@@ -45,12 +75,8 @@ export async function checkMailDomain(
           .trim()
           .toLowerCase();
   if (domain === '' || !domain.includes('.')) return 'no_mail_server';
-  try {
-    const records = await resolveMx(domain);
-    const servers = records.filter((record) => record.exchange !== '' && record.exchange !== '.');
-    return servers.length > 0 ? 'ok' : 'no_mail_server';
-  } catch (error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === 'string' && NO_MAIL_CODES.has(code) ? 'no_mail_server' : 'unknown';
-  }
+  if (KNOWN_MAIL_DOMAINS.has(domain)) return 'ok';
+  const result = await lookup(domain, resolveMx);
+  if (result !== 'no_mail_server') return result;
+  return (await lookup(CANARY_DOMAIN, resolveMx)) === 'ok' ? 'no_mail_server' : 'unknown';
 }

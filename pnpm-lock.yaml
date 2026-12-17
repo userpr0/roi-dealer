@@ -210,6 +210,9 @@ importers:
       '@roi-dealer/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@roi-dealer/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@roi-dealer/economics':
         specifier: workspace:*
         version: link:../../packages/economics
