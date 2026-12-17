@@ -4,6 +4,8 @@
  * itself is never kept (ADR-0028: findings are codes and numbers).
  */
 
+import { EMAIL_PATTERN as ANY_EMAIL, PHONE_PATTERN as ANY_PHONE } from '@roi-dealer/domain';
+
 export interface PageSignals {
   /** A `<meta name="viewport">`: the page is made for phones. */
   readonly viewport: boolean;
@@ -91,6 +93,26 @@ function visibleText(html: string): string {
   )
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** The longest page text the site description reads (phase 44 part 2, D-077). */
+export const MAX_SITE_TEXT = 4_000;
+
+/**
+ * The visible text of a home page for the `describe-site` task: without emails and phone numbers
+ * — the description needs neither — and cut at a word to `MAX_SITE_TEXT` characters. It goes to
+ * the model and is never stored (ADR-0028).
+ */
+export function siteText(html: string): string {
+  const text = visibleText(html.replace(/<!--[\s\S]*?-->/g, ' '))
+    .replace(ANY_EMAIL, ' ')
+    .replace(ANY_PHONE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= MAX_SITE_TEXT) return text;
+  const cut = text.slice(0, MAX_SITE_TEXT + 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut.slice(0, MAX_SITE_TEXT)).trimEnd();
 }
 
 const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}/gi;

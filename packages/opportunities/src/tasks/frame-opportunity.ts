@@ -413,8 +413,8 @@ export const frameOpportunityTask: AiTask<
   maxOutputTokens: 2_048,
   // Worst case: ~9 800 input tokens (eight full excerpts) and 2 048 output on the dearest bulk model.
   maxCostMicroUsd: 20_000,
-  // A few pains a day; ~$0.002 a call on the cheapest model.
-  dailyShare: 0.1,
+  // A few pains a day; ~$0.002 a call on the cheapest model. 3 % went to the letters of phase 44.
+  dailyShare: 0.07,
   evalCases: cases,
   score: scoreFrameOpportunity,
 };

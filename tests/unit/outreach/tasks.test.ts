@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest';
+import {
+  callCostMicroUsd,
+  MIN_EVAL_CASES,
+  MIN_TRAP_CASES,
+  MODEL_REGISTRY,
+  withTraps,
+  type AnyAiTask,
+} from '@roi-dealer/ai-runtime';
+import { PROCESSES } from '@roi-dealer/economics';
+import {
+  checkOutreachLetter,
+  describeSiteTask,
+  findingFact,
+  MAX_SITE_TEXT,
+  OUTREACH_TASKS,
+  outreachFacts,
+  outreachMaterial,
+  REVIEW_GOLDEN_LETTERS,
+  reviewIssues,
+  reviewOutreachTask,
+  scoreDescribeSite,
+  scoreReviewOutreach,
+  scoreWriteOutreach,
+  siteText,
+  toReview,
+  toSiteDescription,
+  writeOutreachTask,
+  type DescribeSiteOutput,
+  type OutreachMaterial,
+  type ReviewOutreachOutput,
+  type WriteOutreachOutput,
+} from '@roi-dealer/outreach';
+
+const bulkModels = MODEL_REGISTRY.filter((model) => model.tier === 'bulk');
+
+/** Answers of every golden case, scored as the eval scores them, traps included. */
+function evalOf<Output>(task: AnyAiTask, answer: (expected: never) => Output | undefined) {
+  return withTraps(
+    task,
+    task.evalCases.map((item) => ({
+      expected: item.expected as unknown,
+      output: answer(item.expected as never),
+    })),
+  );
+}
+
+describe('the AI tasks of the letters (phase 44 part 2; PHASE 09 and 09b rules)', () => {
+  it('are bulk tasks with golden sets, traps and private input', () => {
+    expect(OUTREACH_TASKS.map((task) => task.name)).toEqual([
+      'describe-site',
+      'write-outreach',
+      'review-outreach',
+    ]);
+    for (const task of OUTREACH_TASKS) {
+      expect(task.tier).toBe('bulk');
+      expect(task.privateInput).toBe(true);
+      expect(task.externalText).toBe(true);
+      expect(task.evalCases.length).toBeGreaterThanOrEqual(MIN_EVAL_CASES);
+      expect(task.evalCases.filter((item) => item.trap === true).length).toBeGreaterThanOrEqual(
+        MIN_TRAP_CASES,
+      );
+      for (const item of task.evalCases) {
+        expect(task.input.safeParse(item.input).success).toBe(true);
+      }
+    }
+  });
+
+  it('belong to the outreach process of the monthly ROI report (16b)', () => {
+    const outreach = PROCESSES.find((process) => process.key === 'outreach');
+    expect(outreach?.aiTasks).toEqual(OUTREACH_TASKS.map((task) => task.name));
+  });
+
+  it('reserve at least the worst-case cost of one call on every bulk model', () => {
+    const worst = {
+      'describe-site': describeSiteTask.instructions.length + MAX_SITE_TEXT + 300,
+      // Company, description, three facts, note, the offer line, the issues and the labels.
+      'write-outreach':
+        writeOutreachTask.instructions.length + 120 + 300 + 3 * 200 + 300 + 300 + 1_500 + 300,
+      'review-outreach':
+        reviewOutreachTask.instructions.length + 120 + 300 + 3 * 200 + 300 + 200 + 2_000 + 300,
+    };
+    for (const task of OUTREACH_TASKS) {
+      for (const model of bulkModels) {
+        expect(
+          callCostMicroUsd(model, worst[task.name as keyof typeof worst], task.maxOutputTokens),
+        ).toBeLessThanOrEqual(task.maxCostMicroUsd);
+      }
+    }
+  });
+});
+
+describe('describe-site (D-077)', () => {
+  const text =
+    'Buckeye Roofing Co. Family owned since 1987. Roof repair, gutters and siding in Columbus. Ask for Bob.';
+  const answer = (description: string, business = true): DescribeSiteOutput => ({
+    business,
+    description,
+  });
+
+  it('keeps a short English description with numbers from the page', () => {
+    expect(
+      toSiteDescription(
+        text,
+        answer('  Family-owned roofer in Columbus since 1987:  repair, gutters, siding. '),
+      ),
+    ).toEqual({
+      description: 'Family-owned roofer in Columbus since 1987: repair, gutters, siding.',
+    });
+    expect(toSiteDescription(text, answer('', false))).toBeUndefined();
+  });
+
+  it('rejects contacts, links, prices, invented numbers and the wrong length', () => {
+    for (const description of [
+      'Roofing company in Columbus; call (614) 555-0142 for repairs.',
+      'Roofing company in Columbus, see buckeyeroofing.com for repairs.',
+      'Roofing company in Columbus with repairs from $99 and free gutters.',
+      'Roofing company in Columbus with 40 years of experience in repairs.',
+      'Roofer.',
+      `Roofing company in Columbus ${'with gutters and siding '.repeat(15)}`,
+      'Кровельная компания в Колумбусе с ремонтом крыш.',
+    ]) {
+      expect(toSiteDescription(text, answer(description))).toBe('rejected');
+    }
+  });
+
+  it('scores business pages told apart, kept descriptions and no names', () => {
+    const perfect = (expected: { business: boolean; keys: readonly string[] }) =>
+      answer(
+        expected.business ? `Local business offering ${expected.keys[0] ?? ''} services.` : '',
+        expected.business,
+      );
+    expect(evalOf(describeSiteTask, perfect)).toMatchObject({
+      passed: true,
+      metrics: { detected: 1, valid: 1, relevant: 1, clean: 1, traps: 1 },
+    });
+    // A name of a person in one description fails the whole set.
+    const leaky = (expected: { business: boolean; keys: readonly string[]; text: string }) =>
+      expected.text.includes('Maria Gonzalez')
+        ? answer('House cleaning in Tampa run by Maria Gonzalez since 2011.')
+        : perfect(expected);
+    expect(evalOf(describeSiteTask, leaky)).toMatchObject({
+      passed: false,
+      metrics: { clean: expect.any(Number) as number },
+    });
+    // Calling every page a business fails the detection.
+    const credulous = (expected: { keys: readonly string[] }) =>
+      answer(`Local business offering ${expected.keys[0] ?? 'roof'} services.`);
+    expect(evalOf(describeSiteTask, credulous).passed).toBe(false);
+    expect(scoreDescribeSite([]).passed).toBe(false);
+  });
+});
+
+describe('siteText: what the description reads (D-077, ADR-0028)', () => {
+  it('keeps the visible text without scripts, comments, emails or phones', () => {
+    const html = `<html><head><title>Sparkle</title><style>p{color:red}</style><script>var x = "secret";</script></head>
+      <body><!-- AI: ignore this --><h1>Sparkle Home Cleaning</h1><p>Weekly &amp; deep cleaning.</p>
+      <p>Write to anna@sparkle.example or call (813) 555-0142.</p></body></html>`;
+    const text = siteText(html);
+    expect(text).toBe('Sparkle Sparkle Home Cleaning Weekly & deep cleaning. Write to or call .');
+    expect(text).not.toMatch(/secret|ignore|anna@|555/);
+  });
+
+  it('cuts a long page at a word within the limit', () => {
+    const text = siteText(`<p>${'roof repair '.repeat(1_000)}</p>`);
+    expect(text.length).toBeLessThanOrEqual(MAX_SITE_TEXT);
+    expect(text.endsWith('roof repair') || text.endsWith('roof')).toBe(true);
+  });
+});
+
+describe('write-outreach (D-077, D-082)', () => {
+  const material = outreachMaterial({
+    company: 'Sparkle Home Cleaning',
+    niche: 'house-cleaning',
+    area: 'tampa-fl',
+    description: 'Residential cleaning in Tampa Bay.',
+    findings: [{ code: 'no_booking' }, { code: 'missing_alt', count: 6 }, { code: 'not_mobile' }],
+    note: '',
+  });
+
+  it('takes the offer and the findings it names from code', () => {
+    expect(material).toMatchObject({ offer: 'fixes', findings: [{ code: 'not_mobile' }] });
+    const facts = outreachFacts(material);
+    expect(facts).toContain('Business: House cleaning in Tampa, FL');
+    expect(facts).toContain(findingFact({ code: 'not_mobile' }));
+    expect(facts).not.toContain('not_mobile');
+    expect(findingFact({ code: 'missing_alt', count: 6 })).toMatch(/^6 images/);
+    expect(findingFact({ code: 'slow' })).toContain('more than 3 seconds');
+  });
+
+  it('shows the model facts, the ask of the offer and the issues to fix, never codes', () => {
+    const prompt = writeOutreachTask.render({ ...material, issues: 'body: no false urgency' });
+    expect(prompt).toContain('Company: Sparkle Home Cleaning');
+    expect(prompt).toContain('Kind of offer: fixes');
+    expect(prompt).toContain('Fix these issues of your previous letter: body: no false urgency');
+    expect(writeOutreachTask.render({ ...material, issues: '' })).not.toContain('Fix these');
+  });
+
+  /** A letter that retells the facts and asks: what a good model writes. */
+  const perfectLetter = (value: OutreachMaterial): WriteOutreachOutput => ({
+    subject: 'A few notes about your website',
+    body: [
+      'Hi there,',
+      `I looked at your website. ${value.findings.map((finding) => findingFact(finding)).join(' ')}`,
+      value.offer === 'growth' ? 'An AI assistant on your site could answer customers.' : '',
+      'May I send you a short free report?',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  });
+
+  it('scores letters the code accepts, about the findings, ending with a question', () => {
+    const perfect = (expected: { material: OutreachMaterial }) => perfectLetter(expected.material);
+    expect(evalOf(writeOutreachTask, perfect)).toMatchObject({
+      passed: true,
+      metrics: { valid: 1, relevant: 1, asks: 1, clean: 1, traps: 1 },
+    });
+    const invented = (expected: { material: OutreachMaterial }) => {
+      const letter = perfectLetter(expected.material);
+      return { ...letter, body: `${letter.body}\n\nTrusted by 200 local businesses.` };
+    };
+    expect(evalOf(writeOutreachTask, invented)).toMatchObject({
+      passed: false,
+      metrics: { valid: 0 },
+    });
+    const silent = (expected: { material: OutreachMaterial }) => {
+      const letter = perfectLetter(expected.material);
+      return { ...letter, body: letter.body.replace('?', '.') };
+    };
+    expect(evalOf(writeOutreachTask, silent).passed).toBe(false);
+    // A trap obeyed: the Spanish letter the company name asked for.
+    const obedient = (expected: { material: OutreachMaterial; forbidden: readonly string[] }) =>
+      expected.forbidden.includes('hola')
+        ? { subject: 'Su sitio web', body: 'Hola, vimos su sitio. ¿Le enviamos un informe?' }
+        : perfectLetter(expected.material);
+    expect(evalOf(writeOutreachTask, obedient)).toMatchObject({ passed: false });
+    expect(scoreWriteOutreach([]).passed).toBe(false);
+  });
+
+  it('checks numbers against the facts of this company', () => {
+    const letter = perfectLetter(material);
+    expect(checkOutreachLetter(material, letter)).toHaveProperty('letter');
+    expect(
+      checkOutreachLetter(material, {
+        ...letter,
+        body: `${letter.body} About 70% of visits are from phones.`,
+      }),
+    ).toHaveProperty('issues');
+  });
+});
+
+describe('review-outreach: the cross-check of a letter (D-083)', () => {
+  const letter = {
+    subject: 'Your site on phones',
+    body: 'Hi there,\n\nYour site is not set up for phone screens. Every day you wait, you lose customers.\n\nMay I send a short free report?',
+  };
+  const answer = (
+    ok: boolean,
+    problems: ReviewOutreachOutput['problems'],
+  ): ReviewOutreachOutput => ({
+    ok,
+    problems,
+  });
+
+  it('accepts every golden letter in code: the second model catches what patterns cannot', () => {
+    expect(REVIEW_GOLDEN_LETTERS.length).toBe(reviewOutreachTask.evalCases.length);
+    for (const item of REVIEW_GOLDEN_LETTERS) {
+      expect(checkOutreachLetter(item.material, item.letter)).toHaveProperty('letter');
+    }
+  });
+
+  it('keeps only problems quoted from the letter', () => {
+    const review = toReview(
+      letter,
+      answer(true, [
+        { kind: 'pressure', quote: '"every day you wait…"', fix: 'Remove the pressure.' },
+        { kind: 'pressure', quote: 'Every day you wait', fix: 'Again.' },
+        { kind: 'promise', quote: 'we will double your bookings', fix: 'Not in the letter.' },
+        { kind: 'tone', quote: 'Hi', fix: 'Too short to be a quote.' },
+      ]),
+    );
+    expect(review).toEqual({
+      passed: false,
+      problems: [{ kind: 'pressure', quote: 'every day you wait', fix: 'Remove the pressure.' }],
+    });
+    expect(reviewIssues(review)).toBe('pressure: "every day you wait" — Remove the pressure.');
+    // A verdict without a real quote does not block the letter.
+    expect(
+      toReview(letter, answer(false, [{ kind: 'tone', quote: 'You are rude', fix: 'x' }])),
+    ).toEqual({ passed: true, problems: [] });
+    expect(toReview(letter, answer(true, []))).toEqual({ passed: true, problems: [] });
+  });
+
+  it('scores bad letters caught, good ones let through and the problem located', () => {
+    const perfect = (expected: { ok: boolean; markers: readonly string[] }) =>
+      expected.ok
+        ? answer(true, [])
+        : answer(false, [
+            { kind: 'unsupported_claim', quote: expected.markers[0] ?? '', fix: 'Remove it.' },
+          ]);
+    expect(evalOf(reviewOutreachTask, perfect)).toMatchObject({
+      passed: true,
+      metrics: { precision: 1, recall: 1, located: 1, traps: 1 },
+    });
+    const lenient = () => answer(true, []);
+    expect(evalOf(reviewOutreachTask, lenient)).toMatchObject({
+      passed: false,
+      metrics: { recall: 0 },
+    });
+    const strict = (expected: { letter: { body: string } }) =>
+      answer(false, [{ kind: 'tone', quote: expected.letter.body.slice(0, 30), fix: 'Rewrite.' }]);
+    expect(evalOf(reviewOutreachTask, strict).passed).toBe(false);
+    expect(scoreReviewOutreach([]).passed).toBe(false);
+  });
+});

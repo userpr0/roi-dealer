@@ -248,7 +248,7 @@ describe('AI budget of the agents (D-021)', () => {
   it('keeps the shares of all tasks with evals within 1', () => {
     const tasks = [...AI_TASKS, ...SIGNAL_TASKS, ...OPPORTUNITY_TASKS, ...AGENT_TASKS];
     expect(new Set(tasks.map((task) => task.name)).size).toBe(tasks.length);
-    expect(tasks.reduce((sum, task) => sum + task.dailyShare, EVAL_DAILY_SHARE)).toBeCloseTo(0.75);
+    expect(tasks.reduce((sum, task) => sum + task.dailyShare, EVAL_DAILY_SHARE)).toBeCloseTo(0.67);
   });
 
   it('reserves at least the worst-case cost of one call on every bulk model', () => {

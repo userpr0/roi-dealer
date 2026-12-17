@@ -41,6 +41,7 @@ import {
   createCompanyCollector,
   createPageFetcher,
   createSiteRobot,
+  OUTREACH_TASKS,
   siteRobotUserAgent,
 } from '@roi-dealer/outreach';
 import { createLogger } from '@roi-dealer/observability';
@@ -140,6 +141,7 @@ function main(): void {
       ...AGENT_TASKS,
       ...JUDGE_TASKS,
       ...MEDIA_TASKS,
+      ...OUTREACH_TASKS,
     ],
     intervalMs: config.AI_MAINTENANCE_INTERVAL_MS,
   });

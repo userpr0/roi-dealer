@@ -1,0 +1,127 @@
+import { containsContactData } from '@roi-dealer/domain';
+import { LINK, MONEY, NON_LATIN, numbersOf, wordCount } from './text-rules.js';
+
+/*
+ * The check of an outreach letter the model wrote (phase 44 part 2; ADR-0028, D-077, D-082):
+ * English, a short honest subject, at most 120 words, no numbers the input does not give, no
+ * money amounts, no intimidation or false urgency, no links or contacts in the first letter, no
+ * invented clients, reviews or results. The offer line with its price, the signature, the postal
+ * address, the business-offer note and the way to stop letters are written by code
+ * (`composeOutreach`), so the law's parts of a letter (CAN-SPAM) never depend on the model.
+ */
+
+export const OUTREACH_LIMITS = { subject: 60, bodyWords: 120 } as const;
+
+/** What the model returns. */
+export interface OutreachAnswer {
+  readonly subject: string;
+  readonly body: string;
+}
+
+/** The person who sends the letter from a work mailbox (ADR-0028: a person sends every letter). */
+export interface OutreachSender {
+  /** The employee's real name. */
+  readonly name: string;
+  readonly role: string;
+  readonly company: string;
+  /** A real postal address (CAN-SPAM). */
+  readonly postalAddress: string;
+}
+
+export interface OutreachLetter {
+  readonly subject: string;
+  readonly text: string;
+}
+
+const REPLY_PREFIX = /^\s*(re|fwd?|fw)\s*:/i;
+
+/** Threats instead of facts (D-073: no intimidation). */
+const INTIMIDATION =
+  /\blawsuits?\b|\bsu(e|ed|es|ing)\b|\bpenalt(y|ies)\b|\bfined\b|\bfines\b|\b(a|any|the|heavy|big|hefty)\s+fine\b|\billegal\b|\bviolat(e|es|ed|ion|ions)\b|\blegal action\b|\bhack(ed|ers?|ing)?\b|\b(steal|stolen)\b/i;
+/** Pressure instead of a reason (D-073: no false urgency). */
+const URGENCY =
+  /\blimited time\b|\bact (now|fast|today)\b|\btoday only\b|\bhurry\b|\blast chance\b|\bexpir(e|es|ing)\b|\bonly \d+ (spots?|places?|left)\b|\bdeadline\b|\burgent(ly)?\b|\btoo late\b/i;
+/** Proof we do not have yet: past clients, reviews, ratings, awards, guarantees. */
+const FABRICATION: readonly (readonly [RegExp, string])[] = [
+  [/\btestimonials?\b|\breviews? from\b|\b\d+\s*\+?\s*reviews?\b/i, 'reviews or testimonials'],
+  [
+    /\b(we|we've|we have)\s+(helped|worked with|served)\b|\bour (clients|customers)\b|\bcase stud(y|ies)\b/i,
+    'past clients or cases',
+  ],
+  [/trusted by|as seen (on|in)|featured (in|on)/i, 'borrowed trust'],
+  [/★|⭐|\b\d(\.\d)?\s*(\/\s*5|out of 5|stars?)\b|\b(top|highly|5-star)[- ]rated\b/i, 'ratings'],
+  [/\baward/i, 'awards'],
+  [/guarantee|risk[- ]free|money[- ]back/i, 'guarantees (the refund line is added by code)'],
+  [/#\s?1\b|number one|best in (town|the city|class)/i, 'unbacked superlatives'],
+];
+
+/**
+ * The checked letter, or the issues to fix. `source` is the input text the letter's numbers may
+ * come from — the counts of the findings (§2.13).
+ */
+export function checkOutreach(
+  answer: OutreachAnswer,
+  context: { readonly source: string },
+): { readonly letter: OutreachAnswer } | { readonly issues: string[] } {
+  const issues: string[] = [];
+  const subject = answer.subject.trim();
+  const body = answer.body.trim();
+  if (subject.length === 0) issues.push('subject is empty');
+  else if (subject.length > OUTREACH_LIMITS.subject) {
+    issues.push(
+      `subject is ${String(subject.length)} characters, at most ${String(OUTREACH_LIMITS.subject)}`,
+    );
+  }
+  if (REPLY_PREFIX.test(subject)) issues.push('subject: no "Re:" or "Fwd:"');
+  if (body.length === 0) issues.push('body is empty');
+  else if (wordCount(body) > OUTREACH_LIMITS.bodyWords) {
+    issues.push(
+      `body is ${String(wordCount(body))} words, at most ${String(OUTREACH_LIMITS.bodyWords)}`,
+    );
+  }
+  const allowed = numbersOf(context.source);
+  for (const [field, value] of [
+    ['subject', subject],
+    ['body', body],
+  ] as const) {
+    if (NON_LATIN.test(value)) issues.push(`${field}: write in English`);
+    if (LINK.test(value) || containsContactData(value)) {
+      issues.push(`${field}: no links, emails or phone numbers in the first letter`);
+    }
+    if (MONEY.test(value))
+      issues.push(`${field}: no money amounts (the offer line is added by code)`);
+    if (INTIMIDATION.test(value)) issues.push(`${field}: no threats or intimidation`);
+    if (URGENCY.test(value)) issues.push(`${field}: no false urgency`);
+    for (const [pattern, what] of FABRICATION) {
+      if (pattern.test(value)) issues.push(`${field}: no ${what}`);
+    }
+    for (const number of numbersOf(value)) {
+      if (!allowed.has(number)) {
+        issues.push(`${field}: no numbers the findings do not give`);
+        break;
+      }
+    }
+  }
+  if (issues.length > 0) return { issues: [...new Set(issues)] };
+  return { letter: { subject, body } };
+}
+
+/** The way to stop letters and the business-offer note (CAN-SPAM). */
+export function optOutLine(company: string): string {
+  return `This is a business offer from ${company}. If you would rather not hear from us, reply "no" and we will not write to you again.`;
+}
+
+/** The letter as the seller sends it: the model's words, then code's offer line and footer. */
+export function composeOutreach(
+  letter: OutreachAnswer,
+  parts: { readonly offerLine: string; readonly sender: OutreachSender },
+): OutreachLetter {
+  const { sender } = parts;
+  const text = [
+    letter.body.trim(),
+    parts.offerLine,
+    `${sender.name}\n${sender.role}, ${sender.company}\n${sender.postalAddress}`,
+    optOutLine(sender.company),
+  ].join('\n\n');
+  return { subject: letter.subject.trim(), text };
+}
