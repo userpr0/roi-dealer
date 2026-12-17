@@ -219,7 +219,9 @@ describe('the company base from Overture (phase 44 part 1)', () => {
 
   it('switches itself off after three failed runs in a row', async () => {
     fake.failWith(503);
-    let clock = NOW;
+    // The test before switched the module back on at the real time; the fuse switches it off
+    // later than that, or the module's version would go back in time.
+    let clock = Math.max(NOW, Date.now()) + 60_000;
     const collector = createCompanyCollector({
       ...deps(),
       now: () => clock,

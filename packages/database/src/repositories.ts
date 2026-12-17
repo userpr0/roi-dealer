@@ -17,7 +17,10 @@ import type {
   Property,
   Client,
   Company,
+  CompanyId,
   Engagement,
+  OutreachLetter,
+  OutreachMailbox,
   Opportunity,
   OpportunityId,
   Pain,
@@ -60,6 +63,8 @@ import {
   propertiesTable,
   clientsTable,
   companiesTable,
+  outreachLettersTable,
+  outreachMailboxesTable,
   engagementsTable,
   opportunitiesTable,
   painsTable,
@@ -108,6 +113,24 @@ export interface Repositories {
   readonly engagements: EngagementRepository;
   /** The outreach base (phase 44). */
   readonly companies: CompanyRepository;
+  /** Letters to companies and their mailboxes (phase 44 part 2b). */
+  readonly outreachMailboxes: OutreachMailboxRepository;
+  readonly outreachLetters: OutreachLetterRepository;
+}
+
+export interface OutreachMailboxRepository extends VersionedRepository<OutreachMailbox> {
+  getByCode(code: string): Promise<OutreachMailbox | undefined>;
+  /** The mailboxes of a seller, by code. */
+  listBySeller(seller: Actor): Promise<OutreachMailbox[]>;
+  /** All mailboxes, by code; at most 99. */
+  listAll(): Promise<OutreachMailbox[]>;
+  /** The number of the next mailbox code (`M-01` is 1). */
+  nextNumber(): Promise<number>;
+}
+
+export interface OutreachLetterRepository extends VersionedRepository<OutreachLetter> {
+  /** The letters of a company, oldest first. */
+  listByCompany(companyId: CompanyId): Promise<OutreachLetter[]>;
 }
 
 export interface ClientRepository extends VersionedRepository<Client> {
@@ -325,6 +348,49 @@ export function createRepositories(executor: Executor, context: WriteContext = {
             select coalesce(max(substring(code from 3)::integer), 0) + 1 as next from companies
           `;
           return Number(rows[0]?.next ?? 1);
+        }),
+    },
+    outreachMailboxes: {
+      ...createVersionedRepository(executor, outreachMailboxesTable, context),
+      getByCode: (code) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`select * from outreach_mailboxes where code = ${code}`;
+          return (await readRows(executor, outreachMailboxesTable, rows))[0];
+        }),
+      listBySeller: (seller) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`
+            select * from outreach_mailboxes
+            where seller_type = ${seller.type} and seller_id = ${seller.id}
+            order by code
+          `;
+          return readRows(executor, outreachMailboxesTable, rows);
+        }),
+      listAll: () =>
+        translated(async () => {
+          const rows = await executor<
+            Row[]
+          >`select * from outreach_mailboxes order by code limit 99`;
+          return readRows(executor, outreachMailboxesTable, rows);
+        }),
+      nextNumber: () =>
+        translated(async () => {
+          const rows = await executor<{ next: number }[]>`
+            select coalesce(max(substring(code from 3)::integer), 0) + 1 as next
+            from outreach_mailboxes
+          `;
+          return Number(rows[0]?.next ?? 1);
+        }),
+    },
+    outreachLetters: {
+      ...createVersionedRepository(executor, outreachLettersTable, context),
+      listByCompany: (companyId) =>
+        translated(async () => {
+          const rows = await executor<Row[]>`
+            select * from outreach_letters where company_id = ${companyId}
+            order by created_at, id
+          `;
+          return readRows(executor, outreachLettersTable, rows);
         }),
     },
     engagements: {

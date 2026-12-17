@@ -55,6 +55,40 @@ const FABRICATION: readonly (readonly [RegExp, string])[] = [
   [/#\s?1\b|number one|best in (town|the city|class)/i, 'unbacked superlatives'],
 ];
 
+/** The rules every text of a letter follows: subject, body and the code's own lines. */
+function textIssues(field: string, value: string, allowed: ReadonlySet<string>): string[] {
+  const issues: string[] = [];
+  if (NON_LATIN.test(value)) issues.push(`${field}: write in English`);
+  if (LINK.test(value) || containsContactData(value)) {
+    issues.push(`${field}: no links, emails or phone numbers in the first letter`);
+  }
+  if (MONEY.test(value))
+    issues.push(`${field}: no money amounts (the offer line is added by code)`);
+  if (INTIMIDATION.test(value)) issues.push(`${field}: no threats or intimidation`);
+  if (URGENCY.test(value)) issues.push(`${field}: no false urgency`);
+  for (const [pattern, what] of FABRICATION) {
+    if (pattern.test(value)) issues.push(`${field}: no ${what}`);
+  }
+  for (const number of numbersOf(value)) {
+    if (!allowed.has(number)) {
+      issues.push(`${field}: no numbers the findings do not give`);
+      break;
+    }
+  }
+  return issues;
+}
+
+function bodyIssues(body: string, allowed: ReadonlySet<string>): string[] {
+  const issues: string[] = [];
+  if (body.length === 0) issues.push('body is empty');
+  else if (wordCount(body) > OUTREACH_LIMITS.bodyWords) {
+    issues.push(
+      `body is ${String(wordCount(body))} words, at most ${String(OUTREACH_LIMITS.bodyWords)}`,
+    );
+  }
+  return [...issues, ...textIssues('body', body, allowed)];
+}
+
 /**
  * The checked letter, or the issues to fix. `source` is the input text the letter's numbers may
  * come from — the counts of the findings (§2.13).
@@ -73,37 +107,24 @@ export function checkOutreach(
     );
   }
   if (REPLY_PREFIX.test(subject)) issues.push('subject: no "Re:" or "Fwd:"');
-  if (body.length === 0) issues.push('body is empty');
-  else if (wordCount(body) > OUTREACH_LIMITS.bodyWords) {
-    issues.push(
-      `body is ${String(wordCount(body))} words, at most ${String(OUTREACH_LIMITS.bodyWords)}`,
-    );
-  }
   const allowed = numbersOf(context.source);
-  for (const [field, value] of [
-    ['subject', subject],
-    ['body', body],
-  ] as const) {
-    if (NON_LATIN.test(value)) issues.push(`${field}: write in English`);
-    if (LINK.test(value) || containsContactData(value)) {
-      issues.push(`${field}: no links, emails or phone numbers in the first letter`);
-    }
-    if (MONEY.test(value))
-      issues.push(`${field}: no money amounts (the offer line is added by code)`);
-    if (INTIMIDATION.test(value)) issues.push(`${field}: no threats or intimidation`);
-    if (URGENCY.test(value)) issues.push(`${field}: no false urgency`);
-    for (const [pattern, what] of FABRICATION) {
-      if (pattern.test(value)) issues.push(`${field}: no ${what}`);
-    }
-    for (const number of numbersOf(value)) {
-      if (!allowed.has(number)) {
-        issues.push(`${field}: no numbers the findings do not give`);
-        break;
-      }
-    }
-  }
+  issues.push(...textIssues('subject', subject, allowed), ...bodyIssues(body, allowed));
   if (issues.length > 0) return { issues: [...new Set(issues)] };
   return { letter: { subject, body } };
+}
+
+/**
+ * The checked body of a later letter of the chain (D-086), or the issues to fix. A later letter is
+ * an answer in the same thread, so it has no subject of its own.
+ */
+export function checkFollowUp(
+  body: string,
+  context: { readonly source: string },
+): { readonly body: string } | { readonly issues: string[] } {
+  const trimmed = body.trim();
+  const issues = bodyIssues(trimmed, numbersOf(context.source));
+  if (issues.length > 0) return { issues: [...new Set(issues)] };
+  return { body: trimmed };
 }
 
 /** The way to stop letters and the business-offer note (CAN-SPAM). */
@@ -111,17 +132,42 @@ export function optOutLine(company: string): string {
   return `This is a business offer from ${company}. If you would rather not hear from us, reply "no" and we will not write to you again.`;
 }
 
-/** The letter as the seller sends it: the model's words, then code's offer line and footer. */
+function signature(sender: OutreachSender): string {
+  return `${sender.name}\n${sender.role}, ${sender.company}\n${sender.postalAddress}`;
+}
+
+/**
+ * The letter as the seller sends it: the model's words, then code's offer line, the signature, the
+ * line to check a finding yourself (D-086) and the way to stop letters.
+ */
 export function composeOutreach(
   letter: OutreachAnswer,
-  parts: { readonly offerLine: string; readonly sender: OutreachSender },
+  parts: {
+    readonly offerLine: string;
+    readonly sender: OutreachSender;
+    readonly postscript?: string | undefined;
+  },
 ): OutreachLetter {
   const { sender } = parts;
   const text = [
     letter.body.trim(),
     parts.offerLine,
-    `${sender.name}\n${sender.role}, ${sender.company}\n${sender.postalAddress}`,
+    signature(sender),
+    ...(parts.postscript === undefined ? [] : [parts.postscript]),
     optOutLine(sender.company),
   ].join('\n\n');
   return { subject: letter.subject.trim(), text };
+}
+
+/** A later letter of the chain, sent as an answer in the same thread: no subject of its own. */
+export function composeFollowUp(
+  body: string,
+  parts: { readonly offerLine?: string | undefined; readonly sender: OutreachSender },
+): string {
+  return [
+    body.trim(),
+    ...(parts.offerLine === undefined ? [] : [parts.offerLine]),
+    signature(parts.sender),
+    optOutLine(parts.sender.company),
+  ].join('\n\n');
 }

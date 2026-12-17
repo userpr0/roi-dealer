@@ -1,5 +1,6 @@
 import {
   DomainError,
+  LETTER_TEXT_RETENTION_DAYS,
   LOST_COMPANY_RETENTION_DAYS,
   needsPrincipal,
   SITE_CHECK_INTERVAL_DAYS,
@@ -84,7 +85,11 @@ export interface CompanyQueries {
   eraseContact(companyId: CompanyId, actor: Actor): Promise<boolean>;
   /** Deletes every company contact with this email (a person's request); returns how many. */
   forgetEmail(email: string, actor: Actor): Promise<number>;
-  /** Deletes contacts past their retention: not written to for 365 days, or lost for 365 days. */
+  /**
+   * Deletes contacts past their retention: not written to for 365 days, or lost for 365 days —
+   * with the texts of their letters; and the texts of cancelled drafts and of letters sent more
+   * than 30 days ago (phase 44 part 2b).
+   */
   purgeContacts(now: Timestamp, actor: Actor): Promise<number>;
   recordCheck(check: CompanyCheck, actor: Actor): Promise<void>;
   /** The last check of a company. */
@@ -212,6 +217,11 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
     eraseContact: (companyId, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
+        // The texts of its letters go with the contacts: they name the company (phase 44 part 2b).
+        await executor`
+          delete from outreach_letter_texts t using outreach_letters l
+          where l.id = t.letter_id and l.company_id = ${companyId}
+        `;
         const rows = await executor`
           delete from company_contacts where company_id = ${companyId} returning company_id
         `;
@@ -221,8 +231,13 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
     forgetEmail: (email, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
+        const address = email.trim().toLowerCase();
+        await executor`
+          delete from outreach_letter_texts t using outreach_letters l, company_contacts c
+          where l.id = t.letter_id and c.company_id = l.company_id and lower(c.email) = ${address}
+        `;
         const rows = await executor`
-          delete from company_contacts where lower(email) = ${email.trim().toLowerCase()}
+          delete from company_contacts where lower(email) = ${address}
           returning company_id
         `;
         return rows.length;
@@ -236,13 +251,22 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
           new Date(nowMs - UNCONTACTED_COMPANY_RETENTION_DAYS * DAY_MS),
         );
         const lostBefore = toTimestamp(new Date(nowMs - LOST_COMPANY_RETENTION_DAYS * DAY_MS));
-        const rows = await executor`
+        const textsBefore = toTimestamp(new Date(nowMs - LETTER_TEXT_RETENTION_DAYS * DAY_MS));
+        const rows = await executor<{ company_id: CompanyId }[]>`
           delete from company_contacts c using companies k
           where k.id = c.company_id
             and ((k.status in ('found', 'checked', 'queued') and c.recorded_at < ${uncontactedBefore})
               or (k.status = 'lost' and k.updated_at < ${lostBefore})
               or k.status = 'do_not_contact')
           returning c.company_id
+        `;
+        // Texts of letters: with the contacts, of cancelled drafts, and 30 days after sending.
+        await executor`
+          delete from outreach_letter_texts t using outreach_letters l
+          where l.id = t.letter_id
+            and (l.company_id = any(${rows.map((row) => row.company_id)}::uuid[])
+              or l.status = 'cancelled'
+              or (l.sent_at is not null and l.sent_at < ${textsBefore}))
         `;
         return rows.length;
       }),

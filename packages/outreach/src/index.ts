@@ -73,7 +73,17 @@ export type {
   SiteRobotOptions,
 } from './robot.js';
 
-export { checkOutreach, composeOutreach, optOutLine, OUTREACH_LIMITS } from './letter.js';
+export {
+  checkFollowUp,
+  checkOutreach,
+  composeFollowUp,
+  composeOutreach,
+  optOutLine,
+  OUTREACH_LIMITS,
+} from './letter.js';
+export { CHAIN_TEMPLATE, findingNote, followUpBody, selfCheckLine } from './follow-ups.js';
+export { checkMailDomain, systemResolveMx } from './mail-domain.js';
+export type { MailDomainCheck, MxRecord, ResolveMx } from './mail-domain.js';
 export type { OutreachAnswer, OutreachLetter, OutreachSender } from './letter.js';
 export { MAX_SITE_TEXT, siteText } from './page.js';
 export {

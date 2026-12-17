@@ -18,6 +18,10 @@ import {
   clientSchema,
   companySchema,
   engagementSchema,
+  letterSchema,
+  mailboxSchema,
+  type OutreachLetter,
+  type OutreachMailbox,
   type Client,
   type Company,
   type Engagement,
@@ -1086,6 +1090,78 @@ export const companiesTable: TableSpec<Company> = {
       source: row['source'],
       sourceRecord: row['source_record'],
       status: row['status'],
+      ...readMutableMeta(row),
+    }),
+};
+
+// Letters to companies (phase 44 part 2b, D-086): codes, steps and mailboxes, never texts.
+
+/** Postgres returns `date` as a Date at midnight UTC (sessions run in UTC). */
+function calendarDay(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return typeof value === 'string' ? value.slice(0, 10) : value;
+}
+
+export const outreachMailboxesTable: TableSpec<OutreachMailbox> = {
+  entity: 'outreach_mailbox',
+  table: 'outreach_mailboxes',
+  schema: mailboxSchema,
+  links: {},
+  toColumns: (mailbox) => ({
+    id: mailbox.id,
+    code: mailbox.code,
+    ...actorColumns('seller', mailbox.seller),
+    status: mailbox.status,
+    pause_reason: mailbox.pauseReason ?? null,
+    ...mutableMetaColumns(mailbox),
+  }),
+  fromRow: (row) =>
+    withoutNulls({
+      id: row['id'],
+      code: row['code'],
+      seller: actor(row['seller_type'], row['seller_id']),
+      status: row['status'],
+      pauseReason: row['pause_reason'],
+      ...readMutableMeta(row),
+    }),
+};
+
+export const outreachLettersTable: TableSpec<OutreachLetter> = {
+  entity: 'outreach_letter',
+  table: 'outreach_letters',
+  schema: letterSchema,
+  links: {},
+  toColumns: (letter) => ({
+    id: letter.id,
+    company_id: letter.companyId,
+    ...actorColumns('seller', letter.seller),
+    kind: letter.kind,
+    step: letter.step ?? null,
+    template: letter.template,
+    offer_kind: letter.offerKind,
+    intro_variant: letter.introVariant ?? null,
+    due_on: letter.dueOn,
+    score: letter.score ?? null,
+    status: letter.status,
+    mailbox_id: letter.mailboxId ?? null,
+    sent_at: letter.sentAt ?? null,
+    ...mutableMetaColumns(letter),
+  }),
+  fromRow: (row) =>
+    withoutNulls({
+      id: row['id'],
+      companyId: row['company_id'],
+      seller: actor(row['seller_type'], row['seller_id']),
+      kind: row['kind'],
+      step: row['step'],
+      template: row['template'],
+      offerKind: row['offer_kind'],
+      introVariant: row['intro_variant'],
+      dueOn: calendarDay(row['due_on']),
+      score: row['score'] === null || row['score'] === undefined ? null : Number(row['score']),
+      status: row['status'],
+      mailboxId: row['mailbox_id'],
+      sentAt: instant(row['sent_at']),
       ...readMutableMeta(row),
     }),
 };
