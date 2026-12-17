@@ -43,6 +43,22 @@ export interface CompanyContact {
   readonly emailSource?: CompanyEmailSource | undefined;
 }
 
+/**
+ * What the robot's AI pass said about the home page it had just read (`describe-site`, D-077):
+ * set only by `saveSiteDescription`, cleared when the site changes.
+ */
+export interface SiteDescription {
+  /** The page is a working site of a business of the company's niche. */
+  readonly business: boolean;
+  /** At most 300 characters code accepted (`toSiteDescription`); only for a business site. */
+  readonly text?: string | undefined;
+}
+
+/** A contact as stored: with what the robot's AI pass said about the site. */
+export interface StoredCompanyContact extends CompanyContact {
+  readonly description?: SiteDescription | undefined;
+}
+
 export interface CompanyCheck {
   readonly companyId: CompanyId;
   readonly checkedAt: Timestamp;
@@ -78,9 +94,19 @@ export interface FindingShare {
 }
 
 export interface CompanyQueries {
-  /** Stores or replaces a company's contact; an email in `do_not_contact` is never stored. */
+  /**
+   * Stores or replaces a company's contact; an email in `do_not_contact` is never stored. The
+   * site's description stays, unless the site changed.
+   */
   saveContact(contact: CompanyContact, actor: Actor, at: Timestamp): Promise<void>;
-  contact(companyId: CompanyId, actor: Actor): Promise<CompanyContact | undefined>;
+  contact(companyId: CompanyId, actor: Actor): Promise<StoredCompanyContact | undefined>;
+  /** Sets what the robot's AI pass said about the site, or clears it (`undefined`). */
+  saveSiteDescription(
+    companyId: CompanyId,
+    description: SiteDescription | undefined,
+    actor: Actor,
+    at: Timestamp,
+  ): Promise<void>;
   /** Deletes a company's contact; returns whether there was one. */
   eraseContact(companyId: CompanyId, actor: Actor): Promise<boolean>;
   /** Deletes every company contact with this email (a person's request); returns how many. */
@@ -130,6 +156,8 @@ type ContactRow = {
   address: string | null;
   email: string | null;
   email_source: CompanyEmailSource | null;
+  site_business: boolean | null;
+  site_description: string | null;
 };
 
 type CheckRow = {
@@ -190,7 +218,11 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
           on conflict (company_id) do update set
             business = excluded.business, site = excluded.site, phone = excluded.phone,
             address = excluded.address, email = excluded.email,
-            email_source = excluded.email_source, updated_at = excluded.updated_at
+            email_source = excluded.email_source, updated_at = excluded.updated_at,
+            site_business = case when company_contacts.site is distinct from excluded.site
+              then null else company_contacts.site_business end,
+            site_description = case when company_contacts.site is distinct from excluded.site
+              then null else company_contacts.site_description end
         `;
       }),
 
@@ -198,7 +230,8 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
         const rows = await executor<ContactRow[]>`
-          select company_id, business, site, phone, address, email, email_source
+          select company_id, business, site, phone, address, email, email_source, site_business,
+            site_description
           from company_contacts where company_id = ${companyId}
         `;
         const [row] = rows;
@@ -211,7 +244,27 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
           ...(row.address === null ? {} : { address: row.address }),
           ...(row.email === null ? {} : { email: row.email }),
           ...(row.email_source === null ? {} : { emailSource: row.email_source }),
+          ...(row.site_business === null
+            ? {}
+            : {
+                description: {
+                  business: row.site_business,
+                  ...(row.site_description === null ? {} : { text: row.site_description }),
+                },
+              }),
         };
+      }),
+
+    saveSiteDescription: (companyId, description, actor, at) =>
+      translated(async () => {
+        await authorize(executor, actor, 'company.contacts');
+        const text = description?.business === true ? (description.text ?? null) : null;
+        await executor`
+          update company_contacts set
+            site_business = ${description?.business ?? null}, site_description = ${text},
+            updated_at = greatest(updated_at, ${at}::timestamptz)
+          where company_id = ${companyId}
+        `;
       }),
 
     eraseContact: (companyId, actor) =>

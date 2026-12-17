@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Database } from '@roi-dealer/database';
+import type { Database, SiteDescription } from '@roi-dealer/database';
 import {
   cancelLetter,
   companyCode,
@@ -12,6 +12,7 @@ import {
   mailboxDailyCap,
   mailboxPauseReason,
   markLetter,
+  moveCompany,
   outreachLetterIdSchema,
   outreachMailboxIdSchema,
   pauseMailbox,
@@ -272,5 +273,173 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
     const events = await db.events.history({ type: 'outreach_mailbox', id: mailbox.id });
     expect(events.map((event) => event.aggregateVersion)).toEqual([1]);
     expect(JSON.stringify(events)).not.toContain('@');
+  });
+});
+
+describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
+  const WRITER = 'outreach-writer';
+
+  /** A company the robot checked, with its contact and what the AI said about its site. */
+  async function checked(
+    record: string,
+    contact: { readonly email?: string; readonly description?: SiteDescription } = {},
+  ): Promise<Company> {
+    const company = await addCompany(record);
+    await db.companies.saveContact(
+      {
+        companyId: company.id,
+        business: `Fixture ${record}`,
+        site: `https://${record}.example`,
+        email: contact.email,
+        emailSource: contact.email === undefined ? undefined : 'site',
+      },
+      OPEN_DATA,
+      time(0),
+    );
+    await db.companies.recordCheck(
+      {
+        companyId: company.id,
+        checkedAt: time(0),
+        robotVersion: '1.0',
+        pages: 1,
+        findings: [{ code: 'no_https' }, { code: 'missing_alt', count: 4 }],
+      },
+      OPEN_DATA,
+    );
+    const moved = moveCompany(company, 'checked', { actor: OPEN_DATA, at: time(0) });
+    await db.repositories.companies.update(moved, OPEN_DATA);
+    if (contact.description !== undefined) {
+      await db.companies.saveSiteDescription(company.id, contact.description, OPEN_DATA, time(0));
+    }
+    return moved;
+  }
+
+  it('offers only companies a first letter may go to, one per address, without contacts', async () => {
+    const good = await checked('draft-good', {
+      email: 'office@good.example',
+      description: { business: true, text: 'Roof repair and replacement in Tampa.' },
+    });
+    await checked('draft-no-email');
+    await checked('draft-refused', { email: 'no@refused.example' });
+    await db.clients.refuse('no@refused.example', OWNER, time(0));
+    await checked('draft-foreign', {
+      email: 'office@foreign.example',
+      description: { business: false },
+    });
+    const lettered = await checked('draft-lettered', { email: 'office@lettered.example' });
+    await draft(lettered, MEMBER);
+    const sharedSent = await checked('draft-shared-1', { email: 'office@shared.example' });
+    await draft(sharedSent, MEMBER);
+    await checked('draft-shared-2', { email: 'office@shared.example' });
+    const twinOld = await checked('draft-twin-1', { email: 'office@twins.example' });
+    await checked('draft-twin-2', { email: 'office@twins.example' });
+    const worked = await checked('draft-worked', { email: 'office@worked.example' });
+    await db.agentWork.record({
+      agent: WRITER,
+      subjectType: 'company',
+      subjectId: worked.id,
+      subjectVersion: worked.version,
+      task: 'write-outreach',
+      taskVersion: 1,
+      outcome: 'rejected',
+      actorType: AGENT.type,
+      actorId: AGENT.id,
+    });
+    // Found but not checked yet: no findings to write from.
+    const found = await addCompany('draft-found');
+    await db.companies.saveContact(
+      { companyId: found.id, email: 'office@found.example', emailSource: 'site' },
+      OPEN_DATA,
+      time(0),
+    );
+
+    const candidates = await db.outreach.draftCandidates({ agent: WRITER, limit: 50 }, AGENT);
+    expect(candidates.map((item) => item.companyId)).toEqual([good.id, twinOld.id]);
+    expect(candidates[0]).toEqual({
+      companyId: good.id,
+      code: good.code,
+      version: good.version,
+      niche: 'roofing',
+      area: 'tampa-fl',
+      business: 'Fixture draft-good',
+      description: 'Roof repair and replacement in Tampa.',
+      findings: [{ code: 'no_https' }, { code: 'missing_alt', count: 4 }],
+    });
+    // The writer never sees an address, a phone or a site.
+    expect(JSON.stringify(candidates)).not.toMatch(/@|https?:/);
+    // Another agent has not worked on that version.
+    expect(
+      (await db.outreach.draftCandidates({ agent: 'other-writer', limit: 50 }, AGENT)).map(
+        (item) => item.companyId,
+      ),
+    ).toContain(worked.id);
+    // A member drafts too; an integration does not.
+    await expect(
+      db.outreach.draftCandidates({ agent: WRITER, limit: 50 }, OPEN_DATA),
+    ).rejects.toMatchObject({ code: 'permission_denied' });
+  });
+
+  it('counts a seller’s waiting drafts and the replies of first letters by niche and template', async () => {
+    const seller: Actor = { type: 'member', id: 'member-3' };
+    await draft(await addCompany('wait-1'), seller);
+    await draft(await addCompany('wait-2'), seller, { dueOn: lettersDay(time(5)) });
+    const cancelled = await draft(await addCompany('wait-3'), seller);
+    await db.repositories.outreachLetters.update(
+      cancelLetter(cancelled, { actor: SYSTEM, at: time(0, 1) }),
+      SYSTEM,
+    );
+    expect(await db.outreach.waitingDrafts(seller, TODAY, SYSTEM)).toBe(1);
+    expect(await db.outreach.waitingDrafts(seller, lettersDay(time(5)), SYSTEM)).toBe(2);
+
+    const mailbox = await addMailbox(OWNER);
+    const template = 'write-outreach@9';
+    const sent = async (record: string, days: number): Promise<OutreachLetter> => {
+      const company = await addCompany(record);
+      const letter = draftLetter(
+        {
+          companyId: company.id,
+          seller: OWNER,
+          kind: 'chain',
+          step: 1,
+          template,
+          offerKind: 'fixes',
+          dueOn: TODAY,
+        },
+        { id: outreachLetterIdSchema.parse(uuidv7()), actor: SYSTEM, at: time(days - 1) },
+      );
+      await db.repositories.outreachLetters.insert(letter);
+      const done = sendLetter(letter, mailbox, { actor: OWNER, at: time(days) });
+      await db.repositories.outreachLetters.update(done, OWNER);
+      return done;
+    };
+    const replied = await sent('stats-replied', -20);
+    await db.repositories.outreachLetters.insert(
+      draftLetter(
+        {
+          companyId: replied.companyId,
+          seller: OWNER,
+          kind: 'answer',
+          template: 'reply',
+          offerKind: 'fixes',
+          dueOn: TODAY,
+        },
+        { id: outreachLetterIdSchema.parse(uuidv7()), actor: OWNER, at: time(0) },
+      ),
+    );
+    await sent('stats-silent', -20);
+    await sent('stats-recent', -1);
+    const bounced = await sent('stats-bounced', -20);
+    await db.repositories.outreachLetters.update(
+      markLetter(bounced, 'bounced', { actor: OWNER, at: time(-19) }),
+      OWNER,
+    );
+
+    const stats = await db.outreach.replyStats(time(-14), SYSTEM);
+    expect(stats.find((group) => group.template === template)).toEqual({
+      niche: 'roofing',
+      template,
+      finished: 2,
+      replied: 1,
+    });
   });
 });

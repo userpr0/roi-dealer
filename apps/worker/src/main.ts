@@ -245,6 +245,8 @@ function main(): void {
           logger,
           fetchPage: createPageFetcher({ publicOnly: true }),
           userAgent: siteRobotUserAgent(robotInfo),
+          // Describes the sites it reads (D-077); without AI it only checks.
+          runtime: providers.length === 0 ? undefined : ai,
           ensureAccess: ensureAccessRequest,
           intervalMs: config.SITE_CHECK_INTERVAL_MS,
         });

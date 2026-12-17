@@ -154,10 +154,11 @@ export const MODULES: readonly ModulePassport[] = [
     key: robotModuleKey('site-check'),
     name: 'Робот проверки сайтов компаний',
     kind: 'robot',
-    version: 1,
+    // 2: describes the site it has just read with AI (phase 44 part 2b, D-077).
+    version: 2,
     switchable: true,
-    spends: false,
-    uses: ['companies', 'company_checks', 'company_contacts', 'сайты компаний'],
+    spends: true,
+    uses: ['companies', 'company_checks', 'company_contacts', 'сайты компаний', 'describe-site'],
     dependsOn: ['service:worker'],
   },
   loop(

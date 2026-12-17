@@ -1,6 +1,8 @@
+import { AiTaskError, type AiRuntime } from '@roi-dealer/ai-runtime';
 import {
   DomainError,
   moveCompany,
+  outreachNicheKey,
   SITE_CHECK_INTERVAL_DAYS,
   SITE_CHECK_MAX_BYTES,
   SITE_CHECK_TIMEOUT_MS,
@@ -9,10 +11,11 @@ import {
   type Actor,
   type CompanyId,
   type NewPrincipal,
+  type OutreachNicheKey,
   type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
-import type { CompanyContact, Database } from '@roi-dealer/database';
+import type { Database, SiteDescription, StoredCompanyContact } from '@roi-dealer/database';
 import type { EnsureAccess } from '@roi-dealer/evidence';
 import { assertModuleOn, createFuse, robotModuleKey } from '@roi-dealer/modules';
 import type { Logger } from '@roi-dealer/observability';
@@ -20,8 +23,13 @@ import { assertRunning } from './collect.js';
 import { businessAddresses } from './emails.js';
 import type { PageFetcher } from './fetch-page.js';
 import { siteFindings, type ContactPageResult, type SiteCheckResult } from './findings.js';
-import { analyzePage, type PageSignals } from './page.js';
+import { analyzePage, siteText, type PageSignals } from './page.js';
 import { ALLOW_ALL, DISALLOW_ALL, parseRobots, robotsAllows, type RobotsRules } from './robots.js';
+import {
+  describeSiteTask,
+  toSiteDescription,
+  type DescribeSiteInput,
+} from './tasks/describe-site.js';
 
 /*
  * The site robot (phase 44 part 1, ADR-0028): reads the home page and the contact page of a
@@ -30,6 +38,11 @@ import { ALLOW_ALL, DISALLOW_ALL, parseRobots, robotsAllows, type RobotsRules } 
  * site is read at most once in 30 days, also when several companies share it. It takes a business
  * address only one the company published itself, and none from a site that asks for no offers. It
  * writes as its own integration, which the owner grants in /decisions.
+ *
+ * Part 2b (D-077, D-086): for a company it can write to, the robot asks the AI right after the
+ * check what the business does (`describe-site`) from the home page text it has just read — the
+ * page is never read twice and its text is never stored; only a description code accepts is kept,
+ * with the company's contacts.
  */
 
 export const SITE_ROBOT: Actor = { type: 'integration', id: 'robot:site-check' };
@@ -52,7 +65,8 @@ export const SITE_CHECK_ACCESS: NewPrincipal = {
     'Проверяет публичные сайты компаний базы писем (фаза 44): главная и страница контактов — не ' +
     'больше 2 страниц на сайт раз в 30 дней, сначала robots.txt, называет себя. Записывает находки ' +
     'кодами и числами и деловую почту, которую компания опубликовала сама. Текст страниц не ' +
-    'хранит. Ничего не тратит.',
+    'хранит. Для компаний с почтой просит AI коротко описать, чем занята компания, — по тексту ' +
+    'главной, которую уже прочитал; AI — в пределах 2 % дневной квоты.',
 };
 
 export interface SiteCheckDeps {
@@ -67,6 +81,8 @@ export interface SiteCheck {
   readonly pages: readonly PageSignals[];
   /** robots.txt does not let the robot in: nothing was read. */
   readonly blocked: boolean;
+  /** The visible text of the home page (`siteText`), for its description; never stored. */
+  readonly homeText?: string | undefined;
 }
 
 /** The same host and port; `www.` does not make another site. */
@@ -187,7 +203,13 @@ export async function checkSite(
     contactPage,
     year,
   };
-  return { findings: siteFindings(result), pages, blocked: false };
+  const homeText = siteText(answer.text);
+  return {
+    findings: siteFindings(result),
+    pages,
+    blocked: false,
+    ...(homeText === '' ? {} : { homeText }),
+  };
 }
 
 // ---------------------------------------------------------------- Runs
@@ -195,6 +217,8 @@ export async function checkSite(
 export interface SiteRobotDeps extends SiteCheckDeps {
   readonly database: Database;
   readonly logger: Logger;
+  /** Writes the sites' descriptions; without it the robot only checks. */
+  readonly runtime?: Pick<AiRuntime, 'runTask'> | undefined;
   /** Default: `Date.now`. */
   readonly now?: (() => number) | undefined;
   /** Default: `SITE_CHECKS_PER_RUN`. */
@@ -212,6 +236,8 @@ export type SiteCheckRun =
       readonly emailsFound: number;
       /** Addresses removed because the site asks for no offers. */
       readonly emailsDropped: number;
+      /** Sites the AI described, or judged not a business site of the niche. */
+      readonly described: number;
     }
   | { readonly status: 'skipped'; readonly reason: 'access_missing' | 'access_not_active' };
 
@@ -221,12 +247,12 @@ export type SiteCheckRun =
  * address gets the first business address the site published.
  */
 function emailAfterCheck(
-  contact: CompanyContact | undefined,
+  contact: StoredCompanyContact | undefined,
   pages: readonly PageSignals[],
 ): {
   readonly change: 'found' | 'dropped' | 'none';
   readonly email?: string | undefined;
-  readonly emailSource?: CompanyContact['emailSource'];
+  readonly emailSource?: StoredCompanyContact['emailSource'];
 } {
   if (contact === undefined || pages.length === 0) return { change: 'none' };
   if (pages.some((page) => page.noSolicitation)) {
@@ -241,14 +267,28 @@ function emailAfterCheck(
     : { change: 'found', email: found, emailSource: 'site' };
 }
 
+/** What a recorded check leaves for the site's description. */
+interface Recorded {
+  readonly email: 'found' | 'dropped' | 'none';
+  /** The company's niche when it has a business address to write to after the check. */
+  readonly writableNiche?: OutreachNicheKey | undefined;
+  /** It has a description that the check made stale: no working site any more. */
+  readonly staleDescription: boolean;
+}
+
+/** No working site: a description of an earlier reading no longer holds. */
+function siteGone(findings: readonly SiteFinding[]): boolean {
+  return findings.some((finding) => finding.code === 'no_site' || finding.code === 'unreachable');
+}
+
 async function recordCheck(
   database: Database,
   company: { readonly companyId: CompanyId; readonly code: string },
   check: { readonly findings: readonly SiteFinding[]; readonly pages: readonly PageSignals[] },
   at: Timestamp,
-): Promise<'found' | 'dropped' | 'none'> {
+): Promise<Recorded> {
   return database.transaction(
-    async (scope) => {
+    async (scope): Promise<Recorded> => {
       await scope.companies.recordCheck(
         {
           companyId: company.companyId,
@@ -276,15 +316,46 @@ async function recordCheck(
           at,
         );
       }
-      return email.change;
+      const writable =
+        contact !== undefined &&
+        stored !== undefined &&
+        email.change !== 'dropped' &&
+        (email.change === 'found' || contact.email !== undefined);
+      return {
+        email: email.change,
+        writableNiche: writable ? outreachNicheKey(stored.niche) : undefined,
+        staleDescription: contact?.description !== undefined && siteGone(check.findings),
+      };
     },
     { correlationId: `site-check-${company.code}-${String(at)}` },
   );
 }
 
 /**
+ * The site's description from the home page text the robot has just read (D-077): what code
+ * accepts of the AI's answer. A page that is not a working site of the niche is recorded as such;
+ * a description that breaks a rule is dropped.
+ */
+async function describeSite(
+  runtime: Pick<AiRuntime, 'runTask'>,
+  input: DescribeSiteInput,
+  context: { readonly correlationId: string; readonly signal?: AbortSignal | undefined },
+): Promise<SiteDescription> {
+  const answer = await runtime.runTask(describeSiteTask, input, {
+    actor: SITE_ROBOT,
+    correlationId: context.correlationId,
+    signal: context.signal,
+  });
+  const kept = toSiteDescription(input.text, answer);
+  if (kept === undefined) return { business: false };
+  if (kept === 'rejected') return { business: true };
+  return { business: true, text: kept.description };
+}
+
+/**
  * One run: kill switch → module → the robot's access → up to `limit` companies that are due,
- * each checked and recorded in its own transaction.
+ * each checked and recorded in its own transaction; then, for a company it can write to, the
+ * description of the site it has just read. Out of AI budget, the robot goes on checking.
  */
 export async function runSiteChecks(deps: SiteRobotDeps): Promise<SiteCheckRun> {
   const { database } = deps;
@@ -300,7 +371,16 @@ export async function runSiteChecks(deps: SiteRobotDeps): Promise<SiteCheckRun> 
     deps.limit ?? SITE_CHECKS_PER_RUN,
     SITE_ROBOT,
   );
-  const totals = { checked: 0, sitesRead: 0, blocked: 0, emailsFound: 0, emailsDropped: 0 };
+  const totals = {
+    checked: 0,
+    sitesRead: 0,
+    blocked: 0,
+    emailsFound: 0,
+    emailsDropped: 0,
+    described: 0,
+  };
+  // The AI may describe until it runs out of budget or models in this run.
+  let describing = deps.runtime !== undefined;
   for (const company of due) {
     if (deps.signal?.aborted === true) break;
     // A run may take minutes: the kill switch and the module switch stop it between sites.
@@ -322,10 +402,40 @@ export async function runSiteChecks(deps: SiteRobotDeps): Promise<SiteCheckRun> 
       // Another company of the same site was checked lately: its findings, no new reading.
       check = { findings: shared.findings, pages: [], blocked: false };
     }
-    const email = await recordCheck(database, company, check, at);
-    if (email === 'found') totals.emailsFound += 1;
-    if (email === 'dropped') totals.emailsDropped += 1;
+    const recorded = await recordCheck(database, company, check, at);
+    if (recorded.email === 'found') totals.emailsFound += 1;
+    if (recorded.email === 'dropped') totals.emailsDropped += 1;
     totals.checked += 1;
+    if (recorded.staleDescription) {
+      await database.companies.saveSiteDescription(company.companyId, undefined, SITE_ROBOT, at);
+    }
+    if (
+      !describing ||
+      deps.runtime === undefined ||
+      recorded.writableNiche === undefined ||
+      check.homeText === undefined
+    ) {
+      continue;
+    }
+    try {
+      const description = await describeSite(
+        deps.runtime,
+        { niche: recorded.writableNiche, text: check.homeText },
+        { correlationId: `site-describe-${company.code}`, signal: deps.signal },
+      );
+      await database.companies.saveSiteDescription(
+        company.companyId,
+        description,
+        SITE_ROBOT,
+        toTimestamp(new Date(now())),
+      );
+      totals.described += 1;
+    } catch (error) {
+      if (!(error instanceof AiTaskError)) throw error;
+      // Out of budget or models: the rest of the run only checks. A failed call skips one site.
+      if (error.code === 'budget' || error.code === 'unavailable') describing = false;
+      deps.logger.warn('site description skipped', { code: error.code });
+    }
   }
   deps.logger.info('company sites checked', { ...totals });
   return { status: 'checked', ...totals };

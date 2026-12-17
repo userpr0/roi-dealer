@@ -13,6 +13,7 @@ import {
   redactNamesTask,
   type AiRuntime,
   type ModelSpec,
+  type ServedBy,
 } from '@roi-dealer/ai-runtime';
 import {
   createModelsFlow,
@@ -388,6 +389,47 @@ describe('routing (ADR-0006, D-021)', () => {
       correlationId: 'test-run',
     });
     expect(call).not.toHaveProperty('failure');
+  });
+
+  it('tells which model answered; a cross-check avoids that provider (D-083)', async () => {
+    const ai = runtime();
+    const served: ServedBy[] = [];
+    const onServed = (by: ServedBy) => served.push(by);
+    await expect(
+      ai.runTask(redactNamesTask, { text: SARAH }, { ...CONTEXT, onServed }),
+    ).resolves.toEqual({ names: ['Sarah Chen'] });
+    expect(served).toEqual([{ model: 'claude-haiku-5-5', provider: 'anthropic' }]);
+
+    const calls = claude.calls.length;
+    await expect(
+      ai.runTask(
+        redactNamesTask,
+        { text: SARAH },
+        { ...CONTEXT, avoidProviders: ['anthropic'], onServed },
+      ),
+    ).resolves.toEqual({ names: ['Sarah Chen'] });
+    expect(claude.calls).toHaveLength(calls);
+    expect(served[1]).toEqual({ model: 'gemini-3.1-flash-lite', provider: 'google' });
+
+    // A failed model is not "served": only the one that answered is reported.
+    gemini.answer(() => ({ status: 500 }));
+    await expect(
+      ai.runTask(
+        redactNamesTask,
+        { text: SARAH },
+        { ...CONTEXT, avoidProviders: ['anthropic'], onServed },
+      ),
+    ).resolves.toEqual({ names: ['Sarah Chen'] });
+    expect(served.slice(2)).toEqual([{ model: 'gpt-5.4-mini', provider: 'openai' }]);
+
+    await expect(
+      ai.runTask(
+        redactNamesTask,
+        { text: SARAH },
+        { ...CONTEXT, avoidProviders: ['anthropic', 'google', 'openai'], onServed },
+      ),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+    expect(served).toHaveLength(3);
   });
 
   it.each([

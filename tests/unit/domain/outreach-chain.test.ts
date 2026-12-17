@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chainAlarms,
+  draftsWanted,
   findingWeight,
   lettersDay,
   mailboxDailyCap,
@@ -10,6 +11,7 @@ import {
   OUTREACH_AREAS,
   queueScore,
   replyWait,
+  sendingDays,
   toTimestamp,
 } from '@roi-dealer/domain';
 
@@ -23,6 +25,32 @@ describe('the guards of the letters domain (phase 44 part 2b, D-086)', () => {
     expect(mailboxDailyCap('2027-01-04', '2027-01-11')).toBe(20);
     expect(mailboxDailyCap('2027-01-04', '2027-01-18')).toBe(30);
     expect(mailboxDailyCap('2027-01-04', '2028-01-04')).toBe(30);
+  });
+
+  it('drafts for the next two letters’ days what the mailboxes may still send (step 2b-2)', () => {
+    // Monday 4 January 2027: today and Tuesday; Friday: Friday and Monday; Saturday: Monday, Tuesday.
+    expect(sendingDays('2027-01-04')).toEqual(['2027-01-04', '2027-01-05']);
+    expect(sendingDays('2027-01-08')).toEqual(['2027-01-08', '2027-01-11']);
+    expect(sendingDays('2027-01-09')).toEqual(['2027-01-11', '2027-01-12']);
+
+    // A new mailbox: 10 today and 10 tomorrow.
+    expect(draftsWanted([{ sentToday: 0 }], '2027-01-04', 0)).toBe(20);
+    // Today's letters are sent and the drafts of tomorrow wait: nothing new.
+    expect(draftsWanted([{ firstSentOn: '2027-01-04', sentToday: 10 }], '2027-01-04', 10)).toBe(0);
+    // Two warmed-up mailboxes of one seller: 30 + 30 a day, less what went out and what waits.
+    const warm = { firstSentOn: '2026-11-02', sentToday: 12 };
+    expect(draftsWanted([warm, { ...warm, sentToday: 0 }], '2027-01-04', 25)).toBe(
+      18 + 30 + 60 - 25,
+    );
+    // On a Saturday the next days are Monday and Tuesday, whole; sent today does not count.
+    expect(draftsWanted([warm], '2027-01-09', 0)).toBe(60);
+    // The second week of the warm-up starts on day 7.
+    expect(draftsWanted([{ firstSentOn: '2027-01-04', sentToday: 10 }], '2027-01-08', 0)).toBe(
+      0 + 20,
+    );
+    // More waiting than room: none.
+    expect(draftsWanted([{ sentToday: 0 }], '2027-01-04', 50)).toBe(0);
+    expect(draftsWanted([], '2027-01-04', 0)).toBe(0);
   });
 
   it('pauses a mailbox on two returned letters over 2 % of the last 50, or on any complaint', () => {

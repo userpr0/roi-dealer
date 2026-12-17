@@ -103,6 +103,16 @@ export function outreachArea(key: string): OutreachArea | undefined {
   return OUTREACH_AREAS.find((area) => area.key === key);
 }
 
+/** The key of a niche on the list; `undefined` for a key that is not on it (any more). */
+export function outreachNicheKey(key: string): OutreachNicheKey | undefined {
+  return OUTREACH_NICHES.find((niche) => niche.key === key)?.key;
+}
+
+/** The key of an area on the list; `undefined` for a key that is not on it (any more). */
+export function outreachAreaKey(key: string): OutreachAreaKey | undefined {
+  return OUTREACH_AREAS.find((area) => area.key === key)?.key;
+}
+
 /** The niche of an Overture category, when the category belongs to one. */
 export function nicheOfCategory(category: string): OutreachNiche | undefined {
   return OUTREACH_NICHES.find((niche) =>

@@ -14,7 +14,7 @@ import {
   type AiBudgetLimits,
   type Timestamp,
 } from '@roi-dealer/domain';
-import type { AiCallPurpose, AiFailure, Database } from '@roi-dealer/database';
+import type { AiCallPurpose, AiFailure, AiProvider, Database } from '@roi-dealer/database';
 import type { Logger } from '@roi-dealer/observability';
 import { uuidv7 } from '@roi-dealer/shared';
 import { isAdmitted } from './admission.js';
@@ -58,11 +58,24 @@ export class AiTaskError extends Error {
   }
 }
 
+/** The model that answered a task. */
+export interface ServedBy {
+  readonly model: string;
+  readonly provider: AiProvider;
+}
+
 export interface TaskContext {
   /** Who the task runs for; recorded with every call. */
   readonly actor: Actor;
   readonly correlationId?: string | undefined;
   readonly signal?: AbortSignal | undefined;
+  /**
+   * Models of these providers are not tried (D-083): a cross-check runs on another provider than
+   * the text it checks. When no model is left, the task is `unavailable`.
+   */
+  readonly avoidProviders?: readonly AiProvider[] | undefined;
+  /** Learns which model answered, before the output is returned. */
+  readonly onServed?: ((served: ServedBy) => void) | undefined;
 }
 
 export interface EvalReport {
@@ -99,8 +112,9 @@ export interface AiRuntime {
   /**
    * Runs a task (§2.3: the result is a proposal the caller checks and applies):
    * input schema → kill switch → allowed models in routing order (key, model list, passing
-   * eval) → budget before every attempt → call → output schema → `ai_calls`. On a failure the
-   * next model — of another provider first — is tried.
+   * eval), without the providers the context avoids → budget before every attempt → call →
+   * output schema → `ai_calls`. On a failure the next model — of another provider first — is
+   * tried.
    */
   runTask<Input, Output, Expected>(
     task: AiTask<Input, Output, Expected>,
@@ -444,7 +458,8 @@ export function createAiRuntime(options: AiRuntimeOptions): AiRuntime {
       const parsed = task.input.safeParse(input);
       if (!parsed.success) throw new AiTaskError('invalid_input', task.name);
       await assertRunning();
-      const candidates = await route(task);
+      const avoided = new Set(context.avoidProviders ?? []);
+      const candidates = (await route(task)).filter((model) => !avoided.has(model.provider));
       if (candidates.length === 0) throw new AiTaskError('unavailable', task.name);
 
       const attempts: Attempt[] = [];
@@ -455,6 +470,7 @@ export function createAiRuntime(options: AiRuntimeOptions): AiRuntime {
         try {
           const output = await attempt(task, model, parsed.data, 'task', context);
           attempts.push({ model: model.id, outcome: 'ok' });
+          context.onServed?.({ model: model.id, provider: model.provider });
           return output;
         } catch (error) {
           const failure = error instanceof ProviderFailure ? error.failure : 'server_error';
