@@ -103,12 +103,19 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
 });
 
 describe('the mail server check before an address is shown (D-086)', () => {
-  const resolving =
-    (records: { exchange: string; priority: number }[] | Error) => (domain: string) => {
-      expect(domain).toBe('acme-roofing.com');
-      return records instanceof Error ? Promise.reject(records) : Promise.resolve(records);
-    };
+  const GMAIL = [{ exchange: 'gmail-smtp-in.l.google.com', priority: 5 }];
   const failure = (code: string) => Object.assign(new Error(code), { code });
+  /** DNS that answers for gmail.com (the canary) and as given for the company's domain. */
+  const resolving =
+    (
+      records: { exchange: string; priority: number }[] | Error,
+      canary: typeof GMAIL | Error = GMAIL,
+    ) =>
+    (domain: string) => {
+      const answer = domain === 'gmail.com' ? canary : records;
+      expect(['acme-roofing.com', 'gmail.com']).toContain(domain);
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    };
 
   it('shows an address whose domain names a mail server', async () => {
     await expect(
@@ -117,6 +124,12 @@ describe('the mail server check before an address is shown (D-086)', () => {
         resolving([{ exchange: 'mx.acme.com', priority: 10 }]),
       ),
     ).resolves.toBe('ok');
+  });
+
+  it('takes large mail services without a lookup', async () => {
+    const never = () => Promise.reject(new Error('no lookup expected'));
+    await expect(checkMailDomain('owner@gmail.com', never)).resolves.toBe('ok');
+    await expect(checkMailDomain('owner@Yahoo.com', never)).resolves.toBe('ok');
   });
 
   it('hides an address whose domain takes no mail', async () => {
@@ -135,9 +148,13 @@ describe('the mail server check before an address is shown (D-086)', () => {
     await expect(checkMailDomain('not-an-address', resolving([]))).resolves.toBe('no_mail_server');
   });
 
-  it('does not block a seller when DNS does not answer', async () => {
+  it('does not block a seller when DNS does not answer or is broken', async () => {
     await expect(
       checkMailDomain('info@acme-roofing.com', resolving(failure('ETIMEOUT'))),
+    ).resolves.toBe('unknown');
+    // A DNS that says «no mail» even for gmail.com is broken: the address stays visible.
+    await expect(
+      checkMailDomain('info@acme-roofing.com', resolving(failure('ENODATA'), failure('ENODATA'))),
     ).resolves.toBe('unknown');
   });
 });
