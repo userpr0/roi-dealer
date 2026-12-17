@@ -71,6 +71,7 @@ const PROJECT_MIGRATIONS = [
   '0033_topic_shelves',
   '0034_module_switches',
   '0035_companies',
+  '0036_outreach_letters',
 ];
 
 describe('runMigrations with the project migrations', () => {

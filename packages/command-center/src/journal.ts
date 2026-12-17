@@ -45,6 +45,7 @@ export function isHistoryEvent(event: StoredEvent): boolean {
     case 'client': // Agency clients (phase 20c): added, won, lost — the code only, no contacts.
     case 'engagement':
     case 'checkout':
+    case 'outreach_mailbox': // A letters' mailbox paused or resumed (phase 44): the owner decides.
       return true;
     case 'experiment': {
       const status = event.payload.snapshot['status'];
@@ -65,6 +66,7 @@ export function isHistoryEvent(event: StoredEvent): boolean {
     case 'library_project':
     case 'library_topic':
     case 'company': // The outreach base (phase 44): thousands of rows, not the owner's history.
+    case 'outreach_letter':
       return false;
   }
 }

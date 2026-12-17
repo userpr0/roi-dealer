@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkFollowUp,
+  checkMailDomain,
+  composeFollowUp,
+  composeOutreach,
+  followUpBody,
+  outreachMaterial,
+  selfCheckLine,
+  type OutreachCompanyFacts,
+} from '@roi-dealer/outreach';
+import { SITE_FINDINGS } from '@roi-dealer/domain';
+
+const facts = (findings: OutreachCompanyFacts['findings']): OutreachCompanyFacts => ({
+  company: 'Summit Roofing',
+  niche: 'roofing',
+  area: 'tampa-fl',
+  description: 'Roof repair in Tampa.',
+  findings,
+  note: '',
+});
+
+const sender = {
+  name: 'Anna Lee',
+  role: 'Web consultant',
+  company: 'ROI Dealer',
+  postalAddress: '100 Main St, Tampa, FL 33602',
+};
+
+describe('the chain of letters (phase 44 part 2b, D-086)', () => {
+  it('writes the second letter from the next finding, and checks it', () => {
+    const two = followUpBody(2, outreachMaterial(facts([{ code: 'no_https' }, { code: 'slow' }])));
+    expect(two).toContain(
+      'One more thing I noticed on your site: your home page took more than 3 seconds',
+    );
+    expect(two).toContain('Just reply "yes"');
+    const one = followUpBody(2, outreachMaterial(facts([{ code: 'not_mobile' }])));
+    expect(one).toContain('Just following up on my note: your website is not set up for phone');
+  });
+
+  it('writes the second letter of a new site and of growth', () => {
+    expect(followUpBody(2, outreachMaterial(facts([{ code: 'no_site' }])))).toContain(
+      'free preview of a simple website',
+    );
+    expect(followUpBody(2, outreachMaterial(facts([])))).toContain('AI assistant');
+  });
+
+  it('closes the chain politely, naming the trade and the city', () => {
+    const last = followUpBody(3, outreachMaterial(facts([{ code: 'no_https' }])));
+    expect(last).toContain('this is my last note');
+    expect(last).toContain('If you ever want the fixes for your website');
+    expect(last).toContain('All the best with your roofing business in Tampa.');
+    expect(
+      followUpBody(3, { ...outreachMaterial(facts([])), niche: 'hvac', area: 'indianapolis-in' }),
+    ).toContain('heating and cooling business in Indianapolis');
+  });
+
+  it('passes the letter rules for every kind of offer and finding', () => {
+    for (const code of SITE_FINDINGS) {
+      const material = outreachMaterial(facts([{ code, count: 3 }]));
+      for (const step of [2, 3] as const) {
+        expect(() => followUpBody(step, material)).not.toThrow();
+      }
+    }
+  });
+
+  it('adds a line to check the leading finding yourself, where a person can', () => {
+    expect(selfCheckLine({ code: 'not_mobile' })).toBe(
+      'P.S. To see it yourself: open your website on your phone; you have to zoom in to read it.',
+    );
+    expect(selfCheckLine({ code: 'old_tech' })).toBeUndefined();
+    expect(selfCheckLine(undefined)).toBeUndefined();
+    for (const code of SITE_FINDINGS) {
+      const line = selfCheckLine({ code });
+      if (line !== undefined) expect(checkFollowUp(line, { source: '' })).toHaveProperty('body');
+    }
+  });
+
+  it('puts the line after the signature and before the way to stop letters', () => {
+    const letter = composeOutreach(
+      { subject: 'Your site on phones', body: 'Hi there,\n\nYour site is small on phones.' },
+      {
+        offerLine: 'To start: fixing up to 3 of the issues above, for $149.',
+        sender,
+        postscript: 'P.S. To see it yourself: open your website on your phone.',
+      },
+    );
+    const parts = letter.text.split('\n\n');
+    expect(parts.at(-2)).toBe('P.S. To see it yourself: open your website on your phone.');
+    expect(parts.at(-1)).toContain('reply "no"');
+    expect(parts.at(-3)).toContain('100 Main St');
+  });
+
+  it('sends a later letter in the same thread with the signature and the way to stop', () => {
+    const text = composeFollowUp('Hi again,\n\nOne more thing.', { sender });
+    expect(text.startsWith('Hi again,')).toBe(true);
+    expect(text).toContain('Anna Lee\nWeb consultant, ROI Dealer\n100 Main St, Tampa, FL 33602');
+    expect(text).toContain('reply "no"');
+    expect(checkFollowUp('Act now: only 3 spots left at $99!', { source: '' })).toHaveProperty(
+      'issues',
+    );
+  });
+});
+
+describe('the mail server check before an address is shown (D-086)', () => {
+  const resolving =
+    (records: { exchange: string; priority: number }[] | Error) => (domain: string) => {
+      expect(domain).toBe('acme-roofing.com');
+      return records instanceof Error ? Promise.reject(records) : Promise.resolve(records);
+    };
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+
+  it('shows an address whose domain names a mail server', async () => {
+    await expect(
+      checkMailDomain(
+        'Info@Acme-Roofing.com',
+        resolving([{ exchange: 'mx.acme.com', priority: 10 }]),
+      ),
+    ).resolves.toBe('ok');
+  });
+
+  it('hides an address whose domain takes no mail', async () => {
+    await expect(checkMailDomain('info@acme-roofing.com', resolving([]))).resolves.toBe(
+      'no_mail_server',
+    );
+    await expect(
+      checkMailDomain('info@acme-roofing.com', resolving([{ exchange: '.', priority: 0 }])),
+    ).resolves.toBe('no_mail_server');
+    await expect(
+      checkMailDomain('info@acme-roofing.com', resolving(failure('ENOTFOUND'))),
+    ).resolves.toBe('no_mail_server');
+    await expect(
+      checkMailDomain('info@acme-roofing.com', resolving(failure('ENODATA'))),
+    ).resolves.toBe('no_mail_server');
+    await expect(checkMailDomain('not-an-address', resolving([]))).resolves.toBe('no_mail_server');
+  });
+
+  it('does not block a seller when DNS does not answer', async () => {
+    await expect(
+      checkMailDomain('info@acme-roofing.com', resolving(failure('ETIMEOUT'))),
+    ).resolves.toBe('unknown');
+  });
+});

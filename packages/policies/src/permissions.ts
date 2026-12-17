@@ -55,6 +55,12 @@ export const PERMISSIONS = [
   'company.write',
   /** Contacts of the outreach base: the site the robot reads, the address a person writes to. */
   'company.contacts',
+  /** Letters to companies (phase 44 part 2b): drafting a letter — code and AI propose. */
+  'outreach.draft',
+  /** A seller's work: sending a letter, marking what came back, answering a client. */
+  'outreach.work',
+  /** The letters' mailboxes: the owner adds and resumes them; the system's guard pauses them. */
+  'outreach.manage',
   // Controls.
   'system.control',
   'access.propose',
@@ -98,10 +104,21 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     // Queues companies for operators and erases their contacts after the retention (phase 44).
     'company.write',
     'company.contacts',
+    // Drafts the later letters of a chain, cancels stopped ones, pauses a mailbox (phase 44).
+    'outreach.draft',
+    'outreach.work',
+    'outreach.manage',
     'system.control',
     'access.propose',
   ],
-  agent: ['research.write', 'evidence.write', 'approval.request', 'experiment.write'],
+  agent: [
+    'research.write',
+    'evidence.write',
+    'approval.request',
+    'experiment.write',
+    // A drafted letter is a proposal: a person reads and sends it (phase 44).
+    'outreach.draft',
+  ],
   integration: [
     'evidence.write',
     'cost.record',
@@ -123,6 +140,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<ActorType, readonly Permission[]>
     'client.manage',
     'company.write',
     'company.contacts',
+    'outreach.draft',
+    'outreach.work',
   ],
 };
 
@@ -166,6 +185,10 @@ export const ENTITY_WRITE_PERMISSIONS: Readonly<
   engagement: { create: 'client.manage', update: 'client.manage' },
   // Integrations and people add companies; the domain decides who may move them (phase 44).
   company: { create: 'company.write', update: 'company.write' },
+  // The owner adds mailboxes; the domain lets the system only pause them (phase 44).
+  outreach_mailbox: { create: 'outreach.manage', update: 'outreach.manage' },
+  // Code and AI draft; the domain lets only a letter's seller send it or mark it (phase 44).
+  outreach_letter: { create: 'outreach.draft', update: 'outreach.work' },
 };
 
 export function writePermission(entity: EntityType, operation: WriteOperation): Permission {

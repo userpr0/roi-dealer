@@ -113,6 +113,8 @@ export {
   type CheckoutRepository,
   type PropertyRepository,
   type ClientRepository,
+  type OutreachLetterRepository,
+  type OutreachMailboxRepository,
   type EngagementRepository,
   type LeadRepository,
   type MediaAssetRepository,
@@ -257,6 +259,17 @@ export {
   type CompanyToCheck,
   type FindingShare,
 } from './companies.js';
+export {
+  ADDRESS_VIEW_OUTCOMES,
+  createOutreachQueries,
+  type AddressViewOutcome,
+  type AddressViewsDay,
+  type LetterText,
+  type MailboxDay,
+  type MailboxRecent,
+  type OutreachQueries,
+  type QueueItem,
+} from './outreach.js';
 export {
   createVerticalQueries,
   TOPIC_MENTION_WINDOWS,

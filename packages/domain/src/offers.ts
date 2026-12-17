@@ -185,6 +185,15 @@ const MINOR_WEIGHT: Readonly<Partial<Record<SiteFindingCode, number>>> = {
   no_booking: 1,
 };
 
+/** No working site: the strongest reason to write, a new site is the biggest first order. */
+const NO_SITE_WEIGHT = 10;
+
+/** How much a finding weighs in the offer and the seller's queue (D-086): code, never AI. */
+export function findingWeight(code: SiteFindingCode): number {
+  if (code === 'no_site' || code === 'unreachable') return NO_SITE_WEIGHT;
+  return PROBLEM_WEIGHT[code] ?? MINOR_WEIGHT[code] ?? 0;
+}
+
 /** The findings a letter names: at most this many, the heaviest first. */
 export const MAX_LEAD_FINDINGS = 3;
 

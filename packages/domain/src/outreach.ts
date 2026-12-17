@@ -54,6 +54,43 @@ export const OUTREACH_AREAS = [
     state: 'OH',
     bbox: { xmin: -83.25, xmax: -82.75, ymin: 39.8, ymax: 40.2 },
   },
+  // D-086: six more cities before February, so the base does not run out in March.
+  {
+    key: 'orlando-fl',
+    label: 'Orlando, FL',
+    state: 'FL',
+    bbox: { xmin: -81.65, xmax: -81.1, ymin: 28.3, ymax: 28.8 },
+  },
+  {
+    key: 'jacksonville-fl',
+    label: 'Jacksonville, FL',
+    state: 'FL',
+    bbox: { xmin: -81.9, xmax: -81.38, ymin: 30.1, ymax: 30.55 },
+  },
+  {
+    key: 'raleigh-nc',
+    label: 'Raleigh, NC',
+    state: 'NC',
+    bbox: { xmin: -78.9, xmax: -78.45, ymin: 35.65, ymax: 35.99 },
+  },
+  {
+    key: 'atlanta-ga',
+    label: 'Atlanta, GA',
+    state: 'GA',
+    bbox: { xmin: -84.6, xmax: -84.2, ymin: 33.6, ymax: 34.0 },
+  },
+  {
+    key: 'nashville-tn',
+    label: 'Nashville, TN',
+    state: 'TN',
+    bbox: { xmin: -87.05, xmax: -86.5, ymin: 35.9, ymax: 36.35 },
+  },
+  {
+    key: 'indianapolis-in',
+    label: 'Indianapolis, IN',
+    state: 'IN',
+    bbox: { xmin: -86.4, xmax: -85.95, ymin: 39.6, ymax: 39.99 },
+  },
 ] as const satisfies readonly OutreachArea[];
 
 export type OutreachAreaKey = (typeof OUTREACH_AREAS)[number]['key'];

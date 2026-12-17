@@ -48,6 +48,8 @@ export const ENTITY_LABELS: Readonly<Record<EntityType, string>> = {
   client: 'Клиент агентства',
   engagement: 'Работа для клиента',
   company: 'Компания базы писем',
+  outreach_mailbox: 'Ящик писем',
+  outreach_letter: 'Письмо компании',
 };
 
 export const APPROVAL_KIND_LABELS: Readonly<Record<ApprovalKind, string>> = {

@@ -28,6 +28,8 @@ export const ENTITY_TYPES = [
   'client',
   'engagement',
   'company',
+  'outreach_mailbox',
+  'outreach_letter',
 ] as const;
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 export type EntityType = z.infer<typeof entityTypeSchema>;
