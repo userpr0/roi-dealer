@@ -24,6 +24,8 @@ import {
   type NewLetter,
   type OutreachLetter,
   type OutreachMailbox,
+  type OutreachNicheKey,
+  type SiteFinding,
 } from '@roi-dealer/domain';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
@@ -45,11 +47,11 @@ const TODAY = lettersDay(time(0));
 let test: TestDatabase;
 let db: Database;
 
-async function addCompany(record: string): Promise<Company> {
+async function addCompany(record: string, niche: OutreachNicheKey = 'roofing'): Promise<Company> {
   const company = createCompany(
     {
       code: companyCode(await db.repositories.companies.nextNumber()),
-      niche: 'roofing',
+      niche,
       area: 'tampa-fl',
       source: 'overture-places',
       sourceRecord: record,
@@ -283,8 +285,9 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
   async function checked(
     record: string,
     contact: { readonly email?: string; readonly description?: SiteDescription } = {},
+    check: { readonly niche?: OutreachNicheKey; readonly findings?: readonly SiteFinding[] } = {},
   ): Promise<Company> {
-    const company = await addCompany(record);
+    const company = await addCompany(record, check.niche);
     await db.companies.saveContact(
       {
         companyId: company.id,
@@ -302,7 +305,7 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
         checkedAt: time(0),
         robotVersion: '1.0',
         pages: 1,
-        findings: [{ code: 'no_https' }, { code: 'missing_alt', count: 4 }],
+        findings: check.findings ?? [{ code: 'no_https' }, { code: 'missing_alt', count: 4 }],
       },
       OPEN_DATA,
     );
@@ -353,7 +356,7 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
       time(0),
     );
 
-    const candidates = await db.outreach.draftCandidates({ agent: WRITER, limit: 50 }, AGENT);
+    const candidates = await db.outreach.draftCandidates({ agent: WRITER, perNiche: 50 }, AGENT);
     expect(candidates.map((item) => item.companyId)).toEqual([good.id, twinOld.id]);
     expect(candidates[0]).toEqual({
       companyId: good.id,
@@ -369,14 +372,44 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
     expect(JSON.stringify(candidates)).not.toMatch(/@|https?:/);
     // Another agent has not worked on that version.
     expect(
-      (await db.outreach.draftCandidates({ agent: 'other-writer', limit: 50 }, AGENT)).map(
+      (await db.outreach.draftCandidates({ agent: 'other-writer', perNiche: 50 }, AGENT)).map(
         (item) => item.companyId,
       ),
     ).toContain(worked.id);
     // A member drafts too; an integration does not.
     await expect(
-      db.outreach.draftCandidates({ agent: WRITER, limit: 50 }, OPEN_DATA),
+      db.outreach.draftCandidates({ agent: WRITER, perNiche: 50 }, OPEN_DATA),
     ).rejects.toMatchObject({ code: 'permission_denied' });
+  });
+
+  it('gives each niche its companies with the heaviest findings first', async () => {
+    const minor = await checked(
+      'rank-minor',
+      { email: 'office@rank-minor.example' },
+      { niche: 'hvac', findings: [{ code: 'missing_alt', count: 2 }] },
+    );
+    const noSite = await checked(
+      'rank-no-site',
+      { email: 'office@rank-no-site.example' },
+      { niche: 'hvac', findings: [{ code: 'no_site' }] },
+    );
+    const sound = await checked(
+      'rank-sound',
+      { email: 'office@rank-sound.example' },
+      { niche: 'house-cleaning', findings: [] },
+    );
+    const top = await db.outreach.draftCandidates({ agent: 'rank-writer', perNiche: 1 }, AGENT);
+    // One per niche: the heaviest of hvac although it is newer; the only one of house cleaning.
+    expect(top.filter((item) => item.niche !== 'roofing').map((item) => item.companyId)).toEqual([
+      sound.id,
+      noSite.id,
+    ]);
+    expect(top.filter((item) => item.niche === 'roofing')).toHaveLength(1);
+    const all = await db.outreach.draftCandidates({ agent: 'rank-writer', perNiche: 50 }, AGENT);
+    expect(all.filter((item) => item.niche === 'hvac').map((item) => item.companyId)).toEqual([
+      noSite.id,
+      minor.id,
+    ]);
   });
 
   it('counts a seller’s waiting drafts and the replies of first letters by niche and template', async () => {

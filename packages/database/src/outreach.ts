@@ -1,6 +1,7 @@
 import {
   BOUNCE_WINDOW,
   DomainError,
+  findingWeight,
   LETTERS_TIME_ZONE,
   needsPrincipal,
   SITE_FINDINGS,
@@ -143,12 +144,14 @@ export interface OutreachQueries {
   /** How many of a seller's drafts of chains are due by `day`. */
   waitingDrafts(seller: Actor, day: CalendarDay, actor: Actor): Promise<number>;
   /**
-   * Companies for a first letter, oldest first: checked, with a business address that is not in
+   * Companies for a first letter: checked, with a business address that is not in
    * `do_not_contact`, a site the robot did not judge foreign to the niche, no chain letter yet, no
-   * live letter to the same address, and a version `agent` has not worked on. One per address.
+   * live letter to the same address, and a version `agent` has not worked on; one per address. In
+   * each niche at most `perNiche`, the heaviest findings first (`findingWeight`, the queue's
+   * order within a niche), then the oldest.
    */
   draftCandidates(
-    options: { readonly agent: string; readonly limit: number },
+    options: { readonly agent: string; readonly perNiche: number },
     actor: Actor,
   ): Promise<DraftCandidate[]>;
   /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
@@ -335,6 +338,10 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
     draftCandidates: (options, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.draft');
+        // The weights are code's (`findingWeight`); the query only adds up the heaviest three.
+        const weights = executor.json(
+          Object.fromEntries(SITE_FINDINGS.map((code) => [code, findingWeight(code)])),
+        );
         const rows = await executor<
           {
             id: CompanyId;
@@ -349,8 +356,18 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         >`
           select id, code, version, niche, area, business, site_description, findings
           from (
+            select candidates.*, row_number() over (
+              partition by niche order by weight desc, created_at, id
+            ) as place
+            from (
             select distinct on (lower(c.email)) k.id, k.code, k.version, k.niche, k.area,
-              k.created_at, c.business, c.site_description, last.findings
+              k.created_at, c.business, c.site_description, last.findings,
+              coalesce((
+                select sum(w) from (
+                  select coalesce((${weights}::jsonb ->> (f ->> 'code'))::numeric, 0) as w
+                  from jsonb_array_elements(last.findings) f order by w desc limit 3
+                ) top
+              ), 0) as weight
             from companies k
             join company_contacts c on c.company_id = k.id
             join lateral (
@@ -376,9 +393,10 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
                   and w.subject_id = k.id and w.subject_version = k.version
               )
             order by lower(c.email), k.created_at, k.id
-          ) candidates
-          order by created_at, id
-          limit ${Math.max(0, Math.min(options.limit, 1_000))}
+            ) candidates
+          ) ranked
+          where place <= ${Math.max(0, Math.min(options.perNiche, 200))}
+          order by niche, place
         `;
         return rows.map((row) => ({
           companyId: row.id,
