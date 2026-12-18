@@ -258,17 +258,21 @@ export {
   type CompanyQueries,
   type CompanyToCheck,
   type FindingShare,
+  type SiteDescription,
+  type StoredCompanyContact,
 } from './companies.js';
 export {
   ADDRESS_VIEW_OUTCOMES,
   createOutreachQueries,
   type AddressViewOutcome,
   type AddressViewsDay,
+  type DraftCandidate,
   type LetterText,
   type MailboxDay,
   type MailboxRecent,
   type OutreachQueries,
   type QueueItem,
+  type ReplyStats,
 } from './outreach.js';
 export {
   createVerticalQueries,

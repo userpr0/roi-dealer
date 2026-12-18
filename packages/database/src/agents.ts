@@ -56,7 +56,7 @@ export interface AgentRunLog {
 
 export const AGENT_WORK_OUTCOMES = ['done', 'empty', 'rejected', 'failed'] as const;
 export type AgentWorkOutcome = (typeof AGENT_WORK_OUTCOMES)[number];
-export type AgentWorkSubject = 'pain' | 'opportunity' | 'experiment' | 'media_asset';
+export type AgentWorkSubject = 'pain' | 'opportunity' | 'experiment' | 'media_asset' | 'company';
 
 /** Ids, counts and short checked values only — never a text from evidence or a model. */
 export type AgentWorkResult = Readonly<Record<string, string | number | boolean>>;

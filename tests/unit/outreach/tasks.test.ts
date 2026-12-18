@@ -29,8 +29,8 @@ import {
   type DescribeSiteOutput,
   type OutreachMaterial,
   type ReviewOutreachOutput,
-  type WriteOutreachOutput,
 } from '@roi-dealer/outreach';
+import { perfectOutreachLetter } from '../../support/outreach-answers.js';
 
 const bulkModels = MODEL_REGISTRY.filter((model) => model.tier === 'bulk');
 
@@ -196,18 +196,7 @@ describe('write-outreach (D-077, D-082)', () => {
     expect(writeOutreachTask.render({ ...material, issues: '' })).not.toContain('Fix these');
   });
 
-  /** A letter that retells the facts and asks: what a good model writes. */
-  const perfectLetter = (value: OutreachMaterial): WriteOutreachOutput => ({
-    subject: 'A few notes about your website',
-    body: [
-      'Hi there,',
-      `I looked at your website. ${value.findings.map((finding) => findingFact(finding)).join(' ')}`,
-      value.offer === 'growth' ? 'An AI assistant on your site could answer customers.' : '',
-      'May I send you a short free report?',
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
-  });
+  const perfectLetter = perfectOutreachLetter;
 
   it('scores letters the code accepts, about the findings, ending with a question', () => {
     const perfect = (expected: { material: OutreachMaterial }) => perfectLetter(expected.material);

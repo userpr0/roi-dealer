@@ -1,13 +1,16 @@
 import {
   BOUNCE_WINDOW,
   DomainError,
+  findingWeight,
   LETTERS_TIME_ZONE,
   needsPrincipal,
+  SITE_FINDINGS,
   type Actor,
   type CalendarDay,
   type CompanyId,
   type OutreachLetterId,
   type OutreachMailboxId,
+  type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
 import { decideAccess, type Permission } from '@roi-dealer/policies';
@@ -67,6 +70,37 @@ export interface QueueItem {
   readonly dueOn: CalendarDay;
 }
 
+/**
+ * A company the writer may draft a first letter for: what the letter is written from, never its
+ * address, phone or site (phase 44 part 2b, D-077).
+ */
+export interface DraftCandidate {
+  readonly companyId: CompanyId;
+  readonly code: string;
+  /** The version the writer works on: recorded once in `agent_work`. */
+  readonly version: number;
+  readonly niche: string;
+  readonly area: string;
+  /** The name from open data: the letter greets the company by it. */
+  readonly business?: string | undefined;
+  /** What the robot's AI pass wrote about the site; absent when it did not. */
+  readonly description?: string | undefined;
+  /** The findings of its latest check. */
+  readonly findings: readonly SiteFinding[];
+}
+
+/**
+ * The first letters of a niche and a template that reached a company (not returned) and how many
+ * of those companies replied (D-086): replies count per company over its whole chain.
+ */
+export interface ReplyStats {
+  readonly niche: string;
+  readonly template: string;
+  /** Companies whose chain finished: replied, or the first letter is older than `since`. */
+  readonly finished: number;
+  readonly replied: number;
+}
+
 export interface OutreachQueries {
   /** Stores a letter's text, replacing an earlier draft's. */
   saveLetterText(
@@ -107,6 +141,21 @@ export interface OutreachQueries {
    * letters, the highest score first. Only this seller's letters.
    */
   queue(seller: Actor, day: CalendarDay, limit: number, actor: Actor): Promise<QueueItem[]>;
+  /** How many of a seller's drafts of chains are due by `day`. */
+  waitingDrafts(seller: Actor, day: CalendarDay, actor: Actor): Promise<number>;
+  /**
+   * Companies for a first letter: checked, with a business address that is not in
+   * `do_not_contact`, a site the robot did not judge foreign to the niche, no chain letter yet, no
+   * live letter to the same address, and a version `agent` has not worked on; one per address. In
+   * each niche at most `perNiche`, the heaviest findings first (`findingWeight`, the queue's
+   * order within a niche), then the oldest.
+   */
+  draftCandidates(
+    options: { readonly agent: string; readonly perNiche: number },
+    actor: Actor,
+  ): Promise<DraftCandidate[]>;
+  /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
+  replyStats(finishedBefore: Timestamp, actor: Actor): Promise<ReplyStats[]>;
 }
 
 async function authorize(executor: Executor, actor: Actor, permission: Permission): Promise<void> {
@@ -125,6 +174,18 @@ async function authorize(executor: Executor, actor: Actor, permission: Permissio
 function calendarDay(value: unknown): CalendarDay {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).slice(0, 10);
+}
+
+const KNOWN_FINDINGS = new Set<string>(SITE_FINDINGS);
+
+function readFindings(raw: unknown): SiteFinding[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is SiteFinding =>
+      typeof item === 'object' &&
+      item !== null &&
+      KNOWN_FINDINGS.has(String((item as { code?: unknown }).code)),
+  );
 }
 
 export function createOutreachQueries(executor: Executor): OutreachQueries {
@@ -260,6 +321,120 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
           area: row.area,
           step: row.step,
           dueOn: calendarDay(row.due_on),
+        }));
+      }),
+
+    waitingDrafts: (seller, day, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor<{ count: string }[]>`
+          select count(*)::text as count from outreach_letters
+          where seller_type = ${seller.type} and seller_id = ${seller.id}
+            and kind = 'chain' and status = 'draft' and due_on <= ${day}::date
+        `;
+        return Number(rows[0]?.count ?? 0);
+      }),
+
+    draftCandidates: (options, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.draft');
+        // The weights are code's (`findingWeight`); the query only adds up the heaviest three.
+        const weights = executor.json(
+          Object.fromEntries(SITE_FINDINGS.map((code) => [code, findingWeight(code)])),
+        );
+        const rows = await executor<
+          {
+            id: CompanyId;
+            code: string;
+            version: number;
+            niche: string;
+            area: string;
+            business: string | null;
+            site_description: string | null;
+            findings: unknown;
+          }[]
+        >`
+          select id, code, version, niche, area, business, site_description, findings
+          from (
+            select candidates.*, row_number() over (
+              partition by niche order by weight desc, created_at, id
+            ) as place
+            from (
+            select distinct on (lower(c.email)) k.id, k.code, k.version, k.niche, k.area,
+              k.created_at, c.business, c.site_description, last.findings,
+              coalesce((
+                select sum(w) from (
+                  select coalesce((${weights}::jsonb ->> (f ->> 'code'))::numeric, 0) as w
+                  from jsonb_array_elements(last.findings) f order by w desc limit 3
+                ) top
+              ), 0) as weight
+            from companies k
+            join company_contacts c on c.company_id = k.id
+            join lateral (
+              select findings from company_checks where company_id = k.id
+              order by checked_at desc, id desc limit 1
+            ) last on true
+            where k.status = 'checked' and c.email is not null
+              and c.site_business is distinct from false
+              and not exists (
+                select 1 from do_not_contact d
+                where d.email_sha256 = encode(sha256(convert_to(lower(btrim(c.email)), 'UTF8')), 'hex')
+              )
+              and not exists (
+                select 1 from outreach_letters l where l.company_id = k.id and l.kind = 'chain'
+              )
+              and not exists (
+                select 1 from outreach_letters l join company_contacts o on o.company_id = l.company_id
+                where lower(o.email) = lower(c.email) and l.kind = 'chain' and l.status <> 'cancelled'
+              )
+              and not exists (
+                select 1 from agent_work w
+                where w.agent = ${options.agent} and w.subject_type = 'company'
+                  and w.subject_id = k.id and w.subject_version = k.version
+              )
+            order by lower(c.email), k.created_at, k.id
+            ) candidates
+          ) ranked
+          where place <= ${Math.max(0, Math.min(options.perNiche, 200))}
+          order by niche, place
+        `;
+        return rows.map((row) => ({
+          companyId: row.id,
+          code: row.code,
+          version: row.version,
+          niche: row.niche,
+          area: row.area,
+          ...(row.business === null ? {} : { business: row.business }),
+          ...(row.site_description === null ? {} : { description: row.site_description }),
+          findings: readFindings(row.findings),
+        }));
+      }),
+
+    replyStats: (finishedBefore, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor<
+          { niche: string; template: string; finished: string; replied: string }[]
+        >`
+          select niche, template,
+            count(*) filter (where replied or sent_at < ${finishedBefore})::text as finished,
+            count(*) filter (where replied)::text as replied
+          from (
+            select k.niche, l.template, l.sent_at,
+              (k.status in ('replied', 'won') or exists (
+                select 1 from outreach_letters a where a.company_id = l.company_id and a.kind = 'answer'
+              )) as replied
+            from outreach_letters l join companies k on k.id = l.company_id
+            where l.kind = 'chain' and l.step = 1 and l.sent_at is not null
+              and l.status <> 'bounced'
+          ) first_letters
+          group by niche, template order by niche, template
+        `;
+        return rows.map((row) => ({
+          niche: row.niche,
+          template: row.template,
+          finished: Number(row.finished),
+          replied: Number(row.replied),
         }));
       }),
   };

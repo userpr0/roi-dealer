@@ -5,6 +5,7 @@ import {
   librarianAgent,
   marketAnalystAgent,
   opportunityAnalystAgent,
+  outreachWriterAgent,
   painAnalystAgent,
   researcherAgent,
 } from '@roi-dealer/agents';
@@ -57,6 +58,7 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
       hypothesisDesignerAgent(),
       landingWriterAgent(),
       librarianAgent(),
+      outreachWriterAgent(),
     ];
     const keys = [
       ...agents.map((agent) => agentModuleKey(agent.key)),

@@ -75,6 +75,7 @@ export {
   type Attempt,
   type EvalReport,
   type EvalSummary,
+  type ServedBy,
   type TaskContext,
 } from './runtime.js';
 export {
