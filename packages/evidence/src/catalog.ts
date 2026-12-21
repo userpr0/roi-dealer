@@ -1071,11 +1071,15 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     terms: {
       urls: [
         'https://mastodon.social/terms',
+        'https://mastodon.social/api/v1/instance/terms_of_service',
         'https://blog.joinmastodon.org/2026/07/announcing-new-terms-of-service-for-our-servers/',
       ],
       summary:
         'Флагманский сервер Mastodon. Условия с 31.08.2026 — только для зарегистрированных пользователей; правила использования обещаны в декабре 2026.',
-      conditions: ['Не подключать до публикации правил использования (декабрь 2026)'],
+      conditions: [
+        'Не подключать до публикации правил использования (декабрь 2026)',
+        'robots.txt запрещает использовать сайт для обучения LLM: никогда не обучать модели на этих данных',
+      ],
     },
     cost: 'Бесплатно',
     limits: { provider: 'Не заявлены', minIntervalMinutes: 60, maxItemsPerRun: 30 },
@@ -1087,9 +1091,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-14',
+      checkedOn: '2026-12-21',
       notes:
-        'Страница условий mastodon.social отдаёт пустую страницу без текста (14.12). В блоге Mastodon (blog.joinmastodon.org) по 8.12.2026 новостей о новых правилах сервиса нет. Перепроверка после их выхода.',
+        'Условия прочитаны через API сервера (действуют с 31.08.2026): они для зарегистрированных пользователей, о чтении публичных постов программами — ни слова. Блог Mastodon: в декабре 2026 — правила сервиса и приемлемого использования; на 21.12 не вышли. Перепроверка после их выхода.',
     },
   },
   {
@@ -1382,8 +1386,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-14',
-      notes: 'Страницы условий quora.com отвечают 403 программам (14.12, снова).',
+      checkedOn: '2026-12-21',
+      notes: 'Страницы условий quora.com отвечают 403 программам (21.12, седьмой раз подряд).',
     },
   },
   {
@@ -1411,8 +1415,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-14',
-      notes: 'Страницы условий indiehackers.com отвечают 403 программам (14.12, снова).',
+      checkedOn: '2026-12-21',
+      notes:
+        'Страницы условий indiehackers.com отвечают 403 программам (21.12, седьмой раз подряд).',
     },
   },
   {
@@ -2168,8 +2173,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-14',
-      notes: 'Страницы условий oecd.org отвечают 403 программам (14.12, снова).',
+      checkedOn: '2026-12-21',
+      notes: 'Страницы условий oecd.org отвечают 403 программам (21.12, седьмой раз подряд).',
     },
   },
   {
@@ -2913,8 +2918,390 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
         'Гид Places: «The theme is published under the CDLA Permissive 2.0 and Apache 2.0 licenses. It contains no OpenStreetMap data and carries none of the share-alike obligations of the Open Database License (ODbL)»; источники: AllThePlaces — CC0-1.0, Foursquare — Apache-2.0, остальные — CDLA-Permissive-2.0; данные «freely available on both Amazon S3 and Microsoft Azure Blob Storage».',
     },
   },
-];
 
+  {
+    key: 'us-census-acs',
+    name: 'US Census: American Community Survey (ACS)',
+    siteUrl: 'https://www.census.gov/programs-surveys/acs',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.census.gov/data',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: [
+        'https://www.census.gov/data/developers/about/terms-of-service.html',
+        'https://www.census.gov/data/developers/guidance/api-user-guide.API_Key.html',
+      ],
+      summary:
+        'Портрет городов и штатов США (D-078): возраст, доход, языки дома, жильё — агрегаты ACS по штатам, округам и городам через Census Data API.',
+      conditions: [
+        'Показывать: «This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.»',
+        'Не изменять данные, оставляя Census источником; не пытаться узнать людей, семьи или компании',
+        'Храним только агрегаты по штату, округу или городу',
+        'Коннектор — после решения о хранении рядов (05b)',
+      ],
+    },
+    cost: 'Бесплатно; ключ Census — тот же, что для County Business Patterns',
+    limits: {
+      provider: 'Не заявлены; Census вправе ограничить (раздел «Right to Limit»)',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: [
+        'возраст и доход домохозяйств',
+        'языки, на которых говорят дома',
+        'жильё: тип, год постройки, топливо отопления',
+        'по штатам, округам и городам',
+      ],
+      stored: ['показатель, регион, год — агрегаты'],
+    },
+    personalData: {
+      risk: 'low',
+      notes:
+        'Агрегаты; закон США (13 U.S.C. §§ 8, 9) запрещает публиковать данные, по которым узнаётся респондент, условия — узнавать людей.',
+    },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. Terms of Service: «You may use the Census Bureau API to develop a service or service to search, display, analyze, retrieve, view and otherwise "get" information from Census Bureau data»; «users will not use these data… to identify any individual person, household, business or other entity»; обязательна оговорка о неодобрении Census.',
+    },
+  },
+  {
+    key: 'un-wpp',
+    name: 'ООН: World Population Prospects',
+    siteUrl: 'https://population.un.org/wpp/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://population.un.org/dataportalapi/api/v1',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: [
+        'https://population.un.org/dataportalapi/swagger/DataPortalOpenAPISpecificationv1.0/swagger.json',
+        'https://population.un.org/dataportal/',
+        'https://creativecommons.org/licenses/by/3.0/igo/',
+      ],
+      summary:
+        'Население стран по возрасту и полу, рождаемость и прогнозы ООН — портрет стран (D-078).',
+      conditions: [
+        'Подпись: «© <год> United Nations, DESA, Population Division. Licensed under Creative Commons license CC BY 3.0 IGO.»',
+        'Данные API — по токену с кнопки «Generate token» на странице API',
+        'Отмечать, что мы изменили или пересчитали',
+        'Храним только агрегаты по стране и году',
+      ],
+    },
+    cost: 'Бесплатно; токен API — по запросу на странице API',
+    limits: { provider: 'Не заявлены', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: {
+      provided: [
+        'население по возрасту и полу',
+        'рождаемость и продолжительность жизни',
+        'оценки и прогнозы по годам',
+      ],
+      stored: ['показатель, страна, год — агрегаты'],
+    },
+    personalData: { risk: 'low', notes: 'Агрегаты по странам; людей в данных нет.' },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. Спецификация API ООН: «license: Creative Commons license CC BY 3.0 IGO»; «our data endpoints require an authorization token for access». Подпись выгрузок портала: «Licensed under Creative Commons license CC BY 3.0 IGO». CC BY разрешает коммерческое использование с указанием источника.',
+    },
+  },
+  {
+    key: 'pew-religion',
+    name: 'Pew Research Center: религия по странам',
+    siteUrl: 'https://www.pewresearch.org/religion/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://www.pewresearch.org/religion/',
+      authentication: 'none',
+    },
+    terms: {
+      urls: ['https://www.pewresearch.org/about/terms-and-conditions/'],
+      summary:
+        'Доли религиозных групп по странам из отчётов и наборов данных Pew — портрет стран для календаря и тона (D-078).',
+      conditions: [
+        'Указывать Pew Research Center источником в их формате цитаты',
+        'Не создавать впечатления, что Pew одобряет нас, наш продукт или взгляд',
+        'Из наборов данных — только выдержки; не пытаться узнать респондентов',
+        'Храним только доли по стране',
+      ],
+    },
+    cost: 'Бесплатно',
+    limits: {
+      provider: 'API нет: отчёты и файлы данных',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: ['доли религиозных групп по странам', 'таблицы отчётов', 'наборы данных опросов'],
+      stored: ['группа, страна, год, доля'],
+    },
+    personalData: {
+      risk: 'low',
+      notes: 'Агрегаты; ответы опросов анонимны, условия запрещают узнавать респондентов.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. Условия Pew: «you may access, print, copy, reproduce, cite… sell, modify, create derivatives of, or otherwise exploit the Content, provided that all copies display all copyright… notices», без намёка на одобрение Center; наборы данных — «royalty-free license… provided that… limited to excerpts».',
+    },
+  },
+  {
+    key: 'hofstede-dimensions',
+    name: 'Хофстеде: культурные измерения стран',
+    siteUrl: 'https://geerthofstede.com',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://geerthofstede.com/research-and-vsm/dimension-data-matrix/',
+      authentication: 'agreement',
+    },
+    terms: {
+      urls: ['https://geerthofstede.com/research-and-vsm/dimension-data-matrix/'],
+      summary:
+        'Шесть культурных измерений по странам — дистанция власти, индивидуализм и другие — для стиля общения и тона писем (D-078).',
+      conditions: [
+        'Коммерческое использование — только по договорённости с авторами',
+        'До договорённости не подключать',
+      ],
+    },
+    cost: 'По запросу',
+    limits: { provider: 'API нет: файлы данных', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: { provided: ['шесть индексов по странам, 0–100'], stored: [] },
+    personalData: { risk: 'low', notes: 'Индексы по странам; людей в данных нет.' },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'needs_agreement',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. Страница данных: «Researchers can use them without asking for permission. Those who are considering commercial use should contact us.» Наше использование коммерческое.',
+    },
+  },
+  {
+    key: 'world-values-survey',
+    name: 'World Values Survey',
+    siteUrl: 'https://www.worldvaluessurvey.org',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://www.worldvaluessurvey.org/WVSContents.jsp',
+      authentication: 'none',
+    },
+    terms: {
+      urls: ['https://www.worldvaluessurvey.org/WVSContents.jsp?CMSID=intconduse'],
+      summary: 'Ценности жителей стран по волнам опроса — портрет стран (D-078).',
+      conditions: ['Только некоммерческое использование — нам не подходит'],
+    },
+    cost: 'Бесплатно для некоммерческого использования',
+    limits: { provider: 'API нет: файлы данных', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: { provided: ['ответы опросов по странам', 'индексы ценностей'], stored: [] },
+    personalData: { risk: 'low', notes: 'Анонимные ответы опросов.' },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'rejected',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. Conditions of Use: «The data are available without restrictions, provided that 1. They are used for non-profit purposes 2. Data files are not redistributed 3. Correct citations are provided». Наше использование коммерческое.',
+    },
+  },
+  {
+    key: 'datareportal',
+    name: 'DataReportal (Kepios): цифровые привычки',
+    siteUrl: 'https://datareportal.com',
+    sourceKind: 'website',
+    access: {
+      method: 'manual',
+      endpoint: 'https://datareportal.com/reports',
+      authentication: 'agreement',
+    },
+    terms: {
+      urls: ['https://datareportal.com/citation', 'https://datareportal.com/legal'],
+      summary:
+        'Отчёты о пользовании интернетом, соцсетями и онлайн-оплатами по странам — портрет стран (D-078).',
+      conditions: [
+        'В платных продуктах и услугах — только по договорённости и за плату Kepios',
+        'До договорённости не подключать; открытая замена — показатели интернета Всемирного банка',
+      ],
+    },
+    cost: 'Плата за использование в платных продуктах — по запросу',
+    limits: { provider: 'API нет: отчёты на сайте', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: {
+      provided: ['доли пользователей интернета, соцсетей и онлайн-оплат по странам'],
+      stored: [],
+    },
+    personalData: { risk: 'low', notes: 'Агрегаты по странам.' },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'needs_agreement',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Заявка владельца 16.12. «All of the content featured on DataReportal.com is the intellectual property of Kepios… protected by copyright»; перепубликация — целыми страницами и бесплатно для читателей; «we charge a fee to process requests to reuse our materials in publications where readers must pay».',
+    },
+  },
+  {
+    key: 'us-census-resconst',
+    name: 'US Census: новое жильё (разрешения и стройка)',
+    siteUrl: 'https://www.census.gov/construction/nrc/index.html',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.census.gov/data/timeseries/eits/resconst',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://www.census.gov/data/developers/about/terms-of-service.html'],
+      summary:
+        'Разрешения на строительство, начатые и законченные дома по регионам США помесячно — рост рынка вертикали «дом» и писем уборки, кровли и HVAC.',
+      conditions: [
+        'Показывать: «This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.»',
+        'Храним только ряды по региону и месяцу',
+        'Коннектор — после решения о хранении рядов (05b)',
+      ],
+    },
+    cost: 'Бесплатно; ключ Census — общий',
+    limits: {
+      provider: 'Не заявлены; Census вправе ограничить (раздел «Right to Limit»)',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: ['разрешения', 'начатое строительство', 'законченные дома', 'по США и регионам'],
+      stored: ['показатель, регион, месяц'],
+    },
+    personalData: { risk: 'low', notes: 'Агрегаты по регионам; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Срез недели: дом, США. Набор есть в Census Data API (timeseries/eits/resconst: разрешения, начатые и законченные дома). Terms of Service: «You may use the Census Bureau API to develop a service… to search, display, analyze, retrieve, view and otherwise "get" information»; обязательна оговорка о неодобрении Census.',
+    },
+  },
+  {
+    key: 'noaa-storm-events',
+    name: 'NOAA: штормы по округам США',
+    siteUrl: 'https://www.ncei.noaa.gov/stormevents/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc:C00510',
+      ],
+      summary:
+        'Град, ветер, ураганы и смерчи по округам США с датами и силой — повод для писем кровельщикам и HVAC и горячих тем вертикали «дом».',
+      conditions: [
+        'Указывать набор источником',
+        'Храним только тип события, штат, округ, дату и силу; описаний событий не берём — в них бывают люди',
+        'NWS не гарантирует точность: событие — повод проверить спрос, не факт для письма',
+      ],
+    },
+    cost: 'Бесплатно, без ключа',
+    limits: {
+      provider: 'Файлы CSV по годам; лимиты не заявлены',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 500,
+    },
+    dataFields: {
+      provided: [
+        'тип события, штат и округ, даты',
+        'сила: размер града, скорость ветра',
+        'оценка ущерба',
+        'описание события',
+      ],
+      stored: ['тип события, штат, округ, дата, сила'],
+    },
+    personalData: {
+      risk: 'medium',
+      notes:
+        'В описаниях событий бывают пострадавшие; описания не берём, храним только коды и числа.',
+    },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Срез недели: дом, США. Описание набора NCEI: «Storm Data is provided by the National Weather Service (NWS) and contain statistics on personal injuries and damage estimates»; Use Constraints: «Cite dataset when used as a source»; иных ограничений нет. Данные NWS — открытые данные правительства США.',
+    },
+  },
+  {
+    key: 'openfema',
+    name: 'FEMA: стихийные бедствия (OpenFEMA)',
+    siteUrl: 'https://www.fema.gov/about/openfema',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://www.fema.gov/api/open/v2',
+      authentication: 'none',
+    },
+    terms: {
+      urls: ['https://www.fema.gov/about/openfema/terms-conditions'],
+      summary:
+        'Объявленные бедствия по штатам и округам США — ураганы, бури, наводнения — повод для писем кровельщикам и HVAC.',
+      conditions: ['Не подключать до чтения официальных условий'],
+    },
+    cost: 'Бесплатно (по выдаче поиска — без регистрации)',
+    limits: { provider: 'Не прочитаны', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: {
+      provided: ['номер и тип бедствия', 'штат и округ', 'даты', 'программы помощи'],
+      stored: [],
+    },
+    personalData: { risk: 'low', notes: 'Бедствия по округам; людей в сводке нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'needs_review',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-21',
+      notes:
+        'Страница условий fema.gov отвечает 403 этой среде; API отвечает, метаданные набора: accessLevel «public», лицензия не указана. По выдаче поиска: данные API без ограничений конечного использования, без логотипов FEMA и DHS, с цитатой, без регистрации. Прочитать условия в браузере.',
+    },
+  },
+];
 export function findCatalogEntry(
   key: string,
   catalog: readonly CatalogEntry[] = SOURCE_CATALOG,
