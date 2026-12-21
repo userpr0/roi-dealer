@@ -68,6 +68,8 @@ Updated: 2026-10-20
 
 **2026-12-21, D-091:** добавляем бесплатные сервисы: PageSpeed Insights — в робота проверки сайтов (один ключ компании), Cloudflare, Search Console API, Business Profile API (по заявке, с первым клиентом «роста»); в отчёте месяца — строка «сэкономлено на бесплатных квотах». Ключи из личных аккаунтов сотрудников не используем: условия Google запрещают обходить лимиты (§2.21).
 
+**2026-12-21, D-092:** заявки и письма сервисам готовы ([deploy/service-letters.md](deploy/service-letters.md)): Google for Startups, Google Trends API, Хофстеде, DataReportal — первыми; Business Profile API — с первым клиентом «Рост»; Microsoft и AWS — после ADR о провайдере. **Блокер:** roidealer.com сейчас показывает «Global Arbitrage Hub» (рынок аккаунтов, трафика, аукцион) — заявки и переадресация доменов писем только после сайта агентства (пункт 15 плана запуска); домен и имя агентства — вопрос к владельцу.
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented
