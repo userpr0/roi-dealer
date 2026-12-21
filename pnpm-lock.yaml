@@ -270,6 +270,9 @@ importers:
       '@roi-dealer/opportunities':
         specifier: workspace:*
         version: link:../opportunities
+      '@roi-dealer/outreach':
+        specifier: workspace:*
+        version: link:../outreach
       '@roi-dealer/shared':
         specifier: workspace:*
         version: link:../shared

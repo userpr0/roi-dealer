@@ -87,6 +87,15 @@ describe('source catalog (D-014 п.5)', () => {
       'us-census-bfs': 'allowed',
       'google-trends-trending': 'allowed',
       'overture-places': 'allowed',
+      'us-census-acs': 'allowed',
+      'un-wpp': 'allowed',
+      'pew-religion': 'allowed',
+      'hofstede-dimensions': 'needs_agreement',
+      'world-values-survey': 'rejected',
+      datareportal: 'needs_agreement',
+      'us-census-resconst': 'allowed',
+      'noaa-storm-events': 'allowed',
+      openfema: 'needs_review',
     });
   });
 

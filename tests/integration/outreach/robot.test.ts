@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { AiTaskError, type AiRuntime } from '@roi-dealer/ai-runtime';
 import { ensureAccessRequest } from '@roi-dealer/command-center';
 import type { Database } from '@roi-dealer/database';
 import {
@@ -20,6 +21,7 @@ import {
   SITE_CHECK_ACCESS,
   SITE_ROBOT,
   siteRobotUserAgent,
+  type DescribeSiteOutput,
 } from '@roi-dealer/outreach';
 import { uuidv7 } from '@roi-dealer/shared';
 import { OWNER } from '../../support/domain.js';
@@ -40,6 +42,22 @@ const CONTACT_PAGE = [
   '<a href="mailto:info@a-site.example">info@a-site.example</a>',
   '</body></html>',
 ].join('\n');
+
+const DAY_MS = 86_400_000;
+
+/** A stand-in for the AI runtime: answers `describe-site` in turn and keeps what it was asked. */
+function describer(answers: (DescribeSiteOutput | AiTaskError)[]) {
+  const inputs: { niche: string; text: string }[] = [];
+  const runtime: Pick<AiRuntime, 'runTask'> = {
+    runTask: ((task: { name: string }, input: { niche: string; text: string }) => {
+      if (task.name !== 'describe-site') throw new Error(`unexpected task ${task.name}`);
+      inputs.push(input);
+      const next = answers.shift() ?? { business: false, description: '' };
+      return next instanceof AiTaskError ? Promise.reject(next) : Promise.resolve(next);
+    }) as unknown as AiRuntime['runTask'],
+  };
+  return { runtime, inputs };
+}
 
 const sites: FakeSite[] = [];
 async function site(routes: Parameters<typeof startFakeSite>[0]): Promise<FakeSite> {
@@ -283,6 +301,7 @@ describe('robot runs over the company base', () => {
       blocked: 1,
       emailsFound: 1,
       emailsDropped: 1,
+      described: 0,
     });
     expect(await db.companies.lastCheck(a, OWNER)).toMatchObject({
       robotVersion: '1.0',
@@ -320,6 +339,122 @@ describe('robot runs over the company base', () => {
     expect((await db.companies.lastCheck(second, OWNER))?.findings).toEqual(
       (await db.companies.lastCheck(first, OWNER))?.findings,
     );
+  });
+
+  it('describes the site of a company it can write to, from the page it has just read (D-077)', async () => {
+    const withAddress = await site({
+      '/': { body: homePage({ contactHref: '/contact' }) },
+      '/contact': { body: CONTACT_PAGE },
+    });
+    const noAddress = await site({ '/': { body: homePage({}) } });
+    const parked = await site({
+      '/': { body: '<html><body><h1>This domain is for sale</h1></body></html>' },
+    });
+    const sloppy = await site({ '/': { body: homePage({}) } });
+    const found = await company('describe-found', { site: withAddress.url });
+    const silent = await company('describe-silent', { site: noAddress.url });
+    const forSale = await company('describe-parked', {
+      site: parked.url,
+      email: 'office@parked.example',
+    });
+    const rejected = await company('describe-rejected', {
+      site: sloppy.url,
+      email: 'office@sloppy.example',
+    });
+    const ai = describer([
+      {
+        business: true,
+        description: 'Roof repair and replacement in Tampa, with free inspections after storms.',
+      },
+      { business: false, description: '' },
+      { business: true, description: 'Roofing company in Tampa; call (813) 555-0101 today.' },
+    ]);
+
+    await expect(runSiteChecks({ ...deps(), runtime: ai.runtime })).resolves.toMatchObject({
+      checked: 4,
+      emailsFound: 1,
+      described: 3,
+    });
+    // The AI read the text of the page the robot had just fetched, without its phone numbers.
+    expect(ai.inputs).toHaveLength(3);
+    expect(ai.inputs[0]).toMatchObject({ niche: 'roofing' });
+    expect(ai.inputs[0]?.text).toContain('Fixture Roofing');
+    expect(ai.inputs[0]?.text).not.toContain('555-0101');
+    expect(ai.inputs[1]?.text).toContain('This domain is for sale');
+    // Each page once: no second reading for the description.
+    expect(withAddress.requests.map((request) => request.path)).toEqual([
+      '/robots.txt',
+      '/',
+      '/contact',
+    ]);
+
+    expect((await db.companies.contact(found, OWNER))?.description).toEqual({
+      business: true,
+      text: 'Roof repair and replacement in Tampa, with free inspections after storms.',
+    });
+    // No address to write to: no AI call, no description.
+    expect((await db.companies.contact(silent, OWNER))?.description).toBeUndefined();
+    expect((await db.companies.contact(forSale, OWNER))?.description).toEqual({
+      business: false,
+    });
+    // A description with a phone number is dropped; the site still counts as a business site.
+    expect((await db.companies.contact(rejected, OWNER))?.description).toEqual({ business: true });
+    // Logs carry counts and codes, never the description.
+    expect(JSON.stringify(records)).not.toMatch(/inspections|Roof repair/);
+
+    // A person's change of the site clears the description; the same site keeps it.
+    const contact = await db.companies.contact(found, OWNER);
+    if (contact === undefined) throw new Error('no contact');
+    await db.companies.saveContact({ ...contact, phone: '+18135550199' }, OWNER, at);
+    expect((await db.companies.contact(found, OWNER))?.description).toMatchObject({
+      business: true,
+    });
+    await db.companies.saveContact({ ...contact, site: 'https://new-site.example' }, OWNER, at);
+    expect((await db.companies.contact(found, OWNER))?.description).toBeUndefined();
+  });
+
+  it('goes on checking without descriptions when the AI is out of budget', async () => {
+    const first = await site({ '/': { body: homePage({}) } });
+    const second = await site({ '/': { body: homePage({}) } });
+    const one = await company('budget-1', { site: first.url, email: 'one@budget.example' });
+    const two = await company('budget-2', { site: second.url, email: 'two@budget.example' });
+    const ai = describer([new AiTaskError('budget', 'describe-site')]);
+    await expect(runSiteChecks({ ...deps(), runtime: ai.runtime })).resolves.toMatchObject({
+      checked: 2,
+      sitesRead: 2,
+      described: 0,
+    });
+    // After the budget error the run stopped asking the AI.
+    expect(ai.inputs).toHaveLength(1);
+    for (const id of [one, two]) {
+      expect((await db.repositories.companies.getById(id))?.status).toBe('checked');
+      expect((await db.companies.contact(id, OWNER))?.description).toBeUndefined();
+    }
+    expect(records.some((record) => record.message === 'site description skipped')).toBe(true);
+  });
+
+  it('drops the description of a site that stopped working', async () => {
+    const closing = await site({ '/': { body: homePage({}) } });
+    const id = await company('describe-gone', { site: closing.url, email: 'gone@closing.example' });
+    const ai = describer([
+      { business: true, description: 'Roof repair in Tampa for homes and small businesses.' },
+    ]);
+    await runSiteChecks({ ...deps(), runtime: ai.runtime });
+    expect((await db.companies.contact(id, OWNER))?.description).toMatchObject({ business: true });
+
+    await closing.close();
+    sites.splice(sites.indexOf(closing), 1);
+    const later = NOW + 31 * DAY_MS;
+    await runSiteChecks({
+      ...deps(),
+      now: () => later,
+      limit: 100,
+      runtime: describer([]).runtime,
+    });
+    expect((await db.companies.lastCheck(id, OWNER))?.findings).toContainEqual({
+      code: 'unreachable',
+    });
+    expect((await db.companies.contact(id, OWNER))?.description).toBeUndefined();
   });
 
   it('stops with the kill switch', async () => {

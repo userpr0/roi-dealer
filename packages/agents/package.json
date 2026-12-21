@@ -26,6 +26,7 @@
     "@roi-dealer/modules": "workspace:*",
     "@roi-dealer/observability": "workspace:*",
     "@roi-dealer/opportunities": "workspace:*",
+    "@roi-dealer/outreach": "workspace:*",
     "@roi-dealer/shared": "workspace:*",
     "@roi-dealer/signals": "workspace:*",
     "zod": "^4.6.7"

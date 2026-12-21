@@ -70,6 +70,39 @@ export function mailboxDailyCap(firstSentOn: CalendarDay | undefined, today: Cal
   return Math.min(cap, MAILBOX_DAILY_CAP);
 }
 
+/** The next two letters' days a new draft can go out on: the first is today on a weekday. */
+export function sendingDays(today: CalendarDay): readonly [CalendarDay, CalendarDay] {
+  const first = nextWeekday(today);
+  return [first, nextWeekday(addDays(first, 1))];
+}
+
+/** What a mailbox has sent, as the drafts count it (`mailboxDay`). */
+export interface MailboxLoad {
+  readonly firstSentOn?: CalendarDay | undefined;
+  readonly sentToday: number;
+}
+
+/**
+ * How many new first letters to draft for a seller (D-086): what their active mailboxes may still
+ * send on the next two letters' days, less the drafts already waiting for them — so the next
+ * day's letters are ready the day before, and no more than the warm-up lets out.
+ */
+export function draftsWanted(
+  mailboxes: readonly MailboxLoad[],
+  today: CalendarDay,
+  waiting: number,
+): number {
+  const [first, second] = sendingDays(today);
+  let room = 0;
+  for (const mailbox of mailboxes) {
+    const firstCap = mailboxDailyCap(mailbox.firstSentOn, first);
+    room +=
+      (first === today ? Math.max(0, firstCap - Math.max(0, mailbox.sentToday)) : firstCap) +
+      mailboxDailyCap(mailbox.firstSentOn, second);
+  }
+  return Math.max(0, room - Math.max(0, waiting));
+}
+
 /** A seller opens at most this many addresses a day (phase 44 spec, D-086). */
 export const ADDRESS_VIEWS_PER_DAY = 50;
 /** The third refusal of a day closes the seller's queue until the next day and tells the owner. */

@@ -4,7 +4,8 @@
  * One definition and one runner for every agent: kill switch → the owner's grant → the agent's
  * work → a row in `agent_runs`; one scheduler runs them one at a time. Agents only propose:
  * candidates, drafts and knowledge through the domain — never decisions, money or access.
- * Agents: pain analyst (PHASE 06), opportunity analyst (PHASE 07), research and market context.
+ * Agents: pain analyst (PHASE 06), opportunity analyst (PHASE 07), research and market context,
+ * hypotheses, landings, the librarian and the letters' writer (phase 44).
  */
 import type { AnyAiTask } from '@roi-dealer/ai-runtime';
 import { designHypothesesTask } from './hypotheses/design-hypotheses.js';
@@ -101,6 +102,12 @@ export {
   type LibraryChoice,
 } from './library/file-library.js';
 export { LIBRARIAN, LIBRARIAN_ACCESS, librarianAgent, libraryInput } from './library/librarian.js';
+export {
+  OUTREACH_ATTEMPTS,
+  OUTREACH_WRITER,
+  OUTREACH_WRITER_ACCESS,
+  outreachWriterAgent,
+} from './outreach/writer.js';
 export { failureCode, runAgent, type RunnerDeps, type RunResult } from './runner.js';
 export {
   createAgentScheduler,

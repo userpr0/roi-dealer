@@ -82,6 +82,14 @@ export {
   OUTREACH_LIMITS,
 } from './letter.js';
 export { CHAIN_TEMPLATE, findingNote, followUpBody, selfCheckLine } from './follow-ups.js';
+export {
+  chainsFinishedBefore,
+  draftPlan,
+  FIRST_LETTER_TEMPLATE,
+  OUTREACH_PLANNER,
+  rankCandidates,
+} from './drafts.js';
+export type { DraftPlan, RankedCandidate, SellerRoom } from './drafts.js';
 export { checkMailDomain, KNOWN_MAIL_DOMAINS, systemResolveMx } from './mail-domain.js';
 export type { MailDomainCheck, MxRecord, ResolveMx } from './mail-domain.js';
 export type { OutreachAnswer, OutreachLetter, OutreachSender } from './letter.js';
