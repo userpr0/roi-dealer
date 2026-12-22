@@ -4,14 +4,11 @@
 
 ## Шаг 0. Сначала сайт — без него заявки не подавать
 
-Сейчас roidealer.com показывает «ROI DEALER — Global Arbitrage Hub»: рынок аккаунтов, трафика, аукцион, «Anonymous Stealth Chat», комиссии в USDT. Проверяющие Google, Microsoft, AWS и владельцы данных смотрят сайт компании. Они увидят другую компанию, и выглядит она рискованно: торговлю аккаунтами запрещают правила почти всех площадок. Заявка с таким сайтом — почти верный отказ, а платёжный аккаунт Google Cloud или AWS могут отправить на проверку.
+Проверяющие Google, Microsoft, AWS и владельцы данных смотрят сайт компании. Сайт для клиентов — **aizone.pro** (D-094, имя AI Zone). roidealer.com для заявок не годится: там «Global Arbitrage Hub» — рынок аккаунтов, трафика, аукцион; торговлю аккаунтами запрещают правила почти всех площадок.
 
-Поэтому:
-
-- **Все заявки — после сайта агентства** на английском: услуги, цены, политика конфиденциальности, контакт, почтовый адрес. Это пункт 15 [плана запуска](../LAUNCH_PLAN.md) «до первых писем». На каком домене — вопрос 1 опросника.
-- **Домен писем на сайт не переадресовывать**, пока там хаб ([почта, шаг 5](letters-mail.md)).
+- **Все заявки — после открытия aizone.pro:** услуги, цены, политика конфиденциальности, контакт, почтовый адрес.
 - **Без сайта можно сразу:** ключ Census API (раздел 12).
-- Если для агентства выберете другое имя и домен — заменю их во всех текстах ниже.
+- Юридически заявку подаёт ваш бизнес (ФОП); AI Zone — имя, под которым мы работаем с клиентами.
 
 ## Правила — 4 пункта
 
@@ -45,8 +42,8 @@ Microsoft и AWS — позже, потому что кредиты сгораю
 
 | Поле                    | Ответ                                                                |
 | ----------------------- | -------------------------------------------------------------------- |
-| Company name            | ROI Dealer                                                           |
-| Website                 | https://roidealer.com — когда там сайт агентства                     |
+| Company name            | AI Zone                                                              |
+| Website                 | https://aizone.pro — когда там сайт агентства                        |
 | Founder                 | [Ваше имя и фамилия латиницей], Founder                              |
 | Business email          | Адрес сервиса на домене компании (правило 4)                         |
 | Country of registration | [Страна регистрации вашего бизнеса]                                  |
@@ -58,13 +55,13 @@ Microsoft и AWS — позже, потому что кредиты сгораю
 **Одной строкой (EN):**
 
 ```text
-ROI Dealer uses AI to find fixable website problems of local US businesses and sells the fixes and website care as small packages and monthly plans.
+AI Zone uses AI to find fixable website problems of local US businesses and sells the fixes and website care as small packages and monthly plans.
 ```
 
 **Описание (EN), около 120 слов:**
 
 ```text
-ROI Dealer is an AI-first company that helps local US service businesses (home cleaning, HVAC, roofing and similar) fix their websites. Our system takes business listings from open data (Overture Maps), checks each public website with a polite robot that respects robots.txt, and records concrete problems: no HTTPS, not mobile-friendly, slow pages, no contact form, no online booking, broken links. AI agents draft a short personal letter about those findings; a model from another provider reviews every draft, and a person approves and sends each letter. We sell fixes ($149–399), new websites ($499–999) and monthly website and Google profile care ($49–299 per month). Every test, cost and result is recorded, and a human owner makes every decision.
+AI Zone is an AI-first company that helps local US service businesses (home cleaning, HVAC, roofing and similar) fix their websites. Our system takes business listings from open data (Overture Maps), checks each public website with a polite robot that respects robots.txt, and records concrete problems: no HTTPS, not mobile-friendly, slow pages, no contact form, no online booking, broken links. AI agents draft a short personal letter about those findings; a model from another provider reviews every draft, and a person approves and sends each letter. We sell fixes ($149–399), new websites ($499–999) and monthly website and Google profile care ($49–299 per month). Every test, cost and result is recorded, and a human owner makes every decision.
 ```
 
 **Стадия (EN)** — выберите верную строку про выручку:
@@ -164,7 +161,7 @@ How we will use AWS: we would evaluate Amazon Bedrock models against our golden 
 **Описание использования (EN):**
 
 ```text
-ROI Dealer helps local US businesses keep their online presence accurate. Our clients add us as managers of their Business Profiles. We will use the Business Profile APIs to:
+AI Zone helps local US businesses keep their online presence accurate. Our clients add us as managers of their Business Profiles. We will use the Business Profile APIs to:
 1) read profile information and completeness for a monthly report to the business owner;
 2) read reviews and post replies that the business owner has approved;
 3) publish posts and update hours or services when the owner asks;
@@ -178,18 +175,18 @@ We never create profiles for businesses that did not ask us, never post or reply
 
 **Форма:** developers.google.com/search/apis/trends → **Apply for the alpha**. Ответы по полям:
 
-| Поле                            | Ответ                                            |
-| ------------------------------- | ------------------------------------------------ |
-| First name, Last name           | [Имя], [Фамилия] латиницей                       |
-| Organization email              | Адрес `google@` на домене компании               |
-| Gmail account                   | [Ваш Gmail]                                      |
-| Google Cloud Console Project ID | [ID проекта компании]                            |
-| Organization URL                | https://roidealer.com — когда там сайт агентства |
-| Organization type               | Private company                                  |
-| Commercial or non-commercial    | Commercial                                       |
-| Description                     | Текст ниже                                       |
-| When would you start            | [Дата: через неделю после одобрения]             |
-| Feedback                        | I can provide feedback via email.                |
+| Поле                            | Ответ                                         |
+| ------------------------------- | --------------------------------------------- |
+| First name, Last name           | [Имя], [Фамилия] латиницей                    |
+| Organization email              | Адрес `google@` на домене компании            |
+| Gmail account                   | [Ваш Gmail]                                   |
+| Google Cloud Console Project ID | [ID проекта компании]                         |
+| Organization URL                | https://aizone.pro — когда там сайт агентства |
+| Organization type               | Private company                               |
+| Commercial or non-commercial    | Commercial                                    |
+| Description                     | Текст ниже                                    |
+| When would you start            | [Дата: через неделю после одобрения]          |
+| Feedback                        | I can provide feedback via email.             |
 
 **Description (EN):**
 
@@ -206,7 +203,7 @@ We decide which local-service niches in the US to test (for example house cleani
 **Описание инструмента (EN):**
 
 ```text
-Internal tool of ROI Dealer. It uses KeywordPlanIdeaService to get average monthly searches and competition for local-service keywords (for example "roof repair", "house cleaning") by US state, to choose which niches our team researches next. Read-only planning: we do not create or manage campaigns and do not access other advertisers' accounts. One Google Ads account owned by ROI Dealer. Expected volume: under 500 operations per day.
+Internal tool of AI Zone. It uses KeywordPlanIdeaService to get average monthly searches and competition for local-service keywords (for example "roof repair", "house cleaning") by US state, to choose which niches our team researches next. Read-only planning: we do not create or manage campaigns and do not access other advertisers' accounts. One Google Ads account owned by AI Zone. Expected volume: under 500 operations per day.
 ```
 
 ## 7. Хофстеде — письмо
@@ -220,7 +217,7 @@ Subject: Commercial use of the 6-D country scores
 
 Hello,
 
-I run ROI Dealer, a small company that helps local businesses with their websites. We would like to use the six-dimension country scores from your Dimension Data Matrix (version 2015 12 08) inside our internal system.
+I run AI Zone, a small company that helps local businesses with their websites. We would like to use the six-dimension country scores from your Dimension Data Matrix (version 2015 12 08) inside our internal system.
 
 How we would use them:
 - as country-level inputs that adjust the tone and formality of our business letters for each country;
@@ -231,8 +228,8 @@ Could you tell us whether a commercial license is possible for this use, and on 
 
 Kind regards,
 [Your full name]
-Founder, ROI Dealer
-https://roidealer.com
+Founder, AI Zone
+https://aizone.pro
 ```
 
 ## 8. DataReportal (Kepios) — письмо
@@ -246,7 +243,7 @@ Subject: Reuse request — country-level figures in an internal paid service
 
 Hello Kepios team,
 
-I run ROI Dealer, a small company that helps local businesses with their websites. We would like to use a few country-level figures from your Digital reports — internet adoption, social media use and online payment use — as inputs in our internal country profiles, which help us decide in which markets to offer our services. Our clients pay for our services, so this may count as use in a paid product.
+I run AI Zone, a small company that helps local businesses with their websites. We would like to use a few country-level figures from your Digital reports — internet adoption, social media use and online payment use — as inputs in our internal country profiles, which help us decide in which markets to offer our services. Our clients pay for our services, so this may count as use in a paid product.
 
 What we would do:
 - store only a handful of headline numbers per country, with the report name and year as the source;
@@ -257,8 +254,8 @@ Could you tell us whether this use is possible, what the processing fee is, and 
 
 Kind regards,
 [Your full name]
-Founder, ROI Dealer
-https://roidealer.com
+Founder, AI Zone
+https://aizone.pro
 ```
 
 ## 9. Pinterest — письмо (позже)
@@ -270,14 +267,14 @@ Subject: Written authorization request — storing Trends API results for intern
 
 Hello Pinterest Developer team,
 
-I run ROI Dealer, a small company that helps local businesses. We would like to use the Trends API (trending keywords) for the US, CA, GB+IE and AU+NZ in the beauty, home and food interests, to see seasonal demand before we start small tests.
+I run AI Zone, a small company that helps local businesses. We would like to use the Trends API (trending keywords) for the US, CA, GB+IE and AU+NZ in the beauty, home and food interests, to see seasonal demand before we start small tests.
 
 Your Developer Guidelines require written authorization for insights and benchmarking features, and your terms require consent to store information. We ask permission to store only keyword text and growth numbers — no Pins, no accounts, no images — for up to 12 months. Our app ID: [app ID]. Expected volume: [N] requests per week.
 
 Kind regards,
 [Your full name]
-Founder, ROI Dealer
-https://roidealer.com
+Founder, AI Zone
+https://aizone.pro
 ```
 
 ## 10. Reddit — заявка (ступень 2)
@@ -289,14 +286,14 @@ Subject: Commercial Data API access request
 
 Hello,
 
-ROI Dealer is a small company that helps local US businesses. We would like commercial access to the Data API to search public posts by keywords in about 20 small-business and trade subreddits, to find recurring problems of small businesses. At most [N] requests per day.
+AI Zone is a small company that helps local US businesses. We would like commercial access to the Data API to search public posts by keywords in about 20 small-business and trade subreddits, to find recurring problems of small businesses. At most [N] requests per day.
 
 What we would store: only short excerpts (up to 1,000 characters) with the post link, without usernames, profile links or user IDs; raw responses are deleted after processing. We do not train models on Reddit data. We are ready to sign a commercial agreement and pay for usage.
 
 Kind regards,
 [Your full name]
-Founder, ROI Dealer
-https://roidealer.com
+Founder, AI Zone
+https://aizone.pro
 ```
 
 ## 11. Остальные источники с вердиктом «нужно разрешение» — пока не пишем
@@ -319,7 +316,7 @@ Subject: Permission request — [what data] for internal research
 
 Hello [Company] team,
 
-I run ROI Dealer, a small company that helps local US businesses. We would like to use [what data] through [the official API or feature] to [purpose]. Your terms say this requires your written permission.
+I run AI Zone, a small company that helps local US businesses. We would like to use [what data] through [the official API or feature] to [purpose]. Your terms say this requires your written permission.
 
 What we would store: only [numbers or short excerpts], no personal data; no republishing; the source is always cited. Volume: [N] requests per [day or week].
 
@@ -327,8 +324,8 @@ Could you let us know whether this is possible and on what terms?
 
 Kind regards,
 [Your full name]
-Founder, ROI Dealer
-https://roidealer.com
+Founder, AI Zone
+https://aizone.pro
 ```
 
 ## 12. Сервисы без заявок — только регистрация
