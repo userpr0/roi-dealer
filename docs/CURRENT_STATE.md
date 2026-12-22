@@ -74,6 +74,8 @@ Updated: 2026-10-20
 
 **2026-12-22, D-094:** владелец купил aizone.pro — сайт для клиентов США, имя AI Zone; требования: `lang="en-US"`, SPF, DKIM, DMARC. Домены писем — aizonehq.com и tryaizone.com (свободны). [Чек-листы](CHECKLISTS.md) владельца, сотрудников и Claude; инструкции почты и заявок переведены на AI Zone.
 
+**2026-12-22, D-095:** адрес aizone.pro — в подписи писем со второго письма и в ответах (первое письмо — без ссылок, D-086); код: поле `site` отправителя в `composeFollowUp`, тесты. Почта писем — один Workspace на aizonehq.com, tryaizone.com — его дополнительный домен.
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented

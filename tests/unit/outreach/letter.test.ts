@@ -90,4 +90,19 @@ describe('the outreach letter check (phase 44 part 2)', () => {
       `${good.body}\n\nTo start: fixing up to 3 of the issues above, for $149. If you do not like the result, we refund you within 14 days.\n\nAnna Koval\nSales manager, ROI Dealer\n100 Example St, Suite 1, Tampa, FL 33602\n\nThis is a business offer from ROI Dealer. If you would rather not hear from us, reply "no" and we will not write to you again.`,
     );
   });
+
+  it('keeps the site out of the first letter: no links in it (D-086, D-095)', () => {
+    const letter = composeOutreach(good, {
+      offerLine: 'To start: fixing up to 3 of the issues above, for $149.',
+      sender: {
+        name: 'Anna Koval',
+        role: 'Sales manager',
+        company: 'AI Zone',
+        postalAddress: '100 Example St, Suite 1, Tampa, FL 33602',
+        site: 'aizone.pro',
+      },
+    });
+    expect(letter.text).toContain('Anna Koval\nSales manager, AI Zone\n100 Example St');
+    expect(letter.text).not.toContain('aizone.pro');
+  });
 });

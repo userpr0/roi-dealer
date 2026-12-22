@@ -100,6 +100,18 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
       'issues',
     );
   });
+
+  it('signs a later letter with the company site, written in full (D-095)', () => {
+    const text = composeFollowUp('Hi again,\n\nOne more thing.', {
+      sender: { ...sender, company: 'AI Zone', site: ' aizone.pro ' },
+    });
+    expect(text).toContain(
+      'Anna Lee\nWeb consultant, AI Zone\naizone.pro\n100 Main St, Tampa, FL 33602',
+    );
+    expect(composeFollowUp('Hi again.', { sender: { ...sender, site: '' } })).toContain(
+      'Web consultant, ROI Dealer\n100 Main St',
+    );
+  });
 });
 
 describe('the mail server check before an address is shown (D-086)', () => {
