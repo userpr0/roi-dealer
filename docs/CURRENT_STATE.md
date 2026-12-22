@@ -76,6 +76,8 @@ Updated: 2026-10-20
 
 **2026-12-22, D-095:** адрес aizone.pro — в подписи писем со второго письма и в ответах (первое письмо — без ссылок, D-086); код: поле `site` отправителя в `composeFollowUp`, тесты. Почта писем — один Workspace на aizonehq.com, tryaizone.com — его дополнительный домен.
 
+**2026-12-22, D-096:** сайт aizone.pro готов к выкладке: 7 страниц для клиентов США в `sites/aizone`, `lang="en-US"`, без скриптов, проверка доступности — 0 ошибок; цены сверяет тест с кодом. Владелец выкладывает архив в Cloudflare Pages ([шаги](deploy/aizone-site.md)).
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented

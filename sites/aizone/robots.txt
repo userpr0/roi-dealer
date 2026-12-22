@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://aizone.pro/sitemap.xml
