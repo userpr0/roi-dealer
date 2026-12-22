@@ -267,6 +267,8 @@ export {
   type AddressViewOutcome,
   type AddressViewsDay,
   type DraftCandidate,
+  type LetterAddress,
+  type LetterFacts,
   type LetterText,
   type MailboxDay,
   type MailboxRecent,

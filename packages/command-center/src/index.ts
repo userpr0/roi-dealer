@@ -190,6 +190,18 @@ export {
   type CompaniesFlow,
   type CompaniesFlowDeps,
 } from './companies.js';
+export {
+  composedLetter,
+  createOutreachQueueFlow,
+  letterMaterial,
+  OUTREACH_QUEUE_PREFIX,
+  parseEdit,
+  parseSignature,
+  SIGNATURE_USAGE,
+  signatureText,
+  type OutreachQueueDeps,
+  type OutreachQueueFlow,
+} from './outreach-queue.js';
 export { parseRadar, RADAR_USAGE, radarText, weeklyRadarText } from './radar.js';
 export { createModulesFlow, MODULES_PREFIX, modulesView } from './modules.js';
 export { fuseClosedText, fuseText } from './watchdog.js';
