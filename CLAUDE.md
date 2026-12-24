@@ -81,6 +81,7 @@ pnpm dev:bot          # owner bot; needs TELEGRAM_* in .env — use a separate t
 - Kill switch: every automation and automated spend calls `assertAutomationRunning` (from `@roi-dealer/domain`, with the `automation` SystemControl loaded from the database) as its first step.
 - Code and comments are in English; project documentation is in Russian.
 - Replies to the owner (owner, 2026-11-04): short and plain Russian, no filler — what is done, what needs the owner, what is next. Money only in USD, never in other currencies (owner, 2026-11-06). On every idea or change of the owner, give your own opinion in a separate «Моё мнение» block: what is strong, what is risky, what you would do differently, and what you would add yourself (owner, 2026-12-16).
+- Open items (owner, 2026-12-24): `docs/OWNER_TODO.md` is the one live list of what the owner and Claude still have to do. Read it at the start of every session and before every reply to the owner; verify from outside what can be verified (domains, mail records, the site, PRs) and update the statuses with the date; add every new owner action and every promise of Claude the moment it appears; end every reply to the owner with the first three open items of the owner.
 - Judge every owner action and decision, and every proposal of yours, by its effect on the current stage goal of the strategy (net profit per day: $100, then $1,000, then $10,000, then $100,000 — `docs/STRATEGY.md`, `docs/BUDGET_2027.md`, D-069), and say it in one line of the reply.
 
 ## Routine helper
