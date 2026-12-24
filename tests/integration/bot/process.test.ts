@@ -70,6 +70,7 @@ describe('owner bot process', () => {
         commands: [
           'start',
           'decisions',
+          'todo',
           'stop',
           'resume',
           'journal',

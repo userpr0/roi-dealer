@@ -204,6 +204,32 @@ export {
 } from './outreach-queue.js';
 export { parseRadar, RADAR_USAGE, radarText, weeklyRadarText } from './radar.js';
 export { createModulesFlow, MODULES_PREFIX, modulesView } from './modules.js';
+export {
+  createTodoFlow,
+  DNS_CANARY,
+  LETTER_DOMAINS,
+  OFFLINE_TODO_PROBES,
+  OUTREACH_WRITER_ACTOR,
+  OWNER_MAIL_DOMAIN,
+  OWNER_TODO_ITEMS,
+  REPOSITORY_PAGE,
+  runTodoChecks,
+  SITE_PAGES,
+  systemTodoProbes,
+  TODO_CHECKS,
+  TODO_PREFIX,
+  todoDigestLine,
+  todoLines,
+  todoView,
+  type OwnerTodoItem,
+  type TodoCheck,
+  type TodoCheckName,
+  type TodoFlow,
+  type TodoFlowDeps,
+  type TodoLine,
+  type TodoProbes,
+  type TodoState,
+} from './todo.js';
 export { fuseClosedText, fuseText } from './watchdog.js';
 export {
   applyExperimentLaunchDecision,

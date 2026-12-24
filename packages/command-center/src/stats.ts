@@ -179,6 +179,8 @@ export async function sendWeeklyReview(
   nowMs: number,
   deliver: (text: string) => Promise<void>,
   deliverCard?: (text: string, keyboard?: InlineKeyboard) => Promise<void>,
+  /** The owner's open items (/todo, D-098), checked before the transaction. */
+  todo?: string,
 ): Promise<'sent' | 'already_sent'> {
   const key = `digest-${date}`;
   const { outcome } = await database.command(
@@ -193,6 +195,7 @@ export async function sendWeeklyReview(
           agentRuns: database.agentRuns,
         },
         nowMs,
+        todo,
       );
       await deliver(`${await weeklyReviewText(database, nowMs)}\n\n${daily}`);
       // The weekly radar of the scouts (D-052), when they have topics.
