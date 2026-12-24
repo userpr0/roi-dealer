@@ -7,7 +7,7 @@
 ### Эта неделя: 22–28 декабря — по порядку
 
 - [x] Домен для клиентов aizone.pro — куплен 22.12.
-- [ ] 2 домена для писем в Cloudflare: **aizonehq.com** и **tryaizone.com**. Запасные: meetaizone.com, aizoneteam.com. Сайт aizone.pro для писем не используем.
+- [ ] 4 домена для писем в Cloudflare (D-097): рабочие **aizonehq.com** и **tryaizone.com**, запасные **meetaizone.com** и **aizoneteam.com** — автопродление на всех. Запасные просто лежат и набирают возраст: ящиков и записей им пока не нужно. Сайт aizone.pro для писем не используем.
 - [ ] Google Workspace на aizonehq.com — ваш ящик с настоящим именем, тариф Business Starter ([почта, шаг 2](deploy/letters-mail.md)).
 - [ ] Записи почты для aizonehq.com: MX, SPF, DMARC; DKIM — через 1–3 дня после запуска почты ([шаг 3](deploy/letters-mail.md)). Без них письма уходят в спам.
 - [ ] tryaizone.com — в тот же Workspace как дополнительный домен (бесплатно) и те же записи. Ящики на нём — продавцам в январе. aizone.pro в этот Workspace не добавляйте.
