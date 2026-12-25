@@ -221,6 +221,12 @@ export {
   type WatchDecisionEntry,
   type WatchlistQueries,
 } from './watchlist.js';
+export {
+  createTodoQueries,
+  type OwnerLetterSetup,
+  type TodoMark,
+  type TodoQueries,
+} from './todo.js';
 export { createSeekQueries, type SeekQueries, type SeekTopic } from './seek.js';
 export {
   createLibraryQueries,
@@ -267,6 +273,8 @@ export {
   type AddressViewOutcome,
   type AddressViewsDay,
   type DraftCandidate,
+  type LetterAddress,
+  type LetterFacts,
   type LetterText,
   type MailboxDay,
   type MailboxRecent,

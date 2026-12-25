@@ -61,6 +61,8 @@ export const PERMISSIONS = [
   'outreach.work',
   /** The letters' mailboxes: the owner adds and resumes them; the system's guard pauses them. */
   'outreach.manage',
+  /** The owner's open items in the bot: only the owner sees and marks them (/todo, D-098). */
+  'todo.manage',
   // Controls.
   'system.control',
   'access.propose',

@@ -64,8 +64,8 @@ const CONTACT_LABELS = [
   ['email', 'почта'],
 ] as const;
 
-const nicheLabel = (key: string): string => NICHE_LABELS[key] ?? key;
-const areaLabel = (key: string): string =>
+export const nicheLabel = (key: string): string => NICHE_LABELS[key] ?? key;
+export const areaLabel = (key: string): string =>
   OUTREACH_AREAS.find((area) => area.key === key)?.label ?? key;
 
 function findingText(finding: SiteFinding): string {

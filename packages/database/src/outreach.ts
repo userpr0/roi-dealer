@@ -10,11 +10,13 @@ import {
   type CompanyId,
   type OutreachLetterId,
   type OutreachMailboxId,
+  type OutreachSenderProfile,
   type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
 import { decideAccess, type Permission } from '@roi-dealer/policies';
 import { findPrincipal } from './access.js';
+import { emailHash } from './clients.js';
 import { translated } from './errors.js';
 import type { Executor } from './executor.js';
 
@@ -101,6 +103,27 @@ export interface ReplyStats {
   readonly replied: number;
 }
 
+/** What a seller's card shows of the company of their own letter: never its address or phone. */
+export interface LetterFacts {
+  readonly companyId: CompanyId;
+  readonly companyCode: string;
+  readonly niche: string;
+  readonly area: string;
+  /** The name from open data: the letter greets the company by it. */
+  readonly business?: string | undefined;
+  readonly description?: string | undefined;
+  /** The findings of the company's latest site check. */
+  readonly findings: readonly SiteFinding[];
+}
+
+/** The business address of the company of a seller's own letter, opened at the moment of sending. */
+export interface LetterAddress {
+  readonly companyId: CompanyId;
+  readonly email?: string | undefined;
+  /** The address said no to our letters (`do_not_contact`). */
+  readonly refused: boolean;
+}
+
 export interface OutreachQueries {
   /** Stores a letter's text, replacing an earlier draft's. */
   saveLetterText(
@@ -156,6 +179,18 @@ export interface OutreachQueries {
   ): Promise<DraftCandidate[]>;
   /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
   replyStats(finishedBefore: Timestamp, actor: Actor): Promise<ReplyStats[]>;
+  /** Stores or replaces how `seller` signs letters (D-095). */
+  saveSender(
+    seller: Actor,
+    sender: OutreachSenderProfile,
+    actor: Actor,
+    at: Timestamp,
+  ): Promise<void>;
+  sender(seller: Actor, actor: Actor): Promise<OutreachSenderProfile | undefined>;
+  /** The facts of the company of a letter — only for the letter's own seller, or the owner. */
+  letterFacts(letterId: OutreachLetterId, actor: Actor): Promise<LetterFacts | undefined>;
+  /** The business address of the company of a letter — only for its seller, or the owner. */
+  letterAddress(letterId: OutreachLetterId, actor: Actor): Promise<LetterAddress | undefined>;
 }
 
 async function authorize(executor: Executor, actor: Actor, permission: Permission): Promise<void> {
@@ -168,6 +203,35 @@ async function authorize(executor: Executor, actor: Actor, permission: Permissio
       reason: decision.reason,
     });
   }
+}
+
+/** A seller works only with their own letters and signature; the owner with every one (D-068). */
+function assertOwnWork(actor: Actor, seller: { readonly type: string; readonly id: string }): void {
+  if (actor.type === 'owner') return;
+  if (actor.type === seller.type && actor.id === seller.id) return;
+  throw new DomainError('permission_denied', 'A seller works only with their own letters', {
+    actor_type: actor.type,
+  });
+}
+
+interface SenderRow {
+  readonly name: string;
+  readonly role: string;
+  readonly company: string;
+  readonly postal_address: string;
+  readonly site: string | null;
+}
+
+interface LetterFactsRow {
+  readonly seller_type: string;
+  readonly seller_id: string;
+  readonly company_id: CompanyId;
+  readonly code: string;
+  readonly niche: string;
+  readonly area: string;
+  readonly business: string | null;
+  readonly site_description: string | null;
+  readonly findings: unknown;
 }
 
 /** Postgres returns `date` as a Date at midnight UTC (sessions run in UTC). */
@@ -436,6 +500,95 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
           finished: Number(row.finished),
           replied: Number(row.replied),
         }));
+      }),
+
+    saveSender: (seller, sender, actor, at) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        assertOwnWork(actor, seller);
+        await executor`
+          insert into outreach_senders (
+            seller_type, seller_id, name, role, company, postal_address, site, updated_at
+          ) values (
+            ${seller.type}, ${seller.id}, ${sender.name}, ${sender.role}, ${sender.company},
+            ${sender.postalAddress}, ${sender.site ?? null}, ${at}
+          )
+          on conflict (seller_type, seller_id) do update set
+            name = excluded.name, role = excluded.role, company = excluded.company,
+            postal_address = excluded.postal_address, site = excluded.site,
+            updated_at = excluded.updated_at
+        `;
+      }),
+
+    sender: (seller, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        assertOwnWork(actor, seller);
+        const rows = await executor<SenderRow[]>`
+          select name, role, company, postal_address, site from outreach_senders
+          where seller_type = ${seller.type} and seller_id = ${seller.id}
+        `;
+        const [row] = rows;
+        if (row === undefined) return undefined;
+        return {
+          name: row.name,
+          role: row.role,
+          company: row.company,
+          postalAddress: row.postal_address,
+          ...(row.site === null ? {} : { site: row.site }),
+        };
+      }),
+
+    letterFacts: (letterId, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor<LetterFactsRow[]>`
+          select l.seller_type, l.seller_id, k.id as company_id, k.code, k.niche, k.area,
+            c.business, c.site_description,
+            (select h.findings from company_checks h where h.company_id = k.id
+              order by h.checked_at desc, h.id desc limit 1) as findings
+          from outreach_letters l
+          join companies k on k.id = l.company_id
+          left join company_contacts c on c.company_id = k.id
+          where l.id = ${letterId}
+        `;
+        const [row] = rows;
+        if (row === undefined) return undefined;
+        assertOwnWork(actor, { type: row.seller_type, id: row.seller_id });
+        return {
+          companyId: row.company_id,
+          companyCode: row.code,
+          niche: row.niche,
+          area: row.area,
+          ...(row.business === null ? {} : { business: row.business }),
+          ...(row.site_description === null ? {} : { description: row.site_description }),
+          findings: readFindings(row.findings),
+        };
+      }),
+
+    letterAddress: (letterId, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor<
+          {
+            seller_type: string;
+            seller_id: string;
+            company_id: CompanyId;
+            email: string | null;
+          }[]
+        >`
+          select l.seller_type, l.seller_id, l.company_id, c.email
+          from outreach_letters l left join company_contacts c on c.company_id = l.company_id
+          where l.id = ${letterId}
+        `;
+        const [row] = rows;
+        if (row === undefined) return undefined;
+        assertOwnWork(actor, { type: row.seller_type, id: row.seller_id });
+        if (row.email === null) return { companyId: row.company_id, refused: false };
+        const refused = await executor`
+          select 1 from do_not_contact where email_sha256 = ${emailHash(row.email)}
+        `;
+        return { companyId: row.company_id, email: row.email, refused: refused.length > 0 };
       }),
   };
 }

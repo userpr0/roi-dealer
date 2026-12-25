@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { DomainError } from './errors.js';
 import { findingWeight } from './offers.js';
 import type { SiteFinding } from './outreach.js';
@@ -233,3 +234,37 @@ export function queueScore(
     (Math.max(0, group.finished) + PRIOR_COMPANIES);
   return Math.round(weight * (1 + 10 * share) * 1_000) / 1_000;
 }
+
+/*
+ * How a seller signs letters (step 2b-3, D-095): the letters are in English for US companies, so
+ * the signature is too — a real name, a role, the name the clients know the company by, a real
+ * postal address (CAN-SPAM) and the company's site, signed only from the second letter.
+ */
+const SIGNATURE_TEXT = /^[A-Za-z0-9][A-Za-z0-9 .,'&#/()-]*$/;
+const SITE_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+const signatureLine = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(min)
+    .max(max)
+    .regex(SIGNATURE_TEXT, 'English letters, digits and simple punctuation');
+
+export const outreachSenderSchema = z.strictObject({
+  name: signatureLine(2, 80),
+  role: signatureLine(2, 60),
+  company: signatureLine(2, 60),
+  postalAddress: signatureLine(10, 200).refine(
+    (value) => /\d/.test(value),
+    'a postal address has a building number or a ZIP code',
+  ),
+  site: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(100)
+    .regex(SITE_DOMAIN, 'a site like aizone.pro')
+    .optional(),
+});
+export type OutreachSenderProfile = z.infer<typeof outreachSenderSchema>;

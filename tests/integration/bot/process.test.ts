@@ -70,6 +70,7 @@ describe('owner bot process', () => {
         commands: [
           'start',
           'decisions',
+          'todo',
           'stop',
           'resume',
           'journal',
@@ -115,6 +116,10 @@ describe('owner bot process', () => {
           'forget',
           'checkout',
           'companies',
+          'queue',
+          'edit',
+          'mailbox',
+          'signature',
           'status',
           'help',
         ].map((command) => ({ command, description: expect.any(String) as unknown })),

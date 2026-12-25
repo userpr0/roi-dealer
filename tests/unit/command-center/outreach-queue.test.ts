@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import {
+  composedLetter,
+  letterMaterial,
+  parseEdit,
+  parseSignature,
+  signatureText,
+} from '@roi-dealer/command-center';
+import { companyIdSchema, type SiteFinding } from '@roi-dealer/domain';
+
+/*
+ * The pure parts of the seller's queue (phase 44 part 2b, step 2b-3): the signature from the
+ * lines of /signature, the seller's own words from /edit and the letter composed by code.
+ */
+
+const FINDINGS: SiteFinding[] = [{ code: 'not_mobile' }, { code: 'no_https' }];
+const facts = {
+  companyId: companyIdSchema.parse('0190f5c2-0000-7000-8000-000000000001'),
+  companyCode: 'P-000001',
+  niche: 'roofing',
+  area: 'tampa-fl',
+  business: 'Sunny Roofing',
+  findings: FINDINGS,
+};
+const sender = {
+  name: 'John Smith',
+  role: 'Web consultant',
+  company: 'AI Zone',
+  postalAddress: '123 Main St, Suite 4, Tampa, FL 33602',
+  site: 'aizone.pro',
+};
+
+describe('the signature of letters (D-095)', () => {
+  it('reads English and Russian labels, lower-cases the site', () => {
+    expect(
+      parseSignature(
+        [
+          'Имя: John Smith',
+          'Должность: Web consultant',
+          'Компания: AI Zone',
+          'Адрес: 123 Main St, Suite 4, Tampa, FL 33602',
+          'Сайт: AIZone.pro',
+        ].join('\n'),
+      ),
+    ).toEqual({ sender });
+    expect(
+      parseSignature(
+        'Name: John Smith\nRole: Owner\nCompany: AI Zone\nAddress: 1 Elm St, Tampa, FL 33602\nSite:',
+      ),
+    ).toEqual({
+      sender: {
+        name: 'John Smith',
+        role: 'Owner',
+        company: 'AI Zone',
+        postalAddress: '1 Elm St, Tampa, FL 33602',
+      },
+    });
+  });
+
+  it('names the fields to fix: English only, an address with a number', () => {
+    const result = parseSignature(
+      'Name: Иван\nRole: Owner\nCompany: AI Zone\nAddress: Main Street',
+    );
+    expect(result).toHaveProperty('error');
+    const error = 'error' in result ? result.error : '';
+    expect(error).toContain('Name — имя');
+    expect(error).toContain('Address — почтовый адрес');
+    expect(error).not.toContain('Role');
+  });
+
+  it('shows the site as a line of the later letters', () => {
+    expect(signatureText(sender)).toBe(
+      'John Smith\nWeb consultant, AI Zone\naizone.pro — со второго письма\n123 Main St, Suite 4, Tampa, FL 33602',
+    );
+  });
+});
+
+describe('the letter in the seller’s card', () => {
+  const material = letterMaterial(facts);
+
+  it('is not built without a usable name, niche or area', () => {
+    expect(material).toBeDefined();
+    expect(letterMaterial({ ...facts, business: ' ' })).toBeUndefined();
+    expect(letterMaterial({ ...facts, niche: 'bakeries' })).toBeUndefined();
+  });
+
+  it('composes the first letter with the offer, the P.S. and the opt-out, but no site', () => {
+    const letter = composedLetter(
+      { step: 1, offerKind: 'fixes' },
+      'P-000001',
+      { subject: 'Your site on phones', body: 'Hi there,\n\nYour site is small on phones.' },
+      material,
+      sender,
+    );
+    expect(letter.subject).toBe('Your site on phones');
+    expect(letter.text).toContain('To start: fixing up to 3 of the issues above');
+    expect(letter.text).toContain('P.S. To see it yourself');
+    expect(letter.text).toContain('reply "no"');
+    expect(letter.text).not.toContain('aizone.pro');
+  });
+
+  it('signs the later letters with the site and gives them no subject', () => {
+    const letter = composedLetter(
+      { step: 2, offerKind: 'fixes' },
+      'P-000001',
+      { body: 'Hi again,\n\nOne more thing about your website.' },
+      material,
+      sender,
+    );
+    expect(letter.subject).toBeUndefined();
+    expect(letter.text).toContain('Web consultant, AI Zone\naizone.pro\n123 Main St');
+  });
+});
+
+describe('the seller’s own words (/edit)', () => {
+  const material = letterMaterial(facts) ?? expect.unreachable();
+
+  it('needs the subject line in a first letter and checks the text as code checks the writer', () => {
+    expect(parseEdit(['Hi there, your site is small on phones.'], 1, material)).toEqual({
+      issues: ['first line: "Subject: …"'],
+    });
+    const bad = parseEdit(
+      ['Subject: Last chance', 'You will be sued unless you call us.'],
+      1,
+      material,
+    );
+    expect(bad).toHaveProperty('issues');
+    expect(
+      parseEdit(
+        [
+          'Subject: Your site on phones',
+          'Hi there,',
+          '',
+          'Your website is not set up for phone screens. Would a short free report help?',
+        ],
+        1,
+        material,
+      ),
+    ).toEqual({
+      text: {
+        subject: 'Your site on phones',
+        body: 'Hi there,\n\nYour website is not set up for phone screens. Would a short free report help?',
+      },
+    });
+  });
+
+  it('takes a later letter as a body only', () => {
+    expect(
+      parseEdit(['Hi again,', '', 'Just checking that my note reached you.'], 2, material),
+    ).toEqual({
+      text: { body: 'Hi again,\n\nJust checking that my note reached you.' },
+    });
+    expect(parseEdit(['Act now: only 3 spots left at $99!'], 3, material)).toHaveProperty('issues');
+  });
+});
