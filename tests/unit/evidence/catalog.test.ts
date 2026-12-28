@@ -96,6 +96,14 @@ describe('source catalog (D-014 п.5)', () => {
       'us-census-resconst': 'allowed',
       'noaa-storm-events': 'allowed',
       openfema: 'needs_review',
+      'cdc-places': 'allowed',
+      'usda-fooddata-central': 'allowed',
+      'medlineplus-health-topics': 'allowed',
+      'open-beauty-facts': 'allowed',
+      'us-census-nonemployer': 'allowed',
+      'us-census-retail-trade': 'allowed',
+      'yelp-fusion': 'needs_agreement',
+      'tiktok-creative-center': 'rejected',
     });
   });
 

@@ -1091,9 +1091,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-21',
+      checkedOn: '2026-12-28',
       notes:
-        'Условия прочитаны через API сервера (действуют с 31.08.2026): они для зарегистрированных пользователей, о чтении публичных постов программами — ни слова. Блог Mastodon: в декабре 2026 — правила сервиса и приемлемого использования; на 21.12 не вышли. Перепроверка после их выхода.',
+        'Условия сервера прочитаны через API: действующие — с 31.08.2026, новые — с 22.01.2027. Блог 22.12: «These terms apply strictly to users registered on mastodon.social and mastodon.online». Лицензия на посты — только Mastodon, «solely to operate and maintain the Service»; правил для программ, читающих публичные посты, нет и в новой версии. Перепроверка, когда выйдут правила для разработчиков.',
     },
   },
   {
@@ -1386,8 +1386,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-21',
-      notes: 'Страницы условий quora.com отвечают 403 программам (21.12, седьмой раз подряд).',
+      checkedOn: '2026-12-28',
+      notes: 'Страницы условий quora.com отвечают 403 программам (28.12, восьмой раз подряд).',
     },
   },
   {
@@ -1415,9 +1415,9 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-21',
+      checkedOn: '2026-12-28',
       notes:
-        'Страницы условий indiehackers.com отвечают 403 программам (21.12, седьмой раз подряд).',
+        'Страницы условий indiehackers.com отвечают 403 программам (28.12, восьмой раз подряд).',
     },
   },
   {
@@ -2173,8 +2173,8 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-21',
-      notes: 'Страницы условий oecd.org отвечают 403 программам (21.12, седьмой раз подряд).',
+      checkedOn: '2026-12-28',
+      notes: 'Страницы условий oecd.org отвечают 403 программам (28.12, восьмой раз подряд).',
     },
   },
   {
@@ -3296,9 +3296,383 @@ export const SOURCE_CATALOG: readonly CatalogEntry[] = [
     review: {
       verdict: 'needs_review',
       checkedBy: 'Claude (source scout, D-026)',
-      checkedOn: '2026-12-21',
+      checkedOn: '2026-12-28',
       notes:
-        'Страница условий fema.gov отвечает 403 этой среде; API отвечает, метаданные набора: accessLevel «public», лицензия не указана. По выдаче поиска: данные API без ограничений конечного использования, без логотипов FEMA и DHS, с цитатой, без регистрации. Прочитать условия в браузере.',
+        'Страница условий fema.gov отвечает 403 программам — защита сайта (Akamai), 21.12 и 28.12; API отвечает, метаданные набора: accessLevel «public», лицензия не указана. По выдаче поиска: данные API без ограничений конечного использования, без логотипов FEMA и DHS, с цитатой, без регистрации. Прочитать условия в браузере.',
+    },
+  },
+  {
+    key: 'cdc-places',
+    name: 'CDC PLACES: привычки здоровья по округам',
+    siteUrl: 'https://www.cdc.gov/places/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://data.cdc.gov/resource/i46a-9kgh.json',
+      authentication: 'none',
+    },
+    terms: {
+      urls: ['https://data.cdc.gov/api/views/i46a-9kgh.json'],
+      summary:
+        'Доля взрослых с коротким сном, без физической активности, с ожирением, курящих — по округам США: рынок вертикали «привычки здоровья» и факты для роликов.',
+      conditions: [
+        'Указывать источник: CDC, Division of Population Health',
+        'Это модельные оценки, не измерения: в роликах называть их оценками CDC',
+        'Храним только показатель, округ и год выпуска',
+        'Коннектор — после решения о хранении рядов (05b)',
+      ],
+    },
+    cost: 'Бесплатно, без ключа',
+    limits: {
+      provider: 'В метаданных набора не указаны',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 100,
+    },
+    dataFields: {
+      provided: [
+        'показатели здоровья и привычек',
+        'округ и штат',
+        'население',
+        'доверительные интервалы',
+      ],
+      stored: ['показатель, округ, год выпуска'],
+    },
+    personalData: { risk: 'low', notes: 'Модельные оценки по округам; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота и привычки здоровья, США. Метаданные набора PLACES: County Data, 2025 release (i46a-9kgh) на data.cdc.gov: license «Public Domain», Public Access Level «public», attribution «Centers for Disease Control and Prevention… Division of Population Health». Страницы cdc.gov отвечают 403 программам — защита сайта (Akamai).',
+    },
+  },
+  {
+    key: 'usda-fooddata-central',
+    name: 'USDA FoodData Central: состав продуктов',
+    siteUrl: 'https://fdc.nal.usda.gov/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.nal.usda.gov/fdc/v1/',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://fdc.nal.usda.gov/api-guide'],
+      summary:
+        'Калории, белки, жиры и другие нутриенты продуктов и блюд — факты для роликов о кулинарии и питании (темы 2 и 5 аватаров).',
+      conditions: [
+        'Указывать источник: USDA FoodData Central',
+        'Ключ data.gov — только в переменных сервера',
+        'Храним только продукт, нутриент, количество и единицу',
+      ],
+    },
+    cost: 'Бесплатно; ключ data.gov по e-mail',
+    limits: {
+      provider: '1 000 запросов в час с IP; превышение блокирует ключ на час',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 100,
+    },
+    dataFields: {
+      provided: [
+        'продукты и блюда',
+        'нутриенты на 100 г и на порцию',
+        'состав брендовых продуктов',
+      ],
+      stored: ['продукт, нутриент, количество, единица'],
+    },
+    personalData: { risk: 'low', notes: 'Состав продуктов; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота и привычки здоровья, США. API Guide: «USDA FoodData Central data are in the public domain and they are not copyrighted. They are published under CC0 1.0 Universal»; «No permission is needed for their use, but we request that users list FoodData Central as the source». Нужен ключ data.gov; лимит 1 000 запросов в час.',
+    },
+  },
+  {
+    key: 'medlineplus-health-topics',
+    name: 'MedlinePlus (NIH): темы здоровья',
+    siteUrl: 'https://medlineplus.gov/',
+    sourceKind: 'website',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://wsearch.nlm.nih.gov/ws/query',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://medlineplus.gov/about/using/usingcontent/',
+        'https://medlineplus.gov/about/developers/webservices/',
+      ],
+      summary:
+        'Описания тем здоровья от Национальной медицинской библиотеки США — источник фактов для роликов о здоровье и привычках (тема 1 аватаров: «источники — CDC, NIH»).',
+      conditions: [
+        'Только описания тем здоровья (public domain); энциклопедию A.D.A.M., описания лекарств ASHP и картинки не берём — они под авторским правом',
+        'Не больше 85 запросов в минуту; ответы держать в кэше 12–24 часа; передавать параметр tool, как просит NLM',
+        'Указывать, что сведения — с MedlinePlus.gov; без логотипа MedlinePlus и без намёка на его одобрение',
+        'Короткие выдержки со ссылкой на тему',
+      ],
+    },
+    cost: 'Бесплатно, без ключа',
+    limits: {
+      provider: '85 запросов в минуту с IP; данные обновляются раз в день со вторника по субботу',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: ['название темы', 'описание темы', 'ссылки на материалы', 'группы тем'],
+      stored: ['название темы, короткая выдержка описания, ссылка'],
+    },
+    personalData: { risk: 'low', notes: 'Справочные тексты; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: привычки здоровья, США. «Using content»: «Works produced by the federal government are not copyrighted under U.S. law. You may reproduce, redistribute, and link freely to non-copyrighted content»; в public domain — «Summaries on health topic pages». Под авторским правом — A.D.A.M., ASHP, картинки. Web service: «no more than 85 requests per minute per IP address».',
+    },
+  },
+  {
+    key: 'open-beauty-facts',
+    name: 'Open Beauty Facts: косметика и составы',
+    siteUrl: 'https://world.openbeautyfacts.org/',
+    sourceKind: 'dataset',
+    access: {
+      method: 'export',
+      endpoint: 'https://world.openbeautyfacts.org/data',
+      authentication: 'none',
+    },
+    terms: {
+      urls: [
+        'https://world.openbeautyfacts.org/data',
+        'https://world.openbeautyfacts.org/terms-of-use',
+      ],
+      summary:
+        'Открытая база косметики: составы, категории, бренды, страны продаж — разбор составов (тема 4 аватаров) и рынок вертикали «красота».',
+      conditions: [
+        'Указывать: «Contains data from Open Beauty Facts, available under the Open Database License»',
+        'Для анализа — ночные выгрузки (CSV или Parquet), а не перебор API',
+        'Опубликованная переработанная база — тоже под ODbL',
+        'Фото товаров не берём; ники авторов правок не храним',
+      ],
+    },
+    cost: 'Бесплатно, без ключа',
+    limits: {
+      provider: 'Выгрузки обновляются раз в сутки; API — строго по документации',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 500,
+    },
+    dataFields: {
+      provided: [
+        'товар, бренд, категория',
+        'состав (INCI)',
+        'страны продаж',
+        'фото',
+        'ники авторов правок',
+      ],
+      stored: ['категория, бренд, ингредиенты, страна'],
+    },
+    personalData: {
+      risk: 'low',
+      notes: 'В выгрузке есть ники авторов правок — их не храним. Остальное — данные о товарах.',
+    },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота, США. Data: «The Open Beauty Facts database is available under the Open Database License (ODbL)»; «Use bulk exports for offline, analytical, or caching needs». Terms of use (общие с Open Food Facts): лицензии «authorize the use and reproduction of the content for all purposes, including commercial use», с указанием источника и share-alike.',
+    },
+  },
+  {
+    key: 'us-census-nonemployer',
+    name: 'US Census: бизнес без наёмных работников (NES)',
+    siteUrl: 'https://www.census.gov/programs-surveys/nonemployer-statistics.html',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.census.gov/data/2022/nonemp',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://www.census.gov/data/developers/about/terms-of-service.html'],
+      summary:
+        'Сколько в США бизнесов без сотрудников и какая у них выручка — по отраслям и округам: салоны красоты, ногтевые студии, барберы, уборка. Рынок вертикали «красота» и писем.',
+      conditions: [
+        'Показывать: «This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.»',
+        'Не узнавать по данным людей и компании',
+        'Храним только отрасль, округ, год, число бизнесов и выручку',
+        'Коннектор — после решения о хранении рядов (05b)',
+      ],
+    },
+    cost: 'Бесплатно; ключ Census — общий',
+    limits: {
+      provider:
+        'Не заявлены; Census вправе ограничить (раздел «Right to Limit»). Без ключа API отвечает «Missing Key»',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 100,
+    },
+    dataFields: {
+      provided: [
+        'число бизнесов без сотрудников',
+        'выручка',
+        'по отраслям NAICS',
+        'по США, штатам и округам',
+      ],
+      stored: ['отрасль, округ, год, число бизнесов, выручка'],
+    },
+    personalData: {
+      risk: 'low',
+      notes: 'Агрегаты по отраслям и округам; людей и компаний в данных нет.',
+    },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота, США. Многие мастера работают без сотрудников и не видны в County Business Patterns. Набор 2022/nonemp в Census Data API, лицензия набора CC0. Terms of Service: «You may use the Census Bureau API to develop a service… to search, display, analyze, retrieve, view and otherwise "get" information»; оговорка о неодобрении обязательна. Без ключа API отвечает «Missing Key».',
+    },
+  },
+  {
+    key: 'us-census-retail-trade',
+    name: 'US Census: розничные продажи по месяцам (MRTS)',
+    siteUrl: 'https://www.census.gov/retail/index.html',
+    sourceKind: 'dataset',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.census.gov/data/timeseries/eits/mrts',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://www.census.gov/data/developers/about/terms-of-service.html'],
+      summary:
+        'Продажи розницы США по месяцам и видам торговли (коды NAICS) — фон спроса вертикалей «красота» и «привычки здоровья».',
+      conditions: [
+        'Показывать: «This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.»',
+        'Храним только вид торговли, месяц и сумму в USD',
+        'Коннектор — после решения о хранении рядов (05b)',
+      ],
+    },
+    cost: 'Бесплатно; ключ Census — общий',
+    limits: {
+      provider: 'Не заявлены; Census вправе ограничить (раздел «Right to Limit»)',
+      minIntervalMinutes: 1_440,
+      maxItemsPerRun: 50,
+    },
+    dataFields: {
+      provided: ['продажи по видам торговли', 'запасы', 'с поправкой на сезон и без'],
+      stored: ['вид торговли, месяц, сумма в USD'],
+    },
+    personalData: { risk: 'low', notes: 'Агрегаты по категориям; людей в данных нет.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'high',
+    review: {
+      verdict: 'allowed',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота и привычки здоровья, США. Набор timeseries/eits/mrts (Monthly Retail Trade and Food Services) в Census Data API, лицензия набора CC0; список видов торговли без ключа не открывается — сверить при подключении. Terms of Service: «You may use the Census Bureau API to develop a service… to search, display, analyze, retrieve, view and otherwise "get" information»; оговорка о неодобрении обязательна.',
+    },
+  },
+  {
+    key: 'yelp-fusion',
+    name: 'Yelp Fusion API: отзывы о местных бизнесах',
+    siteUrl: 'https://www.yelp.com/developers',
+    sourceKind: 'review_site',
+    access: {
+      method: 'official_api',
+      endpoint: 'https://api.yelp.com/v3',
+      authentication: 'api_key',
+    },
+    terms: {
+      urls: ['https://terms.yelp.com/developers/api_terms/'],
+      summary:
+        'Отзывы о салонах красоты, барберах, спа и других местных бизнесах — боли клиентов вертикали «красота».',
+      conditions: [
+        'Без письменного согласия Yelp не подключать: коммерческое использование и анализ — только с ним',
+        'Хранить данные Yelp дольше 24 часов нельзя',
+        'Базу компаний и контакты из Yelp не берём (ADR-0028)',
+      ],
+    },
+    cost: 'Платная подписка с тарифами по числу запросов (раздел 8 условий)',
+    limits: { provider: 'По тарифу подписки', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: {
+      provided: [
+        'компании: название, адрес, категории, рейтинг',
+        'выдержки отзывов',
+        'имена и фото авторов',
+      ],
+      stored: [],
+    },
+    personalData: { risk: 'medium', notes: 'Авторы отзывов — люди с именами и фото; не собираем.' },
+    markets: ['US'],
+    languages: ['en'],
+    evidenceMarket: 'US',
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'needs_agreement',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота, США. API Terms (версия 22.09.2026): API — чтобы показывать Yelp Content на своём сайте; нельзя «use Yelp Content for any commercial purpose without the express written consent of Yelp»; анализ — «for non-commercial uses only»; хранить дольше 24 часов нельзя; обучать и дорабатывать AI на данных — только с письменного согласия. Договор не просим: для болей хватает открытых источников.',
+    },
+  },
+  {
+    key: 'tiktok-creative-center',
+    name: 'TikTok Creative Center: тренды',
+    siteUrl: 'https://ads.tiktok.com/business/creativecenter/',
+    sourceKind: 'search_trends',
+    access: {
+      method: 'manual',
+      endpoint: 'https://ads.tiktok.com/business/creativecenter/',
+      authentication: 'none',
+    },
+    terms: {
+      urls: ['https://www.tiktok.com/legal/page/us/terms-of-service/en'],
+      summary:
+        'Тренды TikTok: хэштеги, звуки, авторы и популярная реклама — стиль роликов вертикалей «красота» и «привычки здоровья».',
+      conditions: [
+        'Программой не собирать: только с письменного разрешения TikTok',
+        'Человек может смотреть тренды на сайте и записывать выводы своими словами (§2.20)',
+      ],
+    },
+    cost: 'Бесплатно на сайте; официального API нет',
+    limits: { provider: 'API нет: только сайт', minIntervalMinutes: 1_440, maxItemsPerRun: 50 },
+    dataFields: {
+      provided: ['хэштеги и звуки в тренде', 'авторы', 'популярная реклама'],
+      stored: [],
+    },
+    personalData: { risk: 'medium', notes: 'Авторы — люди с никами; не собираем.' },
+    markets: ['US', 'GB', 'CA', 'AU', 'IE', 'NZ'],
+    languages: ['en'],
+    defaultTrust: 'medium',
+    review: {
+      verdict: 'rejected',
+      checkedBy: 'Claude (source scout, D-026)',
+      checkedOn: '2026-12-28',
+      notes:
+        'Срез недели: красота, США. Тренды — только на сайте, открытого API для них не нашли; программой их можно взять только со страниц, а Terms of Service (США) запрещают «scrape, crawl, export or otherwise extract any data or content in any form, for any purpose, from the Platform using any automated system or software… except as approved in writing». Условия TikTok For Business открываются только после входа.',
     },
   },
 ];
