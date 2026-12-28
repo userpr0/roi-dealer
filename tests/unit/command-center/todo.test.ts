@@ -326,7 +326,10 @@ describe('the list of /todo (D-098)', () => {
     expect(view.text.length).toBeLessThanOrEqual(4_096);
     expect(view.text).toContain('2. ⏳ Google Workspace');
     expect(view.text).toContain('после: п. 1');
-    expect(view.text).toContain('ждёт: задание от Claude к 28.12');
+    const [first] = lines;
+    if (first === undefined) throw new Error('no items');
+    const waiting = { ...first, item: { ...first.item, waits: 'ответ сервиса' } };
+    expect(todoView([waiting]).text).toContain('ждёт: ответ сервиса');
     const buttons = view.keyboard.flat();
     expect(buttons.map((button) => button.text)).toEqual(
       OWNER_TODO_ITEMS.filter((item) => item.check === undefined).map((item) => `✅ ${item.short}`),

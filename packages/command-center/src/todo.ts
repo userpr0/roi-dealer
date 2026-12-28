@@ -119,18 +119,18 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   {
     key: 'lawyer',
     short: 'Юрист',
-    title: 'Юрист: договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
+    title:
+      'Юрист: отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
     blocks: 'сделки и найм',
     since: '2026-12-22',
-    waits: 'задание от Claude к 28.12',
   },
   {
     key: 'accountant',
     short: 'Бухгалтер',
-    title: 'Бухгалтер: налоги ФОП, учёт Payoneer, выплаты команде',
+    title:
+      'Бухгалтер: отправить вопросы (docs/legal/accountant-questions.md) — налоги ФОП, учёт Payoneer, выплаты команде',
     blocks: 'первые деньги',
     since: '2026-12-16',
-    waits: 'вопросы от Claude к 28.12',
   },
   {
     key: 'departments',
