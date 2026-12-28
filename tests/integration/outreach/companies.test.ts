@@ -170,6 +170,8 @@ describe('the company base from Overture (phase 44 part 1)', () => {
     expect(cleaningContact?.email).toBeUndefined();
 
     // Events and logs carry codes and counts, never a name, a site, a phone or an email.
+    // The phone pattern covers the fixtures in every format (555-0101, 5550101) but not
+    // a bare 555, which random ids in the payloads may hold.
     const rows = await db.sql<{ payload: unknown }[]>`
       select payload from events where aggregate_type = 'company'
     `;
@@ -177,7 +179,7 @@ describe('the company base from Overture (phase 44 part 1)', () => {
     const events = JSON.stringify(rows.map((row) => row.payload));
     const logs = JSON.stringify(records);
     for (const text of [events, logs]) {
-      expect(text).not.toMatch(/Fixture|roof-one|hvac-one|555|@/);
+      expect(text).not.toMatch(/Fixture|roof-one|hvac-one|555-?01\d\d|@/);
     }
   });
 
