@@ -83,6 +83,15 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-29',
   },
   {
+    key: 'site',
+    short: 'Сайт aizone.pro',
+    title:
+      'Сайт aizone.pro: подключить GitHub в Cloudflare Pages, проект aizone-site, домены aizone.pro и www (docs/deploy/aizone-site.md)',
+    blocks: 'сайт не открывается; заявки в гранты',
+    since: '2026-12-22',
+    check: 'site',
+  },
+  {
     key: 'mail-records',
     short: 'Записи почты',
     title:
@@ -93,13 +102,20 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['workspace'],
   },
   {
-    key: 'site',
-    short: 'Сайт aizone.pro',
+    key: 'first-team',
+    short: 'Ваши двое людей',
     title:
-      'Сайт aizone.pro: подключить GitHub в Cloudflare Pages, домены aizone.pro и www (docs/deploy/aizone-site.md)',
-    blocks: 'сайт не открывается; заявки в гранты',
+      'Написать Claude: кто из ваших двоих пишет письма, кто делает заказы, когда начнут (D-102)',
+    blocks: 'договоры, ящики, курс и доступы для них',
+    since: '2026-12-29',
+  },
+  {
+    key: 'lawyer',
+    short: 'Юрист',
+    title:
+      'Юрист: до 31 декабря отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
+    blocks: 'сделки и найм',
     since: '2026-12-22',
-    check: 'site',
   },
   {
     key: 'upwork',
@@ -141,14 +157,6 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     title: 'Payoneer: выставить себе счёт на $1 и посмотреть, что видит клиент',
     blocks: 'оплата первых клиентов',
     since: '2026-12-16',
-  },
-  {
-    key: 'lawyer',
-    short: 'Юрист',
-    title:
-      'Юрист: отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
-    blocks: 'сделки и найм',
-    since: '2026-12-22',
   },
   {
     key: 'accountant',

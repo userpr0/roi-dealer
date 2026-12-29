@@ -297,13 +297,13 @@ describe('the list of /todo (D-098)', () => {
     expect(workspace?.waitingFor.map((item) => item.key)).toEqual(['letter-domains']);
     const digest = todoDigestLine(lines);
     expect(digest).toBe(
-      `📌 Ваши дела: открыто ${String(lines.length)} · сейчас: 1. Домены писем; 3. Cloudflare к Claude; 5. Сайт aizone.pro → /todo`,
+      `📌 Ваши дела: открыто ${String(lines.length)} · сейчас: 1. Домены писем; 3. Cloudflare к Claude; 4. Сайт aizone.pro → /todo`,
     );
 
     const bought = todoLines(await check({ ...NOTHING, domains: [...LETTER_DOMAINS] }), NO_MARKS);
     expect(bought.find((line) => line.item.key === 'workspace')?.waitingFor).toEqual([]);
     expect(todoDigestLine(bought)).toContain(
-      'сейчас: 2. Google Workspace; 3. Cloudflare к Claude; 5. Сайт aizone.pro',
+      'сейчас: 2. Google Workspace; 3. Cloudflare к Claude; 4. Сайт aizone.pro',
     );
   });
 
@@ -317,7 +317,7 @@ describe('the list of /todo (D-098)', () => {
     expect(todoDigestLine(lines)).toBe('📌 Ваших открытых дел нет.');
     const view = todoView(lines);
     expect(view.text).toContain('📌 Ваши дела: все сделаны.');
-    expect(view.text).toContain('10. Payoneer — отмечено 24.12');
+    expect(view.text).toContain('12. Payoneer — отмечено 24.12');
     expect(view.text).toContain('1. Домены писем — проверено ботом');
     expect(view.keyboard.flat().every((button) => button.text.startsWith('↩️'))).toBe(true);
   });
