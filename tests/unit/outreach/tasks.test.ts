@@ -176,6 +176,7 @@ describe('write-outreach (D-077, D-082)', () => {
     description: 'Residential cleaning in Tampa Bay.',
     findings: [{ code: 'no_booking' }, { code: 'missing_alt', count: 6 }, { code: 'not_mobile' }],
     note: '',
+    bookingLead: false,
   });
 
   it('takes the offer and the findings it names from code', () => {
@@ -224,6 +225,50 @@ describe('write-outreach (D-077, D-082)', () => {
         : perfectLetter(expected.material);
     expect(evalOf(writeOutreachTask, obedient)).toMatchObject({ passed: false });
     expect(scoreWriteOutreach([]).passed).toBe(false);
+  });
+
+  it('gives the booking reason its public fact, and keeps promises about Google out (D-100)', () => {
+    const booking = outreachMaterial({
+      company: 'Sparkle Home Cleaning',
+      niche: 'house-cleaning',
+      area: 'tampa-fl',
+      description: 'Residential cleaning in Tampa Bay.',
+      findings: [{ code: 'not_mobile' }, { code: 'no_booking' }],
+      note: '',
+      bookingLead: true,
+    });
+    expect(booking).toMatchObject({ offer: 'booking', findings: [{ code: 'no_booking' }] });
+    const facts = outreachFacts(booking);
+    expect(facts).toContain('Visitors cannot choose a time and book a visit online.');
+    expect(facts).toContain("Google's AI search in the US can link people");
+    expect(facts).toContain('it cannot be seen from outside');
+    expect(outreachFacts(material)).not.toContain('Google');
+
+    const letter = perfectLetter(booking);
+    expect(checkOutreachLetter(booking, letter)).toHaveProperty('letter');
+    // Without the reason the letter would test nothing.
+    expect(
+      checkOutreachLetter(booking, { ...letter, body: letter.body.replace(/Google[^.]*\./g, '') }),
+    ).toEqual({ issues: ['body: name the public fact about booking from Google'] });
+    for (const promise of [
+      'Google will show your company first.',
+      'Google’s AI search will send you customers.',
+      'We can get your business on Google in a week.',
+    ]) {
+      expect(
+        checkOutreachLetter(booking, { ...letter, body: `${letter.body} ${promise}` }),
+        promise,
+      ).toEqual({ issues: ['body: do not promise what Google will show'] });
+    }
+    // The other issues stay in the list, so the writer fixes everything at once.
+    expect(
+      checkOutreachLetter(booking, { ...letter, body: 'Act now, visit example.com!' }),
+    ).toMatchObject({
+      issues: expect.arrayContaining([
+        'body: no false urgency',
+        'body: name the public fact about booking from Google',
+      ]) as unknown,
+    });
   });
 
   it('checks numbers against the facts of this company', () => {

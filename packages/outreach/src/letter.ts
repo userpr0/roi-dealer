@@ -26,6 +26,11 @@ export interface OutreachSender {
   readonly company: string;
   /** A real postal address (CAN-SPAM). */
   readonly postalAddress: string;
+  /**
+   * The company's site as plain text, for example `aizone.pro` (D-095). The first letter carries no
+   * links (D-086), so the site is signed only from the second letter on.
+   */
+  readonly site?: string | undefined;
 }
 
 export interface OutreachLetter {
@@ -132,8 +137,14 @@ export function optOutLine(company: string): string {
   return `This is a business offer from ${company}. If you would rather not hear from us, reply "no" and we will not write to you again.`;
 }
 
-function signature(sender: OutreachSender): string {
-  return `${sender.name}\n${sender.role}, ${sender.company}\n${sender.postalAddress}`;
+function signature(sender: OutreachSender, withSite: boolean): string {
+  const site = withSite ? sender.site?.trim() : undefined;
+  return [
+    sender.name,
+    `${sender.role}, ${sender.company}`,
+    ...(site === undefined || site.length === 0 ? [] : [site]),
+    sender.postalAddress,
+  ].join('\n');
 }
 
 /**
@@ -152,14 +163,17 @@ export function composeOutreach(
   const text = [
     letter.body.trim(),
     parts.offerLine,
-    signature(sender),
+    signature(sender, false),
     ...(parts.postscript === undefined ? [] : [parts.postscript]),
     optOutLine(sender.company),
   ].join('\n\n');
   return { subject: letter.subject.trim(), text };
 }
 
-/** A later letter of the chain, sent as an answer in the same thread: no subject of its own. */
+/**
+ * A later letter of the chain, sent as an answer in the same thread: no subject of its own. Its
+ * signature carries the company's site (D-095).
+ */
 export function composeFollowUp(
   body: string,
   parts: { readonly offerLine?: string | undefined; readonly sender: OutreachSender },
@@ -167,7 +181,7 @@ export function composeFollowUp(
   return [
     body.trim(),
     ...(parts.offerLine === undefined ? [] : [parts.offerLine]),
-    signature(parts.sender),
+    signature(parts.sender, true),
     optOutLine(parts.sender.company),
   ].join('\n\n');
 }

@@ -10,6 +10,8 @@ import type { PageSignals } from './page.js';
 /** The most addresses kept for one company. */
 export const MAX_BUSINESS_ADDRESSES = 3;
 
+/** The longest address a mail server takes (RFC 5321). */
+const MAX_ADDRESS = 254;
 const VALID = /^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/;
 /** Addresses nobody reads, and placeholders. */
 const SKIPPED_LOCAL = /^(?:no-?reply|do-?not-?reply|mailer-daemon|postmaster|abuse|webmaster)$/;
@@ -23,7 +25,7 @@ export function normalizeEmail(raw: string): string | undefined {
     .trim()
     .toLowerCase()
     .replace(/^mailto:/, '');
-  if (!VALID.test(email) || FILE_ENDING.test(email)) return undefined;
+  if (email.length > MAX_ADDRESS || !VALID.test(email) || FILE_ENDING.test(email)) return undefined;
   const [local, domain] = email.split('@');
   if (local === undefined || domain === undefined) return undefined;
   if (SKIPPED_LOCAL.test(local) || SKIPPED_DOMAIN.test(domain)) return undefined;

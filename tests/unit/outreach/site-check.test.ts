@@ -4,6 +4,7 @@ import {
   businessAddresses,
   normalizeEmail,
   siteFindings,
+  siteText,
   type PageSignals,
 } from '@roi-dealer/outreach';
 
@@ -70,10 +71,148 @@ describe('analyzePage', () => {
     expect(page.hiddenEmail).toBe(true);
   });
 
+  it('sees every common way to book online, so a letter never says there is none (D-100)', () => {
+    const books = (html: string) => analyzePage(html).booking;
+    for (const words of [
+      'Book now',
+      'Book Online →',
+      'Booking',
+      'Book your cleaning today!',
+      'Schedule Service',
+      'Schedule a free estimate',
+      'Click here to schedule',
+      'Online scheduling',
+      'Request an appointment',
+      'Get an instant quote',
+    ]) {
+      expect(books(`<a class="btn" href="/go">${words}</a>`), words).toBe(true);
+      expect(books(`<button type="button"><span>${words}</span></button>`), words).toBe(true);
+      expect(books(`<form><input type="submit" value="${words}"></form>`), words).toBe(true);
+    }
+    for (const words of [
+      'Bookkeeping',
+      'Schedule of fees',
+      'Get a free estimate',
+      'Request a quote',
+      'Contact us',
+      `Schedule ${'a long story about our work '.repeat(5)}`,
+    ]) {
+      expect(books(`<a href="/go">${words}</a><button>${words}</button>`), words).toBe(false);
+    }
+    for (const url of [
+      'https://embed.scheduleengine.net/schedule-engine-v2.js',
+      'https://online-booking.workiz.com/?ac=1',
+      'https://www.thumbtack.com/fl/tampa/house-cleaning/sunny',
+      'https://www.angi.com/companylist/us/fl/tampa/sunny.htm',
+      'https://calendar.google.com/calendar/u/0/appointments/AcZssZ1',
+      'https://cal.com/sunny/visit',
+    ]) {
+      expect(books(`<a href="${url}">Our page</a>`), url).toBe(true);
+      expect(books(`<script src="${url}"></script>`), url).toBe(true);
+    }
+    for (const path of [
+      '/book',
+      '/book-online/',
+      '/booking.html',
+      'https://a.com/schedule-service',
+    ]) {
+      expect(books(`<a href="${path}">Start here</a>`), path).toBe(true);
+    }
+    for (const path of ['/bookkeeping', '/our-books', '/schedule-of-fees', '/x']) {
+      expect(books(`<a href="${path}">Our page</a><script src="/app.js"></script>`), path).toBe(
+        false,
+      );
+    }
+  });
+
+  it('reads the page the way a browser shows it', () => {
+    const page = analyzePage(
+      [
+        '<title>Roof One</title>',
+        // «>» inside a quoted value does not end the tag.
+        '<a href="/contact" data-label="<b>Contact</b> > us">Write to us</a>',
+        // A tracking pixel nobody sees is no image without a description.
+        '<noscript><img src="https://pixel.example/p.gif"></noscript>',
+        '<template><input name="hidden"></template>',
+        '<script>document.write("<img src=1><a href=\'mailto:x@roof.example\'>x</a>")</script>',
+        '<!--[if IE]><img src="old.gif"><![endif]--><!-->Shown<!-- hidden -->',
+        '<img src="a.jpg" alt="New roof">',
+      ].join('\n'),
+    );
+    expect(page.images).toBe(1);
+    expect(page.imagesWithoutAlt).toBe(0);
+    expect(page.fields).toBe(0);
+    expect(page.emails).toEqual([]);
+    expect(page.contactLinks).toEqual(['/contact']);
+    expect(siteText('<p title="a > b">One</p><style>p{}</style ><!-- no --><p>Two<br>Three')).toBe(
+      'One Two Three',
+    );
+  });
+
   it('notices a request not to send offers', () => {
     expect(analyzePage('<p>No solicitations, please.</p>').noSolicitation).toBe(true);
     expect(analyzePage('<p>We do not accept marketing offers.</p>').noSolicitation).toBe(true);
     expect(analyzePage('<p>Solicitation of donations welcome</p>').noSolicitation).toBe(false);
+  });
+});
+
+describe('odd and hostile pages (ADR-0028: the robot reads anyone’s text)', () => {
+  it('reads wrong entities, percent signs and unclosed tags without failing', () => {
+    const page = analyzePage(
+      [
+        '<p>&#99999999999; &#xFFFFFFFF; &#0; &#55357; Caf&#233; &#x2014; open</p>',
+        '<a href="mailto:100%@roof.example">Write</a>',
+        '<a href="mailto:Office%40Roof.example?subject=100%">Write</a>',
+        '<a href="mailto:%zz">Write</a>',
+        `<a href="mailto:${'x'.repeat(300)}@roof.example">Write</a>`,
+        '<form><label>Name <input name="name"></label><input name="phone"></form>',
+        '<label>Not closed <input name="city">',
+        '<title>Roof One</title><script>var a = 1;',
+        '<!-- not closed',
+      ].join('\n'),
+    );
+    expect(page.emails).toEqual(['100%@roof.example', 'office@roof.example']);
+    expect(page.title).toBe(true);
+    expect(page.fields).toBe(3);
+    expect(page.unlabeledFields).toBe(2);
+    expect(page.contactForm).toBe(true);
+    expect(siteText('<p>&#99999999999;Caf&#233;&#55357; open</p>')).toBe('Café open');
+    expect(normalizeEmail(`${'x'.repeat(250)}@roof.example`)).toBeUndefined();
+  });
+
+  it('reads a hostile page in linear time', () => {
+    const size = 300_000;
+    const fill = (piece: string) => piece.repeat(Math.ceil(size / piece.length));
+    // With patterns that scan to the end from every tag each of these took minutes.
+    for (const html of [
+      fill('<a>'),
+      fill('<a href="/contact">contact'),
+      fill('<button>'),
+      fill('<label>'),
+      fill('<label></label><input>'),
+      fill('<form>'),
+      fill('<title>'),
+      fill('<script>'),
+      fill('<!--'),
+      fill('<'),
+      fill('</a '),
+      fill('a'),
+      fill('a.'),
+      fill('a@'),
+      fill('a at '),
+      fill('&#'),
+      fill('<!'),
+      fill('<a href="'),
+      fill("<a x='1' y="),
+      fill('<p a="b">'),
+      fill(' '),
+      `<a>${fill('.')}a</a>`,
+    ]) {
+      const started = performance.now();
+      analyzePage(html);
+      siteText(html);
+      expect(performance.now() - started, html.slice(0, 20)).toBeLessThan(5_000);
+    }
   });
 });
 

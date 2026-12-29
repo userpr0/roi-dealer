@@ -111,7 +111,8 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
   it('gives each seller only their own queue, later steps first', async () => {
     const [a, b, c] = [await addCompany('q-1'), await addCompany('q-2'), await addCompany('q-3')];
     await draft(a, MEMBER, { score: 5 });
-    await draft(b, MEMBER, { score: 20 });
+    // The booking reason (D-100) is a kind of offer like the others.
+    await draft(b, MEMBER, { score: 20, offerKind: 'booking' });
     await draft(c, SECOND);
     const sent = await draft(await addCompany('q-4'), MEMBER);
     await draft((await db.repositories.companies.getById(sent.companyId)) as Company, MEMBER, {
@@ -285,7 +286,11 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
   async function checked(
     record: string,
     contact: { readonly email?: string; readonly description?: SiteDescription } = {},
-    check: { readonly niche?: OutreachNicheKey; readonly findings?: readonly SiteFinding[] } = {},
+    check: {
+      readonly niche?: OutreachNicheKey;
+      readonly findings?: readonly SiteFinding[];
+      readonly robotVersion?: string;
+    } = {},
   ): Promise<Company> {
     const company = await addCompany(record, check.niche);
     await db.companies.saveContact(
@@ -303,7 +308,7 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
       {
         companyId: company.id,
         checkedAt: time(0),
-        robotVersion: '1.0',
+        robotVersion: check.robotVersion ?? '1.1',
         pages: 1,
         findings: check.findings ?? [{ code: 'no_https' }, { code: 'missing_alt', count: 4 }],
       },
@@ -356,7 +361,10 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
       time(0),
     );
 
-    const candidates = await db.outreach.draftCandidates({ agent: WRITER, perNiche: 50 }, AGENT);
+    const candidates = await db.outreach.draftCandidates(
+      { agent: WRITER, perNiche: 50, robotVersion: '1.1' },
+      AGENT,
+    );
     expect(candidates.map((item) => item.companyId)).toEqual([good.id, twinOld.id]);
     expect(candidates[0]).toEqual({
       companyId: good.id,
@@ -372,13 +380,16 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
     expect(JSON.stringify(candidates)).not.toMatch(/@|https?:/);
     // Another agent has not worked on that version.
     expect(
-      (await db.outreach.draftCandidates({ agent: 'other-writer', perNiche: 50 }, AGENT)).map(
-        (item) => item.companyId,
-      ),
+      (
+        await db.outreach.draftCandidates(
+          { agent: 'other-writer', perNiche: 50, robotVersion: '1.1' },
+          AGENT,
+        )
+      ).map((item) => item.companyId),
     ).toContain(worked.id);
     // A member drafts too; an integration does not.
     await expect(
-      db.outreach.draftCandidates({ agent: WRITER, perNiche: 50 }, OPEN_DATA),
+      db.outreach.draftCandidates({ agent: WRITER, perNiche: 50, robotVersion: '1.1' }, OPEN_DATA),
     ).rejects.toMatchObject({ code: 'permission_denied' });
   });
 
@@ -398,18 +409,55 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
       { email: 'office@rank-sound.example' },
       { niche: 'house-cleaning', findings: [] },
     );
-    const top = await db.outreach.draftCandidates({ agent: 'rank-writer', perNiche: 1 }, AGENT);
+    const top = await db.outreach.draftCandidates(
+      { agent: 'rank-writer', perNiche: 1, robotVersion: '1.1' },
+      AGENT,
+    );
     // One per niche: the heaviest of hvac although it is newer; the only one of house cleaning.
     expect(top.filter((item) => item.niche !== 'roofing').map((item) => item.companyId)).toEqual([
       sound.id,
       noSite.id,
     ]);
     expect(top.filter((item) => item.niche === 'roofing')).toHaveLength(1);
-    const all = await db.outreach.draftCandidates({ agent: 'rank-writer', perNiche: 50 }, AGENT);
+    const all = await db.outreach.draftCandidates(
+      { agent: 'rank-writer', perNiche: 50, robotVersion: '1.1' },
+      AGENT,
+    );
     expect(all.filter((item) => item.niche === 'hvac').map((item) => item.companyId)).toEqual([
       noSite.id,
       minor.id,
     ]);
+  });
+
+  it('takes a working site only when a robot of the asked version or later read it (D-100)', async () => {
+    const readBy = (record: string, robotVersion: string, code: SiteFinding['code']) =>
+      checked(
+        record,
+        { email: `office@${record}.example` },
+        { niche: 'house-cleaning', findings: [{ code }], robotVersion },
+      );
+    await readBy('read-old', '1.0', 'no_booking');
+    const now = await readBy('read-now', '1.1', 'no_booking');
+    const later = await readBy('read-later', '1.10', 'no_booking');
+    // Nothing on a site was read here, so any version is right.
+    const noSite = await readBy('read-no-site', '1.0', 'no_site');
+    const gone = await readBy('read-gone', '1.0', 'unreachable');
+    const offered = async (robotVersion: string) =>
+      (
+        await db.outreach.draftCandidates(
+          { agent: 'version-writer', perNiche: 50, robotVersion },
+          AGENT,
+        )
+      )
+        .map((item) => item.companyId)
+        .filter((id) => [now, later, noSite, gone].some((company) => company.id === id));
+    expect((await offered('1.1')).sort()).toEqual([now.id, later.id, noSite.id, gone.id].sort());
+    expect((await offered('1.2')).sort()).toEqual([later.id, noSite.id, gone.id].sort());
+    const all = await db.outreach.draftCandidates(
+      { agent: 'version-writer', perNiche: 50, robotVersion: '1.1' },
+      AGENT,
+    );
+    expect(all.some((item) => item.business === 'Fixture read-old')).toBe(false);
   });
 
   it('counts a seller’s waiting drafts and the replies of first letters by niche and template', async () => {

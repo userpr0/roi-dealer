@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isPrivateAddress, siteRobotUserAgent, SITE_CHECK_ACCESS } from '@roi-dealer/outreach';
+import {
+  isPrivateAddress,
+  SITE_CHECK_ACCESS,
+  SITE_ROBOT_VERSION,
+  siteRobotUserAgent,
+} from '@roi-dealer/outreach';
 import { newPrincipalSchema } from '@roi-dealer/domain';
 
 describe('the site robot never reaches into a private network (phase 44)', () => {
@@ -35,7 +40,7 @@ describe('the site robot never reaches into a private network (phase 44)', () =>
 
   it('names itself with a link to its page and asks the owner for its access', () => {
     expect(siteRobotUserAgent('https://api.example.com/robot')).toBe(
-      'ROIDealerSiteCheck/1.0 (+https://api.example.com/robot)',
+      `ROIDealerSiteCheck/${SITE_ROBOT_VERSION} (+https://api.example.com/robot)`,
     );
     expect(newPrincipalSchema.safeParse(SITE_CHECK_ACCESS).success).toBe(true);
     expect(SITE_CHECK_ACCESS.actor).toEqual({ type: 'integration', id: 'robot:site-check' });

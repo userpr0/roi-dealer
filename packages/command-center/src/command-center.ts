@@ -10,6 +10,7 @@ import type {
   PhotoHandlerDefinition,
 } from '@roi-dealer/telegram';
 import type { Permission } from '@roi-dealer/policies';
+import { systemResolveMx, type ResolveMx } from '@roi-dealer/outreach';
 import {
   ACCESS_PREFIX,
   createAccessAudit,
@@ -40,6 +41,7 @@ import { createModelsFlow, MODELS_PREFIX } from './models.js';
 import { createWatchlistFlow, WATCHLIST_PREFIX } from './watchlist.js';
 import { createSeekFlow, SEEK_PREFIX } from './seek.js';
 import { createModulesFlow, MODULES_PREFIX } from './modules.js';
+import { createTodoFlow, OFFLINE_TODO_PROBES, TODO_PREFIX, type TodoProbes } from './todo.js';
 import { radarText } from './radar.js';
 import { createLibraryFlow, LIBRARY_PREFIX } from './library.js';
 import { createPropertyFlow, PROPERTY_PREFIX } from './properties.js';
@@ -57,6 +59,7 @@ import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
+import { createOutreachQueueFlow, OUTREACH_QUEUE_PREFIX } from './outreach-queue.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
 import { opportunitiesText } from './opportunities.js';
@@ -97,6 +100,13 @@ export interface CommandCenterOptions {
   readonly cardIntervalMs?: number | undefined;
   /** The api's public address (`PUBLIC_API_URL`): preview links of landings (PHASE 19a). */
   readonly publicApiUrl?: string | undefined;
+  /** The DNS lookup of companies' mail servers for the letters' queue; default: the system's DNS. */
+  readonly resolveMx?: ResolveMx | undefined;
+  /**
+   * The lookups of /todo's checks (D-098): the bot passes `systemTodoProbes()`. Without them every
+   * outside check answers «could not check», so tests never reach the network.
+   */
+  readonly todoProbes?: TodoProbes | undefined;
   /** Where the services run (D-029, D-032): the watchdog's hints name its steps. */
   readonly hosting?: Hosting | undefined;
   /**
@@ -118,7 +128,7 @@ export interface CommandCenter {
   /**
    * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
    * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
-   * /stats, /review, /agents, /sources, /companies
+   * /stats, /review, /agents, /sources, /companies, /queue, /edit, /mailbox, /signature
    */
   readonly commands: readonly BotCommandDefinition[];
   readonly callbacks: readonly CallbackHandlerDefinition[];
@@ -152,6 +162,7 @@ export function ownerActor(telegramUserId: number): Actor {
 
 const DESCRIPTIONS = {
   decisions: 'Решения, которые ждут вас',
+  todo: 'Ваши открытые дела: что сделано, что ждёт',
   stop: 'Стоп-кран: остановить автоматизации',
   resume: 'Возобновить автоматизации',
   journal: 'Журнал изменений: день, неделя, месяц',
@@ -197,6 +208,10 @@ const DESCRIPTIONS = {
   forget: 'Удалить почту человека по его просьбе',
   checkout: 'Ссылка на оплату предзаказа (Lemon Squeezy)',
   companies: 'База писем: компании, проверки сайтов, находки',
+  queue: 'Очередь писем: следующее письмо, адрес, отправка',
+  edit: 'Изменить текст письма из очереди',
+  mailbox: 'Ящики для писем: место на сегодня, добавить, пауза',
+  signature: 'Подпись писем: имя, должность, адрес, сайт',
 } as const;
 
 const NO_PERMISSION_TEXT = '⛔ Нет прав на это действие.';
@@ -225,6 +240,7 @@ function withoutDatabase(): Pick<
       WATCHLIST_PREFIX,
       SEEK_PREFIX,
       MODULES_PREFIX,
+      TODO_PREFIX,
       LIBRARY_PREFIX,
       PROPERTY_PREFIX,
       PORTFOLIO_PREFIX,
@@ -234,6 +250,7 @@ function withoutDatabase(): Pick<
       FORGET_PREFIX,
       CHECKOUT_PREFIX,
       COMPANIES_PREFIX,
+      OUTREACH_QUEUE_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -290,7 +307,29 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   const forget = createForgetFlow(deps);
   const checkouts = createCheckoutFlow(deps);
   const companyFlow = createCompaniesFlow(deps);
+  const letterQueue = createOutreachQueueFlow({
+    database,
+    now,
+    seller: ownerActor,
+    resolveMx: options.resolveMx ?? systemResolveMx(),
+  });
+  const todo = createTodoFlow({
+    database,
+    now,
+    owner: ownerActor,
+    probes: options.todoProbes ?? OFFLINE_TODO_PROBES,
+  });
   const audit = createAccessAudit({ database, logger, now, owner: ownerActor });
+
+  /** The digest's line of the owner's open items (D-098); a failed check never stops the digest. */
+  async function todoLine(): Promise<string | undefined> {
+    try {
+      return await todo.digestLine();
+    } catch (error) {
+      logger.warn('open items not checked for the digest', { error });
+      return undefined;
+    }
+  }
 
   /** Checks the permission and records the use before running the handler. */
   function command(
@@ -354,8 +393,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
             nowMs(),
             options.deliverDigest,
             options.deliverCard,
+            await todoLine(),
           )
-        : await sendDailyDigest(database, date, nowMs(), options.deliverDigest);
+        : await sendDailyDigest(database, date, nowMs(), options.deliverDigest, await todoLine());
       logger.info('daily digest', { date, outcome, correlation_id: `digest-${date}` });
     },
   });
@@ -416,12 +456,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         );
         await sendOpportunityCards(deps, queue, reply);
       }),
+      command('todo', 'todo.manage', todo.todo),
       command('stop', 'system.control', killSwitch.stop),
       command('resume', 'system.control', killSwitch.resume),
       journal('journal'),
       journal('history'),
       command('digest', 'digest.read', async (context) =>
-        context.reply(await buildDigest(database, nowMs())),
+        context.reply(await buildDigest(database, nowMs(), await todoLine())),
       ),
       command('access', 'access.read', (context) =>
         sendAccessOverview(deps, (text, keyboard) => context.reply(text, keyboard)),
@@ -504,6 +545,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('forget', 'lead.manage', forget.forget),
       command('checkout', 'experiment.write', checkouts.checkout),
       command('companies', 'company.write', companyFlow.companies),
+      command('queue', 'outreach.work', letterQueue.queue),
+      command('edit', 'outreach.work', letterQueue.edit),
+      command('mailbox', 'outreach.work', letterQueue.mailbox),
+      command('signature', 'outreach.work', letterQueue.signature),
     ],
     callbacks: [
       button(APPROVAL_PREFIX, 'approval.update', (context) => handleApprovalButton(deps, context)),
@@ -525,6 +570,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(WATCHLIST_PREFIX, 'decision.record', watch.handleButton),
       button(SEEK_PREFIX, 'research.write', seeker.handleButton),
       button(MODULES_PREFIX, 'system.control', moduleFlow.handleButton),
+      button(TODO_PREFIX, 'todo.manage', todo.handleButton),
       button(LIBRARY_PREFIX, 'research.write', libraryFlow.handleButton),
       button(PROPERTY_PREFIX, 'property.manage', propertyFlow.handleButton),
       button(PORTFOLIO_PREFIX, 'decision.record', (context) =>
@@ -538,6 +584,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(FORGET_PREFIX, 'lead.manage', forget.handleButton),
       button(CHECKOUT_PREFIX, 'experiment.write', checkouts.handleButton),
       button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
+      button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),

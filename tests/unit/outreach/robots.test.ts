@@ -48,6 +48,21 @@ describe('robots.txt (RFC 9309)', () => {
     expect(robotsAllows(rules, TOKEN, '/contact-us')).toBe(true);
   });
 
+  it('matches the parts between wildcards in order, and quickly whatever the file says', () => {
+    const allowed = (rule: string, path: string) =>
+      robotsAllows(parseRobots(`User-agent: *\nDisallow: ${rule}`), TOKEN, path);
+    expect(allowed('/a*b*c$', '/a1b2c')).toBe(false);
+    expect(allowed('/a*b*c$', '/a1b2cd')).toBe(true);
+    expect(allowed('/a*b*c$', '/a1c2b')).toBe(true);
+    expect(allowed('/ab*bc$', '/abc')).toBe(true);
+    expect(allowed('/contact$', '/contact')).toBe(false);
+    expect(allowed('/contact$', '/contact-us')).toBe(true);
+    expect(allowed('*', '/anything')).toBe(false);
+    const started = performance.now();
+    expect(allowed(`/${'*a'.repeat(5_000)}*x$`, `/${'a'.repeat(10_000)}`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it('puts consecutive User-agent lines into one group', () => {
     const rules = parseRobots(
       ['User-agent: a', 'User-agent: roidealersitecheck', 'Disallow: /'].join('\n'),

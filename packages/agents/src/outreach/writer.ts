@@ -8,6 +8,7 @@ import type {
 import {
   draftLetter,
   introVariant,
+  leadsWithBooking,
   moveCompany,
   outreachAreaKey,
   outreachLetterIdSchema,
@@ -22,6 +23,7 @@ import {
   checkOutreachLetter,
   draftPlan,
   FIRST_LETTER_TEMPLATE,
+  LETTER_ROBOT_VERSION,
   OUTREACH_PLANNER,
   outreachMaterial,
   rankCandidates,
@@ -135,6 +137,7 @@ function materialOf(candidate: DraftCandidate): OutreachMaterial | undefined {
     description: candidate.description ?? '',
     findings: candidate.findings,
     note: '',
+    bookingLead: leadsWithBooking(candidate.code),
   });
 }
 
@@ -256,7 +259,11 @@ export function outreachWriterAgent(
       const rooms = plan.sellers.map((room) => ({ seller: room.seller, left: room.wanted }));
       if (rooms.length === 0) return { outcome: 'idle', processed: 0 };
       const candidates = await database.outreach.draftCandidates(
-        { agent: OUTREACH_WRITER.id, perNiche: CANDIDATES_PER_NICHE },
+        {
+          agent: OUTREACH_WRITER.id,
+          perNiche: CANDIDATES_PER_NICHE,
+          robotVersion: LETTER_ROBOT_VERSION,
+        },
         OUTREACH_WRITER,
       );
       if (candidates.length === 0) return { outcome: 'idle', processed: 0 };

@@ -1,4 +1,4 @@
-import { createCommandCenter } from '@roi-dealer/command-center';
+import { createCommandCenter, systemTodoProbes } from '@roi-dealer/command-center';
 import {
   createDatabase,
   createDatabaseHealthCheck,
@@ -77,6 +77,8 @@ async function main(): Promise<void> {
     deliverCard: (text, keyboard) => client.sendMessage({ chatId: ownerUserId, text, keyboard }),
     cardIntervalMs: config.DECISION_CARDS_INTERVAL_MS,
     publicApiUrl: config.PUBLIC_API_URL,
+    // /todo checks the letter domains, the mail records, the site and the repository (D-098).
+    todoProbes: systemTodoProbes(),
     hosting:
       config.RAILWAY_ENVIRONMENT_ID !== undefined || config.RAILWAY_GIT_COMMIT_SHA !== undefined
         ? 'railway'

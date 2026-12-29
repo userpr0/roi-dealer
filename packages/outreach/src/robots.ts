@@ -58,14 +58,26 @@ export function parseRobots(text: string): RobotsRules {
   return { groups };
 }
 
+/**
+ * Whether a rule's pattern matches the path: the parts between `*` one after another, each at its
+ * first place. No regular expression: a robots.txt is anyone's text, and many `*` in one could
+ * hold the robot.
+ */
 function patternMatches(pattern: string, path: string): boolean {
   const anchored = pattern.endsWith('$');
-  const body = anchored ? pattern.slice(0, -1) : pattern;
-  const expression = body
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${expression}${anchored ? '$' : ''}`).test(path);
+  const [first = '', ...rest] = (anchored ? pattern.slice(0, -1) : pattern).split('*');
+  if (!path.startsWith(first)) return false;
+  const last = anchored ? rest.pop() : undefined;
+  let at = first.length;
+  for (const part of rest) {
+    const found = path.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  if (!anchored) return true;
+  // Without a `*` the whole path is the pattern; with one, the last part ends the path.
+  if (last === undefined) return at === path.length;
+  return path.length - last.length >= at && path.endsWith(last);
 }
 
 /** Whether a robot with this product token may read the path (with its query string). */

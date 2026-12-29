@@ -71,6 +71,16 @@ Markets: the US first, then the English-speaking Tier-1 markets (D-008).
    - `review.checkedOn` — today.
 6. **Never** add an unofficial API, a scraper, a proxy to get around limits or several accounts (§2.21).
 
+## Radar of changes (D-100)
+
+The owner took a Monday radar on 2026-12-29: notice a change like booking from Google's AI search within a week, not two months. It is part of the weekly run, no schedule of its own.
+
+1. Look at what changed since the last report: Google (Search, AI Mode, Business Profile), Upwork and Jobber rules and prices, the rules of the five social networks, US laws on AI and email, competitors' prices for local businesses, new models of our providers.
+2. Read the official text or the company's own page; a blog or a search result is only a pointer to it.
+3. Write at most 5 lines in the report's section «Радар перемен»: что случилось (дата, ссылка) → сколько это даёт или отнимает → **делаем**, **следим** или **мимо**. Nothing changed — say so in one line. Never fill the list for its own sake.
+4. «Делаем» is a proposal of a test, not a start: up to 14 days, up to $50, up to 10 hours, with the number at which it goes on. The owner decides.
+5. A fact on the site or in the letters that has gone out of date — above all the booking links of Google's AI Mode (`GOOGLE_BOOKING_FACTS` in `@roi-dealer/outreach`, `sites/aizone/booking.html`) — is corrected in the same PR.
+
 ## Connectors
 
 - Write a connector only for an entry with verdict `allowed`, following CLAUDE.md «Evidence (PHASE 05)»: `collectEvidence`, `redactPersonalData`, a local fake in `tests/support/fake-*.ts`, tests.
@@ -85,7 +95,8 @@ Markets: the US first, then the English-speaking Tier-1 markets (D-008).
    - отложено без записи в каталог: кандидаты без роли или вне рынков D-008, с причиной;
    - что подключено;
    - что нужно от владельца: регистрации, ключи, переменные Railway;
-   - домены для доступа: hosts the environment still blocks.
+   - домены для доступа: hosts the environment still blocks;
+   - радар перемен: at most 5 lines.
 3. Run `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`.
 4. Commit on the session's branch with the repository's commit rules, push, open a PR. Merge it after CI is green: the owner's gate is the access request each new source sends to `/decisions`.
-5. Tell the owner in Russian, in a few lines: new allowed sources, what they must register for, which domains to open.
+5. Tell the owner in Russian, in a few lines: the radar first, then new allowed sources, what they must register for, which domains to open.

@@ -29,6 +29,7 @@
     "@roi-dealer/media": "workspace:*",
     "@roi-dealer/modules": "workspace:*",
     "@roi-dealer/observability": "workspace:*",
+    "@roi-dealer/outreach": "workspace:*",
     "@roi-dealer/policies": "workspace:*",
     "@roi-dealer/rewards": "workspace:*",
     "@roi-dealer/shared": "workspace:*",

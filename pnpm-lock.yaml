@@ -354,6 +354,9 @@ importers:
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:../observability
+      '@roi-dealer/outreach':
+        specifier: workspace:*
+        version: link:../outreach
       '@roi-dealer/policies':
         specifier: workspace:*
         version: link:../policies

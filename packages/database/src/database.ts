@@ -19,6 +19,7 @@ import { createPortfolioQueries, type PortfolioQueries } from './portfolio.js';
 import { createModelQueries, type ModelQueries } from './models.js';
 import { createWatchlistQueries, type WatchlistQueries } from './watchlist.js';
 import { createSeekQueries, type SeekQueries } from './seek.js';
+import { createTodoQueries, type TodoQueries } from './todo.js';
 import { createLibraryQueries, type LibraryQueries } from './library.js';
 import { createPropertyQueries, type PropertyQueries } from './properties.js';
 import { createClientQueries, type ClientQueries } from './clients.js';
@@ -88,6 +89,8 @@ export interface TransactionScope {
   readonly watchlist: WatchlistQueries;
   /** Topics the owner asked to search (/seek). */
   readonly seek: SeekQueries;
+  /** The owner's marks of their open items (/todo, D-098). */
+  readonly todo: TodoQueries;
   /** The library's filing journal, written with the nodes it creates (phase 35). */
   readonly library: LibraryQueries;
   /** Photos, funnel and lead phones of own objects (phase 36). */
@@ -169,6 +172,8 @@ export interface Database {
   readonly watchlist: WatchlistQueries;
   /** Owner search topics (/seek). */
   readonly seek: SeekQueries;
+  /** The owner's open items and their marks (/todo, D-098). */
+  readonly todo: TodoQueries;
   /** The library: the tree and what is filed where (phase 35). */
   readonly library: LibraryQueries;
   /** Photos, funnel and lead phones of own objects (phase 36). */
@@ -237,6 +242,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     models: createModelQueries(tx),
     watchlist: createWatchlistQueries(tx),
     seek: createSeekQueries(tx),
+    todo: createTodoQueries(tx),
     library: createLibraryQueries(tx),
     properties: createPropertyQueries(tx),
     clients: createClientQueries(tx),
@@ -316,6 +322,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     models: createModelQueries(sql),
     watchlist: createWatchlistQueries(sql),
     seek: createSeekQueries(sql),
+    todo: createTodoQueries(sql),
     library: createLibraryQueries(sql),
     properties: createPropertyQueries(sql),
     clients: createClientQueries(sql),

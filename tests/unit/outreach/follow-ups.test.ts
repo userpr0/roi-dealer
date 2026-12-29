@@ -11,13 +11,17 @@ import {
 } from '@roi-dealer/outreach';
 import { SITE_FINDINGS } from '@roi-dealer/domain';
 
-const facts = (findings: OutreachCompanyFacts['findings']): OutreachCompanyFacts => ({
+const facts = (
+  findings: OutreachCompanyFacts['findings'],
+  bookingLead = false,
+): OutreachCompanyFacts => ({
   company: 'Summit Roofing',
   niche: 'roofing',
   area: 'tampa-fl',
   description: 'Roof repair in Tampa.',
   findings,
   note: '',
+  bookingLead,
 });
 
 const sender = {
@@ -45,6 +49,20 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
     expect(followUpBody(2, outreachMaterial(facts([])))).toContain('AI assistant');
   });
 
+  it('keeps the whole chain of the booking reason on booking (D-100)', () => {
+    const material = outreachMaterial(facts([{ code: 'slow' }, { code: 'no_booking' }], true));
+    const second = followUpBody(2, material);
+    expect(second).toContain('visitors cannot choose a time and book a visit');
+    expect(second).toContain("Google's AI search can now link people to booking pages");
+    expect(second).not.toMatch(/google will/i);
+    expect(followUpBody(3, material)).toContain(
+      'If you ever want online booking for your website, just reply and I will send the free check.',
+    );
+    expect(selfCheckLine(material.findings[0])).toBe(
+      'P.S. To see it yourself: open your website and try to book a visit without calling.',
+    );
+  });
+
   it('closes the chain politely, naming the trade and the city', () => {
     const last = followUpBody(3, outreachMaterial(facts([{ code: 'no_https' }])));
     expect(last).toContain('this is my last note');
@@ -57,9 +75,11 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
 
   it('passes the letter rules for every kind of offer and finding', () => {
     for (const code of SITE_FINDINGS) {
-      const material = outreachMaterial(facts([{ code, count: 3 }]));
-      for (const step of [2, 3] as const) {
-        expect(() => followUpBody(step, material)).not.toThrow();
+      for (const bookingLead of [false, true]) {
+        const material = outreachMaterial(facts([{ code, count: 3 }], bookingLead));
+        for (const step of [2, 3] as const) {
+          expect(() => followUpBody(step, material)).not.toThrow();
+        }
       }
     }
   });
@@ -98,6 +118,18 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
     expect(text).toContain('reply "no"');
     expect(checkFollowUp('Act now: only 3 spots left at $99!', { source: '' })).toHaveProperty(
       'issues',
+    );
+  });
+
+  it('signs a later letter with the company site, written in full (D-095)', () => {
+    const text = composeFollowUp('Hi again,\n\nOne more thing.', {
+      sender: { ...sender, company: 'AI Zone', site: ' aizone.pro ' },
+    });
+    expect(text).toContain(
+      'Anna Lee\nWeb consultant, AI Zone\naizone.pro\n100 Main St, Tampa, FL 33602',
+    );
+    expect(composeFollowUp('Hi again.', { sender: { ...sender, site: '' } })).toContain(
+      'Web consultant, ROI Dealer\n100 Main St',
     );
   });
 });

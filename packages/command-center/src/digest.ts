@@ -45,6 +45,8 @@ export async function buildDigest(
     | 'library'
   >,
   nowMs: number,
+  /** The owner's open items (/todo, D-098), checked before the digest's transaction. */
+  todo?: string,
 ): Promise<string> {
   const now = toTimestamp(new Date(nowMs));
   // Alerts (PHASE 13): failed agent runs and tests past their calendar limit.
@@ -96,6 +98,7 @@ export async function buildDigest(
         (nearest === undefined ? '' : ` · ближайший срок ${formatTime(nearest.expiresAt)}`) +
         ' → /decisions',
     ...(review === 0 ? [] : [`⚖️ Возможностей на решение: ${String(review)} → /decisions`]),
+    ...(todo === undefined ? [] : [todo]),
     `🧾 За сутки изменений: ${events.length}${partial ? '+' : ''}, ваших: ${byOwner} → /journal`,
     costs.length === 0
       ? '💸 Расходов за сутки не записано.'
@@ -218,6 +221,7 @@ export async function sendDailyDigest(
   date: string,
   nowMs: number,
   deliver: (text: string) => Promise<void>,
+  todo?: string,
 ): Promise<'sent' | 'already_sent'> {
   const key = `digest-${date}`;
   const { outcome } = await database.command(
@@ -233,6 +237,7 @@ export async function sendDailyDigest(
             agentRuns: database.agentRuns,
           },
           nowMs,
+          todo,
         ),
       );
       return { sentAt: toTimestamp(new Date(nowMs)) };

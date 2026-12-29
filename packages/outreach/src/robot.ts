@@ -48,7 +48,12 @@ import {
 export const SITE_ROBOT: Actor = { type: 'integration', id: 'robot:site-check' };
 export const SITE_CHECK_MODULE_KEY = robotModuleKey('site-check');
 /** The version of the robot's rules: a new finding or rule is a new version. */
-export const SITE_ROBOT_VERSION = '1.0';
+export const SITE_ROBOT_VERSION = '1.1';
+/**
+ * The oldest version whose reading a letter may name. 1.0 missed some booking buttons and counted
+ * images nobody sees, so a site it read waits for its next check (D-100).
+ */
+export const LETTER_ROBOT_VERSION = '1.1';
 /** Companies one run checks: a run every 10 minutes stays under ~3 000 a day. */
 export const SITE_CHECKS_PER_RUN = 20;
 const ROBOTS_MAX_BYTES = 512 * 1024;
@@ -284,7 +289,12 @@ function siteGone(findings: readonly SiteFinding[]): boolean {
 async function recordCheck(
   database: Database,
   company: { readonly companyId: CompanyId; readonly code: string },
-  check: { readonly findings: readonly SiteFinding[]; readonly pages: readonly PageSignals[] },
+  check: {
+    readonly findings: readonly SiteFinding[];
+    readonly pages: readonly PageSignals[];
+    /** The version that read the site: an older one for findings taken from an earlier check. */
+    readonly robotVersion: string;
+  },
   at: Timestamp,
 ): Promise<Recorded> {
   return database.transaction(
@@ -293,7 +303,7 @@ async function recordCheck(
         {
           companyId: company.companyId,
           checkedAt: at,
-          robotVersion: SITE_ROBOT_VERSION,
+          robotVersion: check.robotVersion,
           pages: check.pages.length,
           findings: check.findings,
         },
@@ -402,7 +412,8 @@ export async function runSiteChecks(deps: SiteRobotDeps): Promise<SiteCheckRun> 
       // Another company of the same site was checked lately: its findings, no new reading.
       check = { findings: shared.findings, pages: [], blocked: false };
     }
-    const recorded = await recordCheck(database, company, check, at);
+    const robotVersion = shared?.robotVersion ?? SITE_ROBOT_VERSION;
+    const recorded = await recordCheck(database, company, { ...check, robotVersion }, at);
     if (recorded.email === 'found') totals.emailsFound += 1;
     if (recorded.email === 'dropped') totals.emailsDropped += 1;
     totals.checked += 1;
