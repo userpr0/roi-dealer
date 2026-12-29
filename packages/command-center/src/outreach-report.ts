@@ -1,4 +1,10 @@
-import type { Database, OutreachCut, OutreachCutRow, OutreachNumbers } from '@roi-dealer/database';
+import type {
+  Database,
+  IntroResult,
+  OutreachCut,
+  OutreachCutRow,
+  OutreachNumbers,
+} from '@roi-dealer/database';
 import {
   BOOKING_TEST_COMPANIES,
   bookingTest,
@@ -14,6 +20,7 @@ import {
   toTimestamp,
   usd,
   type Actor,
+  type CalendarDay,
   type CompanyStatus,
   type ReasonGroup,
   type Timestamp,
@@ -52,7 +59,7 @@ export function sharePercent(part: number, whole: number): string {
   return `${(Math.round(value * 10) / 10).toString().replace('.', ',')} %`;
 }
 
-const PAUSE_LABELS = {
+export const PAUSE_LABELS = {
   bounces: 'возвраты писем',
   complaint: 'жалоба на спам',
   owner: 'поставили вы',
@@ -64,7 +71,7 @@ function templateLabel(template: string): string {
   return version === undefined ? template : `версия ${version}`;
 }
 
-function cutLabel(row: Pick<OutreachCutRow, 'cut' | 'key'>): string {
+export function cutLabel(row: Pick<OutreachCutRow, 'cut' | 'key'>): string {
   switch (row.cut) {
     case 'niche':
       return nicheLabel(row.key);
@@ -79,7 +86,7 @@ function cutLabel(row: Pick<OutreachCutRow, 'cut' | 'key'>): string {
   }
 }
 
-const CUT_TITLES: Readonly<Record<OutreachCut, string>> = {
+export const CUT_TITLES: Readonly<Record<OutreachCut, string>> = {
   niche: 'Ниши',
   area: 'Районы',
   template: 'Версии письма',
@@ -108,12 +115,12 @@ function cutLines(cuts: readonly OutreachCutRow[]): string[] {
     : ['', 'Дальше: написали компаний → ответили → с интересом → сделки', ...lines.slice(1)];
 }
 
-const total = (numbers: OutreachNumbers): number =>
+export const lettersSent = (numbers: OutreachNumbers): number =>
   numbers.sent[0] + numbers.sent[1] + numbers.sent[2];
 
 function numbersLines(title: string, numbers: OutreachNumbers): string[] {
   return [
-    `${title}: писем ${String(total(numbers))} (первых ${String(numbers.sent[0])}, вторых ${String(numbers.sent[1])}, третьих ${String(numbers.sent[2])})`,
+    `${title}: писем ${String(lettersSent(numbers))} (первых ${String(numbers.sent[0])}, вторых ${String(numbers.sent[1])}, третьих ${String(numbers.sent[2])})`,
     `  ответили компаний ${String(numbers.replied)} · с интересом ${String(numbers.interested)} · сделки ${String(numbers.deals)} · вернулось ${String(numbers.returned)} · жалобы ${String(numbers.complaints)} · ваших ответов ${String(numbers.answers)}`,
   ];
 }
@@ -171,7 +178,7 @@ export async function outreachAlarms(
   });
 }
 
-const alarmName = (alarm: OutreachAlarm): string =>
+export const alarmName = (alarm: OutreachAlarm): string =>
   alarm.by === 'niche' ? `ниша «${nicheLabel(alarm.key)}»` : `письмо, ${templateLabel(alarm.key)}`;
 
 /** One notice per alarm and per 300 more companies: the key of its command. */
@@ -191,18 +198,111 @@ export function alarmText(alarm: OutreachAlarm): string {
   ].join('\n');
 }
 
+/** A mailbox today: how many letters it sent and how many it may. */
+export interface MailboxToday {
+  readonly code: string;
+  readonly active: boolean;
+  /** Why it stands still. */
+  readonly pause?: string | undefined;
+  readonly sentToday: number;
+  readonly cap: number;
+}
+
+/** The letters in numbers: what /outreach writes and the panel shows. */
+export interface OutreachReport {
+  /** The clients' day. */
+  readonly today: CalendarDay;
+  /** The length of `week`. */
+  readonly days: number;
+  readonly week: OutreachNumbers;
+  readonly all: OutreachNumbers;
+  readonly companies: readonly { readonly status: CompanyStatus; readonly count: number }[];
+  /** Companies that wait for an answer, the longest wait first. */
+  readonly waiting: readonly {
+    readonly companyCode: string;
+    readonly minutes?: number | undefined;
+  }[];
+  readonly mailboxes: readonly MailboxToday[];
+  readonly cuts: readonly OutreachCutRow[];
+  readonly reasons: { readonly booking: ReasonGroup; readonly usual: ReasonGroup };
+  readonly prices: readonly IntroResult[];
+  readonly alarms: readonly OutreachAlarm[];
+}
+
+const IN_WORK = ['queued', 'contacted', 'replied', 'won', 'lost', 'do_not_contact'] as const;
+
+export async function outreachReport(
+  database: Database,
+  owner: Actor,
+  nowMs: number,
+): Promise<OutreachReport> {
+  const now = iso(nowMs);
+  const until = iso(nowMs + 1);
+  const today = lettersDay(now);
+  const results = database.outreachResults;
+  const [week, all, counts, waiting, cuts, reasons, prices, alarms, boxes] = await Promise.all([
+    results.numbers({ from: iso(nowMs - WEEK_DAYS * DAY_MS), to: until }, owner),
+    results.numbers({ from: iso(0), to: until }, owner),
+    database.companies.counts(owner),
+    results.conversations({ by: 'waiting' }, 100, owner),
+    results.cuts(owner),
+    results.bookingReasons(chainsFinishedBefore(now), owner),
+    results.introResults(owner),
+    outreachAlarms(database, now),
+    database.repositories.outreachMailboxes.listAll(),
+  ]);
+  const mailboxes: MailboxToday[] = [];
+  for (const mailbox of boxes) {
+    const day = await database.outreach.mailboxDay(mailbox.id, today, owner);
+    const active = mailbox.status === 'active';
+    mailboxes.push({
+      code: mailbox.code,
+      active,
+      ...(active ? {} : { pause: PAUSE_LABELS[mailbox.pauseReason ?? 'owner'] }),
+      sentToday: day.sentToday,
+      cap: mailboxDailyCap(day.firstSentOn, today),
+    });
+  }
+  return {
+    today,
+    days: WEEK_DAYS,
+    week,
+    all,
+    companies: IN_WORK.map((status) => ({
+      status,
+      count: counts.filter((row) => row.status === status).reduce((sum, row) => sum + row.count, 0),
+    })),
+    waiting: waiting.map((item) => ({
+      companyCode: item.companyCode,
+      ...(item.answeredAt === undefined
+        ? {}
+        : { minutes: replyWait(item.answeredAt, now).minutes }),
+    })),
+    mailboxes,
+    cuts,
+    reasons,
+    prices,
+    alarms,
+  };
+}
+
+/** The introductory price of a letter as people say it. */
+export function introVariantLabel(variant: IntroResult['variant']): string {
+  const price = (cents: number): string => `$${String(cents / 100)}`;
+  return variant === 'fixed'
+    ? `ровно ${price(INTRO_FIXED_CENTS)}`
+    : `сколько хочет, от ${price(INTRO_MIN_CENTS)}`;
+}
+
 /** /outreach: the letters in numbers. */
 export async function outreachText(
   database: Database,
   owner: Actor,
   nowMs: number,
 ): Promise<string> {
-  const now = iso(nowMs);
-  const until = iso(nowMs + 1);
-  const results = database.outreachResults;
-  const all = await results.numbers({ from: iso(0), to: until }, owner);
-  const mailboxes = await database.repositories.outreachMailboxes.listAll();
-  if (total(all) === 0) {
+  const report = await outreachReport(database, owner, nowMs);
+  const { mailboxes, waiting, alarms, prices, reasons } = report;
+  if (lettersSent(report.all) === 0) {
     return [
       '📊 Писем компаниям ещё не было.',
       mailboxes.length === 0
@@ -210,39 +310,13 @@ export async function outreachText(
         : 'Черновики ждут в /queue.',
     ].join('\n');
   }
-  const [week, counts, waiting, cuts, reasons, prices, alarms] = await Promise.all([
-    results.numbers({ from: iso(nowMs - WEEK_DAYS * DAY_MS), to: until }, owner),
-    database.companies.counts(owner),
-    results.conversations({ by: 'waiting' }, 100, owner),
-    results.cuts(owner),
-    results.bookingReasons(chainsFinishedBefore(now), owner),
-    results.introResults(owner),
-    outreachAlarms(database, now),
-  ]);
-  const inWork = (['queued', 'contacted', 'replied', 'won', 'lost', 'do_not_contact'] as const)
-    .map((status: CompanyStatus) => {
-      const count = counts
-        .filter((row) => row.status === status)
-        .reduce((sum, row) => sum + row.count, 0);
-      return `${COMPANY_STATUS_LABELS[status]} ${String(count)}`;
-    })
+  const inWork = report.companies
+    .map((item) => `${COMPANY_STATUS_LABELS[item.status]} ${String(item.count)}`)
     .join(' · ');
-
-  const today = lettersDay(now);
-  const boxes: string[] = [];
-  for (const mailbox of mailboxes.slice(0, MAX_MAILBOXES)) {
-    const day = await database.outreach.mailboxDay(mailbox.id, today, owner);
-    boxes.push(
-      mailbox.status === 'active'
-        ? `• ${mailbox.code}: работает, сегодня ${String(day.sentToday)} из ${String(mailboxDailyCap(day.firstSentOn, today))}`
-        : `• ${mailbox.code}: на паузе (${PAUSE_LABELS[mailbox.pauseReason ?? 'owner']})`,
-    );
-  }
-  const price = (cents: number): string => `$${String(cents / 100)}`;
   return [
     `📊 Письма компаниям · ${formatKyivDate(nowMs)}`,
-    ...numbersLines(`За ${String(WEEK_DAYS)} дней`, week),
-    ...numbersLines('За всё время', all),
+    ...numbersLines(`За ${String(WEEK_DAYS)} дней`, report.week),
+    ...numbersLines('За всё время', report.all),
     `Компании: ${inWork}`,
     ...(alarms.length === 0
       ? []
@@ -259,17 +333,23 @@ export async function outreachText(
       : `💬 Ждут ответа ${String(waiting.length)}: ${waiting
           .slice(0, MAX_WAITING)
           .map((item) =>
-            item.answeredAt === undefined
+            item.minutes === undefined
               ? item.companyCode
-              : `${item.companyCode} — ${waitText(replyWait(item.answeredAt, now).minutes)}`,
+              : `${item.companyCode} — ${waitText(item.minutes)}`,
           )
           .join(', ')}${waiting.length > MAX_WAITING ? '…' : ''} → /reply`,
     '📫 Ящики:',
-    ...boxes,
+    ...mailboxes
+      .slice(0, MAX_MAILBOXES)
+      .map((mailbox) =>
+        mailbox.active
+          ? `• ${mailbox.code}: работает, сегодня ${String(mailbox.sentToday)} из ${String(mailbox.cap)}`
+          : `• ${mailbox.code}: на паузе (${mailbox.pause ?? PAUSE_LABELS.owner})`,
+      ),
     ...(mailboxes.length > MAX_MAILBOXES
       ? [`• и ещё ${String(mailboxes.length - MAX_MAILBOXES)}`]
       : []),
-    ...cutLines(cuts),
+    ...cutLines(report.cuts),
     ...bookingLines(reasons.booking, reasons.usual),
     ...(prices.length === 0
       ? []
@@ -278,7 +358,7 @@ export async function outreachText(
           'Первая работа — две цены (написали → сделки → деньги):',
           ...prices.map(
             (row) =>
-              `• ${row.variant === 'fixed' ? `ровно ${price(INTRO_FIXED_CENTS)}` : `сколько хочет, от ${price(INTRO_MIN_CENTS)}`}: ${String(row.written)} → ${String(row.deals)} → ${formatUsd(usd(row.moneyCents))}`,
+              `• ${introVariantLabel(row.variant)}: ${String(row.written)} → ${String(row.deals)} → ${formatUsd(usd(row.moneyCents))}`,
           ),
         ]),
   ].join('\n');
@@ -294,7 +374,7 @@ export async function outreachWeekLines(database: Database, nowMs: number): Prom
   ]);
   const [top] = edits.reasons;
   return [
-    `✉️ Письма недели: отправлено ${String(total(week))}, ответили ${String(week.replied)}, сделки ${String(week.deals)} → /outreach`,
+    `✉️ Письма недели: отправлено ${String(lettersSent(week))}, ответили ${String(week.replied)}, сделки ${String(week.deals)} → /outreach`,
     top === undefined
       ? '✏️ Правки недели: писем никто не менял.'
       : `✏️ Правки недели: писем ${String(edits.changed)} (отправлено ${String(edits.sent)}); чаще всего — «${EDIT_REASON_LABELS[top.reason]}» (${String(top.count)})`,

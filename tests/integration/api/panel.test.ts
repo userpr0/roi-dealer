@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { PanelSnapshot } from '@roi-dealer/command-center';
+import type { PanelCard, PanelSnapshot } from '@roi-dealer/command-center';
 import type { Database } from '@roi-dealer/database';
 import { createHealthRegistry } from '@roi-dealer/observability';
 import { signInitData } from '@roi-dealer/telegram';
@@ -32,11 +32,15 @@ function initData(userId: number, authDateMs = Date.now()): string {
   );
 }
 
-function get(authorization?: string, correlationId?: string): Promise<Response> {
+function get(
+  authorization?: string,
+  correlationId?: string,
+  path = '/api/panel',
+): Promise<Response> {
   const headers: Record<string, string> = { origin: ORIGIN };
   if (authorization !== undefined) headers['authorization'] = authorization;
   if (correlationId !== undefined) headers['x-correlation-id'] = correlationId;
-  return fetch(`${url}/api/panel`, { headers });
+  return fetch(`${url}${path}`, { headers });
 }
 
 beforeAll(async () => {
@@ -155,6 +159,36 @@ describe('GET /api/panel (PHASE 13, ADR-0008)', () => {
     expect(logged).not.toContain('hash=');
     // Only the owner's view and the stranger's attempt are in the access log.
     await expect(db.access.count()).resolves.toBe(2);
+  });
+
+  it('gives the owner a participant’s card for a period, and nobody else', async () => {
+    const card = (query: string, authorization = `tma ${initData(OWNER_TG)}`) =>
+      get(authorization, 'panel-card-1', `/api/panel/card?${query}`);
+    const own = await card('code=owner&period=7d&step=day');
+    expect(own.status).toBe(200);
+    expect(own.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(own.headers.get('cache-control')).toBe('no-store');
+    const body = (await own.json()) as PanelCard;
+    expect(body).toMatchObject({ code: 'owner', name: 'Вы', period: { key: '7d', step: 'day' } });
+    expect(body.buckets).toHaveLength(7);
+
+    for (const [query, status, error] of [
+      ['code=owner&period=year', 400, 'bad_query'],
+      ['code=owner&period=custom&from=2027-02-10&to=2027-02-01', 400, 'bad_query'],
+      ['period=7d', 400, 'bad_query'],
+      ['code=m-404', 404, 'not_found'],
+    ] as const) {
+      const response = await card(query);
+      expect([query, response.status]).toEqual([query, status]);
+      await expect(response.json()).resolves.toEqual({ error });
+    }
+    expect((await card('code=owner', `tma ${initData(9_999)}`)).status).toBe(403);
+    expect((await card('code=owner', 'tma forged')).status).toBe(401);
+    const views = await db.access.list({ decision: 'allowed' });
+    expect(views[0]).toMatchObject({
+      permission: 'status.read',
+      correlationId: 'miniapp-panel-card-1',
+    });
   });
 
   it('answers the Mini App’s preflight and no other site’s', async () => {

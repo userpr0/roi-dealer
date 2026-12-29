@@ -209,6 +209,8 @@ export interface EvidenceRepository extends Repository<Evidence> {
 export interface PrincipalRepository extends VersionedRepository<Principal> {
   /** The identity registered for this actor, whatever its status. */
   getByActor(actor: Actor): Promise<Principal | undefined>;
+  /** The people of the team, whatever their status, in the order they came. */
+  listMembers(): Promise<Principal[]>;
 }
 
 /**
@@ -284,6 +286,13 @@ export function createRepositories(executor: Executor, context: WriteContext = {
     principals: {
       ...createVersionedRepository(executor, principalsTable, context),
       getByActor: (actor) => translated(() => findPrincipal(executor, actor)),
+      listMembers: () =>
+        translated(async () => {
+          const rows = await executor<Row[]>`
+            select * from principals where actor_type = 'member' order by created_at, id limit 200
+          `;
+          return readRows(executor, principalsTable, rows);
+        }),
     },
     sourceSnapshots: createRepository(executor, sourceSnapshotsTable, context),
     libraryVerticals: createVersionedRepository(executor, libraryVerticalsTable, context),

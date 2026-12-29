@@ -29,6 +29,7 @@ export {
   type AiFailure,
   type AiProvider,
   type AiSpend,
+  type AiTaskSpend,
   type StoredAiCall,
 } from './ai-calls.js';
 export {
@@ -298,6 +299,7 @@ export {
   type OutreachResultQueries,
   type ResultsPeriod,
 } from './outreach-results.js';
+export { createWorkStatsQueries, type WorkMailbox, type WorkStatsQueries } from './work-stats.js';
 export {
   createVerticalQueries,
   TOPIC_MENTION_WINDOWS,

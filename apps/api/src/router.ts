@@ -42,10 +42,16 @@ export interface ApiResponse {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
-/** The Mini App's data (PHASE 13, ADR-0008): allowed origins and the authorized read. */
+/** The Mini App's data (PHASE 13, ADR-0008): allowed origins and the authorized reads. */
 export interface PanelRoute {
   readonly origins: readonly string[];
   read(authorization: string | undefined, correlationId: string | undefined): Promise<ApiResponse>;
+  /** The card of a participant, or of everyone, for a period (D-107). */
+  card(
+    query: Readonly<Record<string, string>>,
+    authorization: string | undefined,
+    correlationId: string | undefined,
+  ): Promise<ApiResponse>;
 }
 
 /** A page of the site: HTML or a redirect. */
@@ -101,6 +107,7 @@ export interface RouterDeps {
 export type Router = (request: ApiRequest) => Promise<ApiResponse>;
 
 export const PANEL_PATH = '/api/panel';
+export const PANEL_CARD_PATH = '/api/panel/card';
 export const LEMONSQUEEZY_WEBHOOK_PATH = '/webhooks/lemonsqueezy';
 const PREVIEW_PATH = /^\/p\/([^/]{1,100})$/;
 const LANDING_PATH = /^\/l\/([^/]{1,100})(?:\/(go|join|joined|thanks))?$/;
@@ -141,9 +148,10 @@ export function visitOf(request: ApiRequest): SiteVisit {
 }
 
 /**
- * Transport-independent request routing: `GET /health` (PHASE 00), `GET /api/panel` for the
- * Mini App (PHASE 13) and the pages of experiments: previews (PHASE 19a) and released landings
- * (PHASE 21). Kept free of `node:http` so routes can be unit-tested without sockets.
+ * Transport-independent request routing: `GET /health` (PHASE 00), `GET /api/panel` and
+ * `GET /api/panel/card` for the Mini App (PHASE 13, ADR-0033) and the pages of experiments:
+ * previews (PHASE 19a) and released landings (PHASE 21). Kept free of `node:http` so routes can
+ * be unit-tested without sockets.
  */
 export function createRouter(deps: RouterDeps): Router {
   return async (request) => {
@@ -158,7 +166,9 @@ export function createRouter(deps: RouterDeps): Router {
       const report = await deps.health.run();
       return { status: report.status === 'down' ? 503 : 200, body: report };
     }
-    if (request.path === PANEL_PATH) return panel(deps, request);
+    if (request.path === PANEL_PATH || request.path === PANEL_CARD_PATH) {
+      return panel(deps, request);
+    }
     const preview = PREVIEW_PATH.exec(request.path);
     if (preview !== null && deps.site !== undefined) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return PAGE_METHOD_NOT_ALLOWED;
@@ -243,7 +253,11 @@ async function panel(deps: RouterDeps, request: ApiRequest): Promise<ApiResponse
   if (deps.panel === undefined) {
     return { status: 503, body: { error: 'not_configured' }, headers: cors };
   }
-  const response = await deps.panel.read(request.headers?.authorization, request.correlationId);
+  const authorization = request.headers?.authorization;
+  const response =
+    request.path === PANEL_CARD_PATH
+      ? await deps.panel.card(request.query ?? {}, authorization, request.correlationId)
+      : await deps.panel.read(authorization, request.correlationId);
   return { ...response, headers: { ...response.headers, ...cors } };
 }
 

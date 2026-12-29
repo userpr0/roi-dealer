@@ -11,6 +11,11 @@ export const MONTHLY_LIMITS: Readonly<Partial<Record<CostCategory, Money>>> = {
   infrastructure: usd(2_000),
   ai: usd(5_000),
 };
+/**
+ * The goal of the strategy's current stage (D-069, docs/STRATEGY.md): net profit a day. The owner
+ * moves it on after three months in a row at the goal.
+ */
+export const STAGE_GOAL = { stage: 1, perDay: usd(10_000) } as const;
 /** A category at 80 % of its limit is a warning. */
 export const BUDGET_WARNING_SHARE = 0.8;
 

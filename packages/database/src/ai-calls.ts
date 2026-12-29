@@ -67,11 +67,23 @@ export interface AiSpend {
   readonly failed: number;
 }
 
+/** What one AI task spent in a period and who answered it last. */
+export interface AiTaskSpend extends AiSpend {
+  readonly task: string;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** The model and the version of the instruction of the latest successful call. */
+  readonly model?: string | undefined;
+  readonly taskVersion?: number | undefined;
+}
+
 /** The AI call journal: only appended to (migration 0006). */
 export interface AiCallLog {
   record(entry: AiCallEntry): Promise<void>;
   /** Total cost and number of calls in the period. */
   spend(period?: AiCallPeriod): Promise<AiSpend>;
+  /** The same per task, by name. */
+  byTask(period?: AiCallPeriod): Promise<AiTaskSpend[]>;
   /** Newest first; default 50, at most 1 000. */
   list(period?: AiCallPeriod & { readonly limit?: number | undefined }): Promise<StoredAiCall[]>;
   /** Time of the latest successful call of each provider, if any. */
@@ -141,6 +153,41 @@ export function createAiCallLog(executor: Executor): AiCallLog {
           calls: Number(row?.calls ?? 0),
           failed: Number(row?.failed ?? 0),
         };
+      }),
+
+    byTask: (query = {}) =>
+      translated(async () => {
+        const rows = await executor<
+          {
+            task: string;
+            cost: string;
+            calls: string;
+            failed: string;
+            input: string;
+            output: string;
+            model: string | null;
+            version: number | null;
+          }[]
+        >`
+          select task, sum(cost_micro_usd) as cost, count(*) as calls,
+                 count(*) filter (where outcome = 'failed') as failed,
+                 sum(input_tokens) as input, sum(output_tokens) as output,
+                 (array_agg(model order by id desc) filter (where outcome = 'ok'))[1] as model,
+                 (array_agg(task_version order by id desc) filter (where outcome = 'ok'))[1]
+                   as version
+          from ai_calls where true ${period(query)}
+          group by task order by task
+        `;
+        return rows.map((row) => ({
+          task: row.task,
+          costMicroUsd: Number(row.cost),
+          calls: Number(row.calls),
+          failed: Number(row.failed),
+          inputTokens: Number(row.input),
+          outputTokens: Number(row.output),
+          ...(row.model === null ? {} : { model: row.model }),
+          ...(row.version === null ? {} : { taskVersion: Number(row.version) }),
+        }));
       }),
 
     list: (query = {}) =>

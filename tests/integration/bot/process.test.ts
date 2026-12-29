@@ -149,7 +149,7 @@ describe('owner bot process', () => {
     telegram.pushMessage({ fromId: OWNER_ID, text: '/status', chatType: 'group' });
     telegram.pushMessage({ fromId: OWNER_ID, text: '/help' });
 
-    await telegram.waitForSent((message) => message.text.startsWith('Команды:'));
+    await telegram.waitForSent((message) => message.text.startsWith('📌 Каждый день'));
 
     expect(telegram.sent.every((message) => message.chatId === OWNER_ID)).toBe(true);
     expect(service.logs).toContainEqual(
@@ -223,7 +223,8 @@ describe('owner bot process with a database (13b)', () => {
           type: 'web_app',
           text: 'Пульт',
           web_app: {
-            url: 'https://userpr0.github.io/roi-dealer/?api=https%3A%2F%2Fapi.example.test',
+            // The api's address, and the bot's name for the panel's links back to a command (D-107).
+            url: 'https://userpr0.github.io/roi-dealer/?api=https%3A%2F%2Fapi.example.test&bot=roi_test_bot',
           },
         },
       },

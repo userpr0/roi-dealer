@@ -6,6 +6,7 @@ import {
   DNS_CANARY,
   LETTER_DOMAINS,
   OUTREACH_WRITER_ACTOR,
+  OWNER_TODO_ITEMS,
   ownerActor,
   REPOSITORY_PAGE,
   systemTodoProbes,
@@ -34,6 +35,11 @@ import { ownerRouter, ROUTER_OWNER_ID } from '../../support/owner-router.js';
 const OWNER = ownerActor(ROUTER_OWNER_ID);
 const T0 = Date.parse('2026-12-24T08:00:00.000Z');
 let clockMs = T0;
+
+/** The list grows and shrinks (D-098): the tests take its length and numbers from the list. */
+const TOTAL = OWNER_TODO_ITEMS.length;
+const itemNumber = (key: string): string =>
+  String(OWNER_TODO_ITEMS.findIndex((item) => item.key === key) + 1);
 
 /** What the outside world answers; the tests change it. */
 const world = { domains: [] as string[], repository: 200 };
@@ -75,7 +81,7 @@ describe('/todo through the bot (D-098)', () => {
     const owner = chat();
     await owner.send('/todo');
     const list = owner.last()?.text ?? '';
-    expect(list).toContain('📌 Ваши дела: открыто 20 из 20');
+    expect(list).toContain(`📌 Ваши дела: открыто ${String(TOTAL)} из ${String(TOTAL)}`);
     expect(list).toContain('1. ❌ Купить 4 домена писем');
     expect(list).toContain('куплено 0 из 4');
     expect(list).toContain('репозиторий открыт всем');
@@ -93,8 +99,10 @@ describe('/todo through the bot (D-098)', () => {
     expect((await db.todo.marks()).get('payoneer')?.done).toBe(true);
 
     await owner.send('/todo');
-    expect(owner.last()?.text).toContain('📌 Ваши дела: открыто 19 из 20');
-    expect(owner.last()?.text).toContain('11. Payoneer — отмечено 24.12');
+    expect(owner.last()?.text).toContain(
+      `📌 Ваши дела: открыто ${String(TOTAL - 1)} из ${String(TOTAL)}`,
+    );
+    expect(owner.last()?.text).toContain(`${itemNumber('payoneer')}. Payoneer — отмечено 24.12`);
     expect(owner.buttons()).toContain('td:u:payoneer');
 
     clockMs += 60_000;
@@ -129,7 +137,7 @@ describe('/todo through the bot (D-098)', () => {
     await owner.send('/todo');
     let list = owner.last()?.text ?? '';
     expect(list).toContain('1. Домены писем — проверено ботом');
-    expect(list).toContain('16. Закрыть репозиторий — проверено ботом');
+    expect(list).toContain(`${itemNumber('repo-private')}. Закрыть репозиторий — проверено ботом`);
     expect(list).toContain('адрес ❓ · робот ✅ · черновики ✅');
     expect(list).toContain('подпись ❌ · ящик ❌');
 
