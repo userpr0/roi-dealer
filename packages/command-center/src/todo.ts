@@ -59,7 +59,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'letter-domains',
     short: 'Домены писем',
     title:
-      'Купить 4 домена писем: aizonehq.com, tryaizone.com, запасные meetaizone.com и aizoneteam.com (D-097)',
+      'Купить 4 домена писем: aizonehq.com, tryaizone.com, meetaizone.com, aizoneteam.com (D-101)',
     blocks: 'ящик, прогрев, все письма',
     since: '2026-12-22',
     check: 'letter_domains',
@@ -68,38 +68,29 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'workspace',
     short: 'Google Workspace',
     title:
-      'Google Workspace, тариф Starter: ваш ящик на aizonehq.com (docs/deploy/letters-mail.md, шаг 2)',
+      'Google Workspace: новый отдельный аккаунт (не личный Gmail), ящик на aizonehq.com, тариф Starter (docs/deploy/letters-mail.md, шаг 2)',
     blocks: 'прогрев',
     since: '2026-12-21',
     check: 'workspace',
     after: ['letter-domains'],
   },
   {
+    key: 'cloudflare-claude',
+    short: 'Cloudflare к Claude',
+    title:
+      'Подключить Cloudflare к Claude: claude.ai/customize/connectors (docs/deploy/aizone-site.md)',
+    blocks: 'записи почты и домен сайта — руками',
+    since: '2026-12-29',
+  },
+  {
     key: 'mail-records',
     short: 'Записи почты',
     title:
-      'Записи почты aizonehq.com: загрузить в Cloudflare файл docs/deploy/dns/aizonehq.com.txt, через 1–3 дня DKIM; потом Postmaster Tools',
+      'Записи почты: ставит Claude через Cloudflare или вы файлами docs/deploy/dns; через 1–3 дня DKIM; потом Postmaster Tools',
     blocks: 'письма уйдут в спам',
     since: '2026-12-21',
     check: 'mail_records',
     after: ['workspace'],
-  },
-  {
-    key: 'departments',
-    short: 'Ответ на разбор 29.12',
-    title:
-      'Ответить Claude: «да всё» или номера из разбора 29.12 (docs/EXPERT_REVIEW.md, раздел 5); «да соцсети»; «да промты» и «да психология» — совет: после 10 клиентов',
-    blocks: 'вторая дорога к клиентам, услуга «Запись из Google AI», аккаунты AI-персонажа',
-    since: '2026-12-22',
-  },
-  {
-    key: 'worker-robot',
-    short: 'PUBLIC_API_URL и 2 доступа',
-    title:
-      'Railway → worker → PUBLIC_API_URL; в /decisions одобрить «Робот проверки сайтов» и «Черновики писем компаниям»',
-    blocks: 'проверки сайтов и черновики писем',
-    since: '2026-12-18',
-    check: 'robot',
   },
   {
     key: 'site',
@@ -109,6 +100,31 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     blocks: 'сайт не открывается; заявки в гранты',
     since: '2026-12-22',
     check: 'site',
+  },
+  {
+    key: 'upwork',
+    short: 'Upwork',
+    title:
+      'Upwork: 2 января — профиль, 3 января — подключить к Claude и первая заявка вместе (docs/sales/upwork.md)',
+    blocks: 'вторая дорога к клиентам (D-100)',
+    since: '2026-12-29',
+  },
+  {
+    key: 'first-works',
+    short: 'Знакомые с бизнесом',
+    title:
+      '4 января — написать 5 знакомым с бизнесом: сайт или правки за право показать работу (D-100)',
+    blocks: 'примеры работ для сайта и Upwork',
+    since: '2026-12-29',
+  },
+  {
+    key: 'worker-robot',
+    short: 'PUBLIC_API_URL и 2 доступа',
+    title:
+      'Railway → worker → PUBLIC_API_URL; в /decisions одобрить «Робот проверки сайтов» и «Черновики писем компаниям»',
+    blocks: 'проверки сайтов и черновики писем',
+    since: '2026-12-18',
+    check: 'robot',
   },
   {
     key: 'letters-setup',
@@ -143,12 +159,21 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-16',
   },
   {
+    key: 'persona-answers',
+    short: 'Соцсети и видео персонажа',
+    title:
+      'Ответить Claude: «да соцсети» — YouTube, Facebook, Instagram, TikTok, Threads (D-099); «да видео» — Higgsfield по API (ADR-0032)',
+    blocks: 'AI-персонаж и ролики на заказ',
+    since: '2026-12-29',
+  },
+  {
     key: 'repo-private',
     short: 'Закрыть репозиторий',
     title: 'Сделать репозиторий закрытым (D-084)',
     blocks: 'стратегия, сетка и бюджет видны всем',
     since: '2026-12-16',
     check: 'repo_private',
+    waits: 'сначала Claude переносит «Пульт» с GitHub в Cloudflare',
   },
   {
     key: 'census-key',
@@ -180,7 +205,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   },
 ];
 
-/** The letter domains of D-097: the first two work, the other two wait as spares. */
+/** The letter domains (D-097), all in use (D-101): the owner's, the first seller's two, the second seller's. */
 export const LETTER_DOMAINS = [
   'aizonehq.com',
   'tryaizone.com',
