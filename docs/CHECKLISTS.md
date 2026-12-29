@@ -12,9 +12,9 @@
 - [ ] «влей 56» — в боте появятся `/signature`, `/mailbox`, `/queue` и `/todo`, сайт попадёт в ветку `main`.
 - [ ] Сайт aizone.pro — Cloudflare Pages → **Connect to Git**, домены aizone.pro и www, 10 минут ([шаги](deploy/aizone-site.md), D-098).
 - [ ] 4 домена для писем в Cloudflare (D-097): рабочие **aizonehq.com** и **tryaizone.com**, запасные **meetaizone.com** и **aizoneteam.com** — автопродление на всех. Запасные просто лежат и набирают возраст: ящиков и записей им пока не нужно. Сайт aizone.pro для писем не используем.
-- [ ] Google Workspace на aizonehq.com — ваш ящик с настоящим именем, тариф Business Starter ([почта, шаг 2](deploy/letters-mail.md)).
-- [ ] Записи почты для aizonehq.com: MX, SPF, DMARC; DKIM — через 1–3 дня после запуска почты ([шаг 3](deploy/letters-mail.md)). Без них письма уходят в спам.
-- [ ] tryaizone.com — в тот же Workspace как дополнительный домен (бесплатно) и те же записи. Ящики на нём — продавцам в январе. aizone.pro в этот Workspace не добавляйте.
+- [ ] Google Workspace на aizonehq.com — ваш ящик с настоящим именем, тариф Starter, 1 пользователь ([почта, шаг 2](deploy/letters-mail.md)).
+- [ ] Записи почты для aizonehq.com: MX, SPF, DMARC — загрузить готовый файл в Cloudflare; DKIM — через 1–3 дня после запуска почты ([шаг 3](deploy/letters-mail.md)). Без них письма уходят в спам.
+- [ ] tryaizone.com — в январе, к первым продавцам: в тот же Workspace как дополнительный домен (бесплатно) и те же записи из файла. aizone.pro в этот Workspace не добавляйте.
 - [ ] Google Postmaster Tools — оба домена писем ([шаг 4](deploy/letters-mail.md)).
 - [ ] aizone.pro → Cloudflare → **Email Routing**: адреса `hello@` и `dmarc@` → ваш ящик. Cloudflare сам предложит записи MX и SPF — соглашайтесь. Добавьте TXT `_dmarc`: `v=DMARC1; p=none; rua=mailto:dmarc@aizone.pro`.
 - [ ] Railway → worker → **Variables** → `PUBLIC_API_URL` = `https://api-production-25a6.up.railway.app` → Deploy. Потом в /decisions одобрите «Робот проверки сайтов» и «Черновики писем компаниям».

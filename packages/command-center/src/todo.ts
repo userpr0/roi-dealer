@@ -67,7 +67,8 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   {
     key: 'workspace',
     short: 'Google Workspace',
-    title: 'Google Workspace: ваш ящик на aizonehq.com, tryaizone.com — дополнительный домен',
+    title:
+      'Google Workspace, тариф Starter: ваш ящик на aizonehq.com (docs/deploy/letters-mail.md, шаг 2)',
     blocks: 'прогрев',
     since: '2026-12-21',
     check: 'workspace',
@@ -76,7 +77,8 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   {
     key: 'mail-records',
     short: 'Записи почты',
-    title: 'Записи почты aizonehq.com: SPF и DMARC, через 1–3 дня DKIM; потом Postmaster Tools',
+    title:
+      'Записи почты aizonehq.com: загрузить в Cloudflare файл docs/deploy/dns/aizonehq.com.txt, через 1–3 дня DKIM; потом Postmaster Tools',
     blocks: 'письма уйдут в спам',
     since: '2026-12-21',
     check: 'mail_records',
@@ -134,9 +136,9 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   },
   {
     key: 'departments',
-    short: 'Ответ про отделы',
-    title: 'Ответить Claude: «да промты», «да психология»',
-    blocks: 'отделы промптов и психологии с февраля',
+    short: 'Ответы Claude',
+    title: 'Ответить Claude: «да соцсети», «да промты», «да психология»',
+    blocks: 'аккаунты первого AI-персонажа; отделы промптов и психологии с февраля',
     since: '2026-12-22',
   },
   {
