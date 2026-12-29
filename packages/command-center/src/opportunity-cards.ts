@@ -50,6 +50,7 @@ import { newLeadText } from './leads.js';
 import { propertyLeadKeyboard, propertyLeadText } from './properties.js';
 import { sendPaymentNotices } from './payments.js';
 import { landingCardContext, landingCardText, landingKeyboard } from './media.js';
+import { alarmKey, alarmText, outreachAlarms } from './outreach-report.js';
 import { shorten } from './texts.js';
 
 /*
@@ -568,6 +569,18 @@ export function createDecisionCardNotifier(
         { name: 'property.lead_notice', idempotencyKey: key, correlationId: key },
         async () => {
           await options.deliver(propertyLeadText(lead, property), propertyLeadKeyboard(lead));
+          return { sentAt: toTimestamp(new Date(now())) };
+        },
+      );
+      if (outcome === 'executed') sent += 1;
+    }
+    // Phase 44 (D-086): a niche or a version of the letter that gets too few replies.
+    for (const alarm of await outreachAlarms(database, toTimestamp(new Date(now())))) {
+      const key = alarmKey(alarm);
+      const { outcome } = await database.command(
+        { name: 'outreach.alarm', idempotencyKey: key, correlationId: key },
+        async () => {
+          await options.deliver(alarmText(alarm));
           return { sentAt: toTimestamp(new Date(now())) };
         },
       );

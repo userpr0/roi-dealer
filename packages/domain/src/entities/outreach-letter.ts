@@ -163,7 +163,7 @@ export const newLetterSchema = z
     kind: z.enum(LETTER_KINDS),
     /** The step of the chain, 1–3; an answer has none. */
     step: z.int().min(1).max(3).optional(),
-    /** `write-outreach@1` for a first letter, `chain-1` for the later ones, `reply` for answers. */
+    /** `write-outreach@1` for a first letter, `chain-<n>` for the later ones, `reply` for answers. */
     template: templateSchema,
     offerKind: z.enum(OFFER_KINDS),
     introVariant: z.enum(INTRO_VARIANTS).optional(),
@@ -227,7 +227,10 @@ export function assertSeller(letter: OutreachLetter, actor: Actor): void {
   });
 }
 
-/** The seller sent the letter from one of their mailboxes. */
+/**
+ * The seller sent the letter from one of their mailboxes. A pause protects a mailbox from new cold
+ * letters; an answer to a client who wrote to us goes out from a paused one too.
+ */
 export function sendLetter(
   letter: OutreachLetter,
   mailbox: OutreachMailbox,
@@ -237,7 +240,7 @@ export function sendLetter(
   if (!sameActor(mailbox.seller, letter.seller)) {
     throw new DomainError('permission_denied', 'The mailbox belongs to another seller', {});
   }
-  if (mailbox.status !== 'active') {
+  if (mailbox.status !== 'active' && letter.kind !== 'answer') {
     throw new DomainError('invariant_violation', 'The mailbox is paused', {
       reason: mailbox.pauseReason,
     });

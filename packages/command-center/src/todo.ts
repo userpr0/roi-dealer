@@ -75,12 +75,30 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['letter-domains'],
   },
   {
+    key: 'worker-robot',
+    short: 'PUBLIC_API_URL и 2 доступа',
+    title:
+      'В /decisions одобрить «Черновики писем компаниям» и «Робот проверки сайтов»; если адреса нет — Railway → worker → PUBLIC_API_URL',
+    blocks: 'проверки сайтов и черновики писем',
+    since: '2026-12-18',
+    check: 'robot',
+  },
+  {
     key: 'cloudflare-claude',
     short: 'Cloudflare к Claude',
     title:
       'Подключить Cloudflare к Claude: claude.ai/customize/connectors (docs/deploy/aizone-site.md)',
     blocks: 'записи почты и домен сайта — руками',
     since: '2026-12-29',
+  },
+  {
+    key: 'site',
+    short: 'Сайт aizone.pro',
+    title:
+      'Сайт aizone.pro: подключить GitHub в Cloudflare Pages, проект aizone-site, домены aizone.pro и www (docs/deploy/aizone-site.md)',
+    blocks: 'сайт не открывается; заявки в гранты',
+    since: '2026-12-22',
+    check: 'site',
   },
   {
     key: 'mail-records',
@@ -93,19 +111,20 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['workspace'],
   },
   {
-    key: 'site',
-    short: 'Сайт aizone.pro',
+    key: 'letters-setup',
+    short: 'Подпись и ящик в боте',
     title:
-      'Сайт aizone.pro: подключить GitHub в Cloudflare Pages, домены aizone.pro и www (docs/deploy/aizone-site.md)',
-    blocks: 'сайт не открывается; заявки в гранты',
+      'В боте: /signature и /mailbox add; для подписи — почтовый адрес ФОП или виртуальный ящик в США',
+    blocks: 'первые черновики писем',
     since: '2026-12-22',
-    check: 'site',
+    check: 'letters_setup',
+    after: ['workspace'],
   },
   {
     key: 'upwork',
     short: 'Upwork',
     title:
-      'Upwork: 2 января — профиль, 3 января — подключить к Claude и первая заявка вместе (docs/sales/upwork.md)',
+      'Upwork: профиль — до 2 января, на следующий день — подключить к Claude и первая заявка вместе (docs/sales/upwork.md)',
     blocks: 'вторая дорога к клиентам (D-100)',
     since: '2026-12-29',
   },
@@ -118,37 +137,19 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-29',
   },
   {
-    key: 'worker-robot',
-    short: 'PUBLIC_API_URL и 2 доступа',
+    key: 'lawyer',
+    short: 'Юрист',
     title:
-      'Railway → worker → PUBLIC_API_URL; в /decisions одобрить «Робот проверки сайтов» и «Черновики писем компаниям»',
-    blocks: 'проверки сайтов и черновики писем',
-    since: '2026-12-18',
-    check: 'robot',
-  },
-  {
-    key: 'letters-setup',
-    short: 'Подпись и ящик в боте',
-    title: 'В боте: /signature и /mailbox add',
-    blocks: 'карточки писем',
+      'Юрист: до 31 декабря отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
+    blocks: 'первая сделка и ваш человек',
     since: '2026-12-22',
-    check: 'letters_setup',
-    after: ['workspace'],
   },
   {
     key: 'payoneer',
     short: 'Payoneer',
-    title: 'Payoneer: выставить себе счёт на $1 и посмотреть, что видит клиент',
+    title: 'Payoneer: выставить себе счёт на $20 и посмотреть, что видит клиент',
     blocks: 'оплата первых клиентов',
     since: '2026-12-16',
-  },
-  {
-    key: 'lawyer',
-    short: 'Юрист',
-    title:
-      'Юрист: отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
-    blocks: 'сделки и найм',
-    since: '2026-12-22',
   },
   {
     key: 'accountant',
@@ -159,12 +160,29 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-16',
   },
   {
-    key: 'persona-answers',
-    short: 'Соцсети и видео персонажа',
+    key: 'first-team',
+    short: 'Ваш человек',
     title:
-      'Ответить Claude: «да соцсети» — YouTube, Facebook, Instagram, TikTok, Threads (D-099); «да видео» — Higgsfield по API (ADR-0032)',
-    blocks: 'AI-персонаж и ролики на заказ',
+      'Ваш человек: написать Claude, что он возьмёт — письма или заказы — и с какого дня; пока оператор — вы (D-103)',
+    blocks: 'договор, ящики, доступ и курс для него',
     since: '2026-12-29',
+  },
+  {
+    key: 'answers',
+    short: 'Ответы Claude',
+    title:
+      'Ответить Claude: «да пульт» (ADR-0033), «да видео» (ADR-0032), «да соцсети» (D-099); картинки подарка — рисунки или фото, до 4 января (docs/sales/gift.md)',
+    blocks: 'команды в пульте, ролики, AI-персонаж',
+    since: '2026-12-29',
+  },
+  {
+    key: 'google-cloud',
+    short: 'Google Cloud',
+    title: 'Проект Google Cloud: ящики в системе (Gmail API) и ключ PageSpeed, 20 минут',
+    blocks: 'ответы сами в боте; скорость сайта в разборах',
+    since: '2026-12-29',
+    after: ['workspace'],
+    waits: 'шаги от Claude к 11 января',
   },
   {
     key: 'repo-private',
@@ -205,7 +223,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   },
 ];
 
-/** The letter domains (D-097), all in use (D-101): the owner's, the first seller's two, the second seller's. */
+/** The letter domains (D-097, D-101): the owner's, two of the first person the owner brings, the second's. */
 export const LETTER_DOMAINS = [
   'aizonehq.com',
   'tryaizone.com',
@@ -485,11 +503,13 @@ export function todoLines(
 }
 
 const dayMonth = (day: string): string => `${day.slice(8, 10)}.${day.slice(5, 7)}`;
-const ready = (line: TodoLine): boolean => line.state !== 'done' && line.waitingFor.length === 0;
+/** Nothing to wait for: neither another item nor anyone else. */
+const ready = (line: TodoLine): boolean =>
+  line.state !== 'done' && line.waitingFor.length === 0 && line.item.waits === undefined;
 
 function stateMark(line: TodoLine): string {
   if (line.state === 'done') return '✅';
-  if (line.waitingFor.length > 0) return '⏳';
+  if (line.waitingFor.length > 0 || line.item.waits !== undefined) return '⏳';
   return line.state === 'unknown' ? '❓' : '❌';
 }
 
@@ -530,7 +550,7 @@ export function todoView(lines: readonly TodoLine[]): {
     ...(open.length === 0 ? [] : ['', ...open.map(openLine)]),
     ...(done.length === 0 ? [] : ['', '✅ Сделано:', ...done.map(doneLine)]),
     '',
-    '❌ не сделано · ⏳ ждёт другого дела · ❓ бот не смог проверить.',
+    '❌ не сделано · ⏳ чего-то ждёт · ❓ бот не смог проверить.',
     'Бот сам проверяет домены, почту, сайт, доступы, подпись и ящик, ключ Gemini и репозиторий. Остальное отметьте кнопкой.',
   ].join('\n');
   const buttons = lines

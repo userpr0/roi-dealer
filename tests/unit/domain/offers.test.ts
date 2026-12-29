@@ -3,13 +3,21 @@ import {
   BOOKING_LEAD_SHARE_PCT,
   chooseOffer,
   DomainError,
+  GIFT_ITEMS,
+  GIFT_MIN_PAYMENT_CENTS,
+  GIFT_PICTURES,
+  giftOfferLine,
+  giftPaymentAllowed,
+  giftPictures,
   INTRO_FIXED_CENTS,
+  INTRO_MAX_CENTS,
   INTRO_MIN_CENTS,
   introOffer,
   introOfferLine,
   introVariant,
   leadsWithBooking,
   MAX_LEAD_FINDINGS,
+  OFFER_KINDS,
   priceBundle,
   SERVICES,
   yearlyCents,
@@ -132,7 +140,7 @@ describe('the introductory first order (D-082, D-084)', () => {
     const open = introOffer(pwyw ?? '', 'fixes');
     expect(open.priceCents).toBe(INTRO_MIN_CENTS);
     expect(introOfferLine(open)).toBe(
-      'To start: fixing up to 3 of the issues above, and you pay what you think is fair, from $49. If you do not like the result, we refund you within 14 days.',
+      'To start: fixing up to 3 of the issues from the review, and you pay what you think is fair, from $49. If you do not like the result, we refund you within 14 days.',
     );
     const set = introOffer(fixed ?? '', 'growth');
     expect(set.priceCents).toBe(INTRO_FIXED_CENTS);
@@ -143,6 +151,42 @@ describe('the introductory first order (D-082, D-084)', () => {
     expect(introOfferLine(introOffer(fixed ?? '', 'booking'))).toBe(
       "To start: online booking on your website and your Google profile (the booking app's own fee, if any, is separate), for $149. If you do not like the result, we refund you within 14 days.",
     );
+  });
+});
+
+describe('the gift of the first letter (D-105)', () => {
+  it('says what the pictures show, that they are free, and the terms after them', () => {
+    expect(giftOfferLine('fixes')).toBe(
+      [
+        'The pictures: your home page with a new look, on a computer and on a phone, and three posts for social media. The review and the pictures are made with AI, checked by a person and free: pay what you think they are worth, or nothing.',
+        'If you like the work, we can go on month by month, from $49: the same price for 12 months, stop any time, and everything we make is yours.',
+      ].join('\n\n'),
+    );
+    expect(giftOfferLine('new_site')).toContain('how your website could look on a computer');
+    expect(giftOfferLine('new_site')).toContain('The plan and the pictures are made with AI');
+    expect(giftOfferLine('booking')).toContain('The check and the pictures');
+  });
+
+  it('takes the monthly price from the price list and counts five pictures', () => {
+    const start = SERVICES.find((item) => item.key === 'plan_start');
+    const words = { one: 1, two: 2, three: 3 } as const;
+    for (const kind of OFFER_KINDS) {
+      expect(giftOfferLine(kind)).toContain(`from $${String((start?.minCents ?? 0) / 100)}:`);
+      // Two pictures of the page, on a computer and on a phone, and the posts.
+      const pictures = giftPictures(kind);
+      expect(pictures).toContain('on a computer and on a phone');
+      const posts = /(one|two|three) posts/.exec(pictures)?.[1] as keyof typeof words;
+      expect(2 + words[posts]).toBe(GIFT_PICTURES);
+      expect(GIFT_ITEMS[kind].what).toContain(GIFT_ITEMS[kind].name);
+    }
+  });
+
+  it('bills a thank-you from the least sum Payoneer takes', () => {
+    expect(giftPaymentAllowed(GIFT_MIN_PAYMENT_CENTS)).toBe(true);
+    expect(giftPaymentAllowed(INTRO_MAX_CENTS)).toBe(true);
+    for (const cents of [0, GIFT_MIN_PAYMENT_CENTS - 1, 2_000.5, INTRO_MAX_CENTS + 1]) {
+      expect(giftPaymentAllowed(cents)).toBe(false);
+    }
   });
 });
 

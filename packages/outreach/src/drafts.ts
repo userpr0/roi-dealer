@@ -24,6 +24,9 @@ import { writeOutreachTask } from './tasks/write-outreach.js';
 /** The system's actor of the letters' plan: it reads the mailboxes and queues companies. */
 export const OUTREACH_PLANNER: Actor = { type: 'system', id: 'outreach-planner' };
 
+/** The system's guard of the letters: it pauses a mailbox (D-086) and reads the numbers. */
+export const OUTREACH_GUARD: Actor = { type: 'system', id: 'outreach-guard' };
+
 /** The template of a first letter: the writing task and its version, compared by replies. */
 export const FIRST_LETTER_TEMPLATE = `${writeOutreachTask.name}@${String(writeOutreachTask.version)}`;
 

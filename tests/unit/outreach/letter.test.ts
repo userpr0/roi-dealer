@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkOutreach, composeOutreach, OUTREACH_LIMITS } from '@roi-dealer/outreach';
+import { giftOfferLine } from '@roi-dealer/domain';
+import { checkOutreach, composeOutreach, giftIssues, OUTREACH_LIMITS } from '@roi-dealer/outreach';
 
 const SOURCE = 'missing_alt 12; broken_links 2';
 const good = {
@@ -25,7 +26,7 @@ describe('the outreach letter check (phase 44 part 2)', () => {
     ]);
     expect(issuesOf({ ...good, subject: ' ' })).toContain('subject is empty');
     expect(issuesOf({ ...good, body: 'word '.repeat(OUTREACH_LIMITS.bodyWords + 1) })).toEqual([
-      'body is 121 words, at most 120',
+      'body is 101 words, at most 100',
     ]);
     expect(issuesOf({ ...good, subject: 'Re: your site' })).toContain(
       'subject: no "Re:" or "Fwd:"',
@@ -74,10 +75,27 @@ describe('the outreach letter check (phase 44 part 2)', () => {
     );
   });
 
-  it('adds the offer line, the signature, the address and the way to stop letters', () => {
+  it('asks for the gift in the body: five pictures, the number as a word (D-105)', () => {
+    for (const body of [
+      'May I send you a short review of your website, and five pictures made for your business?',
+      'Would you like a review and five free pictures?',
+    ]) {
+      expect(giftIssues(body), body).toEqual([]);
+    }
+    for (const body of [
+      'May I send you a short free report?',
+      'May I send you 5 pictures?',
+      'I like your pictures. May I send you five ideas?',
+    ]) {
+      expect(giftIssues(body), body).toEqual([
+        'body: end by offering to send the review and "five pictures", the number as a word',
+      ]);
+    }
+  });
+
+  it('adds the offer, the signature, the address and the way to stop letters', () => {
     const letter = composeOutreach(good, {
-      offerLine:
-        'To start: fixing up to 3 of the issues above, for $149. If you do not like the result, we refund you within 14 days.',
+      offerLine: giftOfferLine('fixes'),
       sender: {
         name: 'Anna Koval',
         role: 'Sales manager',
@@ -87,13 +105,13 @@ describe('the outreach letter check (phase 44 part 2)', () => {
     });
     expect(letter.subject).toBe(good.subject);
     expect(letter.text).toBe(
-      `${good.body}\n\nTo start: fixing up to 3 of the issues above, for $149. If you do not like the result, we refund you within 14 days.\n\nAnna Koval\nSales manager, ROI Dealer\n100 Example St, Suite 1, Tampa, FL 33602\n\nThis is a business offer from ROI Dealer. If you would rather not hear from us, reply "no" and we will not write to you again.`,
+      `${good.body}\n\nThe pictures: your home page with a new look, on a computer and on a phone, and three posts for social media. The review and the pictures are made with AI, checked by a person and free: pay what you think they are worth, or nothing.\n\nIf you like the work, we can go on month by month, from $49: the same price for 12 months, stop any time, and everything we make is yours.\n\nAnna Koval\nSales manager, ROI Dealer\n100 Example St, Suite 1, Tampa, FL 33602\n\nThis is a business offer from ROI Dealer. If you would rather not hear from us, reply "no" and we will not write to you again.`,
     );
   });
 
   it('keeps the site out of the first letter: no links in it (D-086, D-095)', () => {
     const letter = composeOutreach(good, {
-      offerLine: 'To start: fixing up to 3 of the issues above, for $149.',
+      offerLine: giftOfferLine('fixes'),
       sender: {
         name: 'Anna Koval',
         role: 'Sales manager',

@@ -78,7 +78,10 @@ export const companySchema = z.object({
 });
 export type Company = z.infer<typeof companySchema>;
 
-/** Along the letters; `do_not_contact` is final; a lost company may be queued again. */
+/**
+ * Along the letters; `do_not_contact` is final; a lost company may answer after all, or be queued
+ * again.
+ */
 export const companyLifecycle = defineStateMachine<CompanyStatus>('company', {
   found: ['checked', 'do_not_contact'],
   checked: ['queued', 'lost', 'do_not_contact'],
@@ -86,7 +89,7 @@ export const companyLifecycle = defineStateMachine<CompanyStatus>('company', {
   contacted: ['replied', 'lost', 'do_not_contact'],
   replied: ['contacted', 'won', 'lost', 'do_not_contact'],
   won: ['lost'],
-  lost: ['queued', 'do_not_contact'],
+  lost: ['queued', 'replied', 'do_not_contact'],
   do_not_contact: [],
 });
 
@@ -139,7 +142,9 @@ export function moveCompany(
 
 /**
  * Contacts of companies are deleted this long after they were recorded when no letter was sent,
- * and this long after a company was lost (the D-063 period of lost clients).
+ * and this long after a company was lost or became a client (the D-063 periods of clients: until
+ * then the address keeps other records of the same business out of the letters).
  */
 export const UNCONTACTED_COMPANY_RETENTION_DAYS = 365;
 export const LOST_COMPANY_RETENTION_DAYS = 365;
+export const WON_COMPANY_RETENTION_DAYS = 1_095;

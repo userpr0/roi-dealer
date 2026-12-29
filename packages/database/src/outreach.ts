@@ -4,10 +4,12 @@ import {
   findingWeight,
   LETTERS_TIME_ZONE,
   needsPrincipal,
+  repeatKeys,
   SITE_FINDINGS,
   type Actor,
   type CalendarDay,
   type CompanyId,
+  type EditReason,
   type OutreachLetterId,
   type OutreachMailboxId,
   type OutreachSenderProfile,
@@ -41,6 +43,12 @@ export interface LetterText {
   /** A later letter of a chain is an answer in the same thread: no subject. */
   readonly subject?: string | undefined;
   readonly body: string;
+}
+
+/** Whether another company got the same subject or the same first sentence (step 2b-3b). */
+export interface LetterRepeats {
+  readonly subject: boolean;
+  readonly opening: boolean;
 }
 
 export interface MailboxDay {
@@ -89,6 +97,8 @@ export interface DraftCandidate {
   readonly description?: string | undefined;
   /** The findings of its latest check. */
   readonly findings: readonly SiteFinding[];
+  /** Why a person sent the company's last letter back to the writer («Переписать»). */
+  readonly rewriteReason?: EditReason | undefined;
 }
 
 /**
@@ -133,6 +143,15 @@ export interface OutreachQueries {
     at: Timestamp,
   ): Promise<void>;
   letterText(letterId: OutreachLetterId, actor: Actor): Promise<LetterText | undefined>;
+  /**
+   * Whether a first letter written since `since` — other than `except` — has the same subject or
+   * the same first sentence. It answers yes or no, never with another letter's words.
+   */
+  letterRepeats(
+    text: LetterText,
+    options: { readonly since: Timestamp; readonly except?: OutreachLetterId | undefined },
+    actor: Actor,
+  ): Promise<LetterRepeats>;
   saveMailboxAddress(
     mailboxId: OutreachMailboxId,
     address: string,
@@ -161,15 +180,16 @@ export interface OutreachQueries {
   ): Promise<void>;
   /**
    * A seller's drafts due by `day`: the later letters of chains first, by due day; then first
-   * letters, the highest score first. Only this seller's letters.
+   * letters, the highest score first. Only this seller's letters. A draft whose text went with the
+   * company's contact (a refusal of its address, `/forget`, the retention) is not a letter any more.
    */
   queue(seller: Actor, day: CalendarDay, limit: number, actor: Actor): Promise<QueueItem[]>;
   /** How many of a seller's drafts of chains are due by `day`. */
   waitingDrafts(seller: Actor, day: CalendarDay, actor: Actor): Promise<number>;
   /**
    * Companies for a first letter: checked, with a business address that is not in
-   * `do_not_contact`, a site the robot did not judge foreign to the niche, no chain letter yet, no
-   * live letter to the same address, and a version `agent` has not worked on; one per address. A
+   * `do_not_contact`, a site the robot did not judge foreign to the niche, no live chain letter to
+   * it or to the same address, and a version `agent` has not worked on; one per address. A
    * working site must be read by the robot of `robotVersion` or later: a letter never names what
    * an older one read worse. In each niche at most `perNiche`, the heaviest findings first
    * (`findingWeight`, the queue's order within a niche), then the oldest.
@@ -198,7 +218,11 @@ export interface OutreachQueries {
   letterAddress(letterId: OutreachLetterId, actor: Actor): Promise<LetterAddress | undefined>;
 }
 
-async function authorize(executor: Executor, actor: Actor, permission: Permission): Promise<void> {
+export async function authorize(
+  executor: Executor,
+  actor: Actor,
+  permission: Permission,
+): Promise<void> {
   const principal = needsPrincipal(actor) ? await findPrincipal(executor, actor) : undefined;
   const decision = decideAccess(actor, permission, principal);
   if (!decision.allowed) {
@@ -211,7 +235,10 @@ async function authorize(executor: Executor, actor: Actor, permission: Permissio
 }
 
 /** A seller works only with their own letters and signature; the owner with every one (D-068). */
-function assertOwnWork(actor: Actor, seller: { readonly type: string; readonly id: string }): void {
+export function assertOwnWork(
+  actor: Actor,
+  seller: { readonly type: string; readonly id: string },
+): void {
   if (actor.type === 'owner') return;
   if (actor.type === seller.type && actor.id === seller.id) return;
   throw new DomainError('permission_denied', 'A seller works only with their own letters', {
@@ -262,11 +289,15 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
     saveLetterText: (letterId, text, actor, at) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.draft');
+        const keys = repeatKeys(text);
         await executor`
-          insert into outreach_letter_texts (letter_id, subject, body, recorded_at)
-          values (${letterId}, ${text.subject ?? null}, ${text.body}, ${at})
+          insert into outreach_letter_texts
+            (letter_id, subject, body, subject_key, opening_key, recorded_at)
+          values (${letterId}, ${text.subject ?? null}, ${text.body}, ${keys.subject ?? null},
+            ${keys.opening ?? null}, ${at})
           on conflict (letter_id) do update set
-            subject = excluded.subject, body = excluded.body, recorded_at = excluded.recorded_at
+            subject = excluded.subject, body = excluded.body, subject_key = excluded.subject_key,
+            opening_key = excluded.opening_key, recorded_at = excluded.recorded_at
         `;
       }),
 
@@ -279,6 +310,22 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const [row] = rows;
         if (row === undefined) return undefined;
         return { ...(row.subject === null ? {} : { subject: row.subject }), body: row.body };
+      }),
+
+    letterRepeats: (text, options, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.draft');
+        const keys = repeatKeys(text);
+        const rows = await executor<{ subject: boolean; opening: boolean }[]>`
+          select coalesce(bool_or(t.subject_key = ${keys.subject ?? null}), false) as subject,
+            coalesce(bool_or(t.opening_key = ${keys.opening ?? null}), false) as opening
+          from outreach_letter_texts t join outreach_letters l on l.id = t.letter_id
+          where l.kind = 'chain' and l.step = 1 and l.status <> 'cancelled'
+            and t.recorded_at >= ${options.since}
+            and l.id is distinct from ${options.except ?? null}::uuid
+        `;
+        const [row] = rows;
+        return { subject: row?.subject ?? false, opening: row?.opening ?? false };
       }),
 
     saveMailboxAddress: (mailboxId, address, actor, at) =>
@@ -378,6 +425,7 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
           from outreach_letters l join companies k on k.id = l.company_id
           where l.seller_type = ${seller.type} and l.seller_id = ${seller.id}
             and l.kind = 'chain' and l.status = 'draft' and l.due_on <= ${day}::date
+            and exists (select 1 from outreach_letter_texts t where t.letter_id = l.id)
           order by (l.step = 1), case when l.step = 1 then null else l.due_on end,
             l.score desc nulls last, l.due_on, l.created_at, l.id
           limit ${Math.max(0, Math.min(limit, 200))}
@@ -397,9 +445,10 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
         const rows = await executor<{ count: string }[]>`
-          select count(*)::text as count from outreach_letters
-          where seller_type = ${seller.type} and seller_id = ${seller.id}
-            and kind = 'chain' and status = 'draft' and due_on <= ${day}::date
+          select count(*)::text as count from outreach_letters l
+          where l.seller_type = ${seller.type} and l.seller_id = ${seller.id}
+            and l.kind = 'chain' and l.status = 'draft' and l.due_on <= ${day}::date
+            and exists (select 1 from outreach_letter_texts t where t.letter_id = l.id)
         `;
         return Number(rows[0]?.count ?? 0);
       }),
@@ -421,9 +470,13 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             business: string | null;
             site_description: string | null;
             findings: unknown;
+            rewrite_reason: EditReason | null;
           }[]
         >`
-          select id, code, version, niche, area, business, site_description, findings
+          select id, code, version, niche, area, business, site_description, findings, (
+            select e.reason from outreach_edits e join outreach_letters l on l.id = e.letter_id
+            where l.company_id = ranked.id and e.action = 'rewrite' order by e.id desc limit 1
+          ) as rewrite_reason
           from (
             select candidates.*, row_number() over (
               partition by niche order by weight desc, created_at, id
@@ -456,7 +509,8 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
                 where d.email_sha256 = encode(sha256(convert_to(lower(btrim(c.email)), 'UTF8')), 'hex')
               )
               and not exists (
-                select 1 from outreach_letters l where l.company_id = k.id and l.kind = 'chain'
+                select 1 from outreach_letters l
+                where l.company_id = k.id and l.kind = 'chain' and l.status <> 'cancelled'
               )
               and not exists (
                 select 1 from outreach_letters l join company_contacts o on o.company_id = l.company_id
@@ -482,6 +536,7 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
           ...(row.business === null ? {} : { business: row.business }),
           ...(row.site_description === null ? {} : { description: row.site_description }),
           findings: readFindings(row.findings),
+          ...(row.rewrite_reason === null ? {} : { rewriteReason: row.rewrite_reason }),
         }));
       }),
 
@@ -496,9 +551,9 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             count(*) filter (where replied)::text as replied
           from (
             select k.niche, l.template, l.sent_at,
-              (k.status in ('replied', 'won') or exists (
-                select 1 from outreach_letters a where a.company_id = l.company_id and a.kind = 'answer'
-              )) as replied
+              exists (
+                select 1 from outreach_outcomes o where o.company_id = l.company_id
+              ) as replied
             from outreach_letters l join companies k on k.id = l.company_id
             where l.kind = 'chain' and l.step = 1 and l.sent_at is not null
               and l.status <> 'bounced'

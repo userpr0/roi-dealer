@@ -25,7 +25,7 @@ export function perfectOutreachLetter(material: OutreachMaterial): WriteOutreach
       material.offer === 'booking'
         ? 'Google can now link people to pages where they book a home service.'
         : '',
-      'May I send you a short free report?',
+      'May I send you a short review of it, and five pictures made for your business?',
     ]
       .filter(Boolean)
       .join('\n\n'),

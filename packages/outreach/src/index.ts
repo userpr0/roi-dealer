@@ -79,6 +79,8 @@ export {
   checkOutreach,
   composeFollowUp,
   composeOutreach,
+  giftIssues,
+  namesGiftPictures,
   optOutLine,
   OUTREACH_LIMITS,
 } from './letter.js';
@@ -87,6 +89,7 @@ export {
   chainsFinishedBefore,
   draftPlan,
   FIRST_LETTER_TEMPLATE,
+  OUTREACH_GUARD,
   OUTREACH_PLANNER,
   rankCandidates,
 } from './drafts.js';

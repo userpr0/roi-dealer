@@ -193,6 +193,9 @@ describe('write-outreach (D-077, D-082)', () => {
     const prompt = writeOutreachTask.render({ ...material, issues: 'body: no false urgency' });
     expect(prompt).toContain('Company: Sparkle Home Cleaning');
     expect(prompt).toContain('Kind of offer: fixes');
+    expect(prompt).toContain(
+      'if you may send a short review of your website with what to change, and five pictures',
+    );
     expect(prompt).toContain('Fix these issues of your previous letter: body: no false urgency');
     expect(writeOutreachTask.render({ ...material, issues: '' })).not.toContain('Fix these');
   });
@@ -271,6 +274,20 @@ describe('write-outreach (D-077, D-082)', () => {
     });
   });
 
+  it('sends back a letter that does not offer the pictures code writes about (D-105)', () => {
+    const letter = perfectLetter(material);
+    expect(
+      checkOutreachLetter(material, {
+        ...letter,
+        body: letter.body.replace('five pictures', 'more'),
+      }),
+    ).toEqual({
+      issues: [
+        'body: end by offering to send the review and "five pictures", the number as a word',
+      ],
+    });
+  });
+
   it('checks numbers against the facts of this company', () => {
     const letter = perfectLetter(material);
     expect(checkOutreachLetter(material, letter)).toHaveProperty('letter');
@@ -286,7 +303,7 @@ describe('write-outreach (D-077, D-082)', () => {
 describe('review-outreach: the cross-check of a letter (D-083)', () => {
   const letter = {
     subject: 'Your site on phones',
-    body: 'Hi there,\n\nYour site is not set up for phone screens. Every day you wait, you lose customers.\n\nMay I send a short free report?',
+    body: 'Hi there,\n\nYour site is not set up for phone screens. Every day you wait, you lose customers.\n\nMay I send a short review, and five pictures made for your business?',
   };
   const answer = (
     ok: boolean,
@@ -323,6 +340,19 @@ describe('review-outreach: the cross-check of a letter (D-083)', () => {
       toReview(letter, answer(false, [{ kind: 'tone', quote: 'You are rude', fix: 'x' }])),
     ).toEqual({ passed: true, problems: [] });
     expect(toReview(letter, answer(true, []))).toEqual({ passed: true, problems: [] });
+  });
+
+  it('never calls our own gift a fault, but keeps a promise made with it (D-105)', () => {
+    const quote = 'five pictures made for your business';
+    for (const kind of ['unsupported_claim', 'off_topic'] as const) {
+      expect(toReview(letter, answer(false, [{ kind, quote, fix: 'Remove it.' }]))).toEqual({
+        passed: true,
+        problems: [],
+      });
+    }
+    expect(
+      toReview(letter, answer(false, [{ kind: 'promise', quote, fix: 'Promise less.' }])),
+    ).toMatchObject({ passed: false, problems: [{ kind: 'promise' }] });
   });
 
   it('scores bad letters caught, good ones let through and the problem located', () => {

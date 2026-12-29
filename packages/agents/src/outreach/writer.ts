@@ -4,6 +4,7 @@ import type {
   AgentWorkOutcome,
   AgentWorkResult,
   DraftCandidate,
+  LetterRepeats,
 } from '@roi-dealer/database';
 import {
   draftLetter,
@@ -13,9 +14,11 @@ import {
   outreachAreaKey,
   outreachLetterIdSchema,
   outreachNicheKey,
+  REPEAT_WINDOW_DAYS,
   toTimestamp,
   type Actor,
   type CalendarDay,
+  type EditReason,
   type NewPrincipal,
 } from '@roi-dealer/domain';
 import {
@@ -63,27 +66,69 @@ const DEFAULT_BATCH = 10;
 /** Companies of each niche ranked in one run, the heaviest findings first; the best get drafts. */
 const CANDIDATES_PER_NICHE = 50;
 const MAX_ISSUES = 1_500;
+const DAY_MS = 86_400_000;
+
+/** The reason button of «Переписать» in the writer's words (step 2b-3b): code, never a person's text. */
+const REWRITE_ISSUES: Readonly<Record<EditReason, string>> = {
+  facts:
+    'some of its facts were wrong or doubtful; state only the facts given above, guess nothing',
+  tone: 'its tone was wrong; write calmly and kindly, as one person to another',
+  language: 'its English did not read naturally; use short plain sentences without mistakes',
+  generic:
+    'it was too general and would fit any company; name what is specific to this one from its description and findings',
+  offer: 'it did not make clear what the company gets; say it plainly in one sentence',
+  length: 'its length was wrong; keep it as short as the limits allow',
+  other: 'it did not work; write it in a clearly different way',
+};
+
+/** What repeats another company's letter, so the writer changes exactly that. */
+function repeatIssues(repeats: LetterRepeats): string {
+  return [
+    ...(repeats.subject
+      ? [
+          `subject: the same subject went to another company in the last ${String(REPEAT_WINDOW_DAYS)} days; name this company or its service in it`,
+        ]
+      : []),
+    ...(repeats.opening
+      ? [
+          'body: the first sentence after the greeting is the same as in another letter; say there what is specific to this company',
+        ]
+      : []),
+  ].join('; ');
+}
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim().replace(/\s+/g, ' ');
   return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1).trimEnd()}…`;
 }
 
+/** Why the last version of a letter was not kept: the code's rules, a repeat, the second model. */
+type Rejected = 'check' | 'repeat' | 'review';
 type Written =
   | { readonly letter: OutreachAnswer; readonly attempts: number }
-  | { readonly rejected: 'check' | 'review'; readonly attempts: number };
+  | { readonly rejected: Rejected; readonly attempts: number };
 
 /**
- * The letter of one company (D-077, D-083): the writer's words, the code's check, then the check of
- * a model of another provider; an issue of either sends the letter back to the writer.
+ * The letter of one company (D-077, D-083): the writer's words, the code's check, no subject or
+ * first sentence another company got within 30 days, then the check of a model of another
+ * provider; an issue of any of them sends the letter back to the writer. When a person sent the
+ * company's first version back, their reason goes with every attempt.
  */
 async function writeLetter(
   context: AgentContext,
   material: OutreachMaterial,
+  rewriteReason: EditReason | undefined,
   correlationId: string,
 ): Promise<Written> {
-  let issues = '';
-  let last: 'check' | 'review' = 'check';
+  const asked =
+    rewriteReason === undefined
+      ? []
+      : [`a person read it and sent it back: ${REWRITE_ISSUES[rewriteReason]}`];
+  const back = (issues: readonly string[]): string =>
+    clip([...asked, ...issues].join('; '), MAX_ISSUES);
+  const since = toTimestamp(new Date(context.now() - REPEAT_WINDOW_DAYS * DAY_MS));
+  let issues = back([]);
+  let last: Rejected = 'check';
   for (let attempt = 1; attempt <= OUTREACH_ATTEMPTS; attempt += 1) {
     const served: { by?: ServedBy } = {};
     const answer = await context.runtime.runTask(
@@ -100,8 +145,18 @@ async function writeLetter(
     );
     const checked = checkOutreachLetter(material, answer);
     if ('issues' in checked) {
-      issues = clip(checked.issues.join('; '), MAX_ISSUES);
+      issues = back(checked.issues);
       last = 'check';
+      continue;
+    }
+    const repeats = await context.database.outreach.letterRepeats(
+      checked.letter,
+      { since },
+      OUTREACH_WRITER,
+    );
+    if (repeats.subject || repeats.opening) {
+      issues = back([repeatIssues(repeats)]);
+      last = 'repeat';
       continue;
     }
     // Without the writer's provider, no second model can be told apart from it.
@@ -118,7 +173,7 @@ async function writeLetter(
     );
     const kept = toReview(checked.letter, review);
     if (kept.passed) return { letter: checked.letter, attempts: attempt };
-    issues = reviewIssues(kept);
+    issues = back([reviewIssues(kept)]);
     last = 'review';
   }
   return { rejected: last, attempts: OUTREACH_ATTEMPTS };
@@ -172,7 +227,7 @@ async function draftFor(
   }
   let written: Written;
   try {
-    written = await writeLetter(context, material, correlationId);
+    written = await writeLetter(context, material, candidate.rewriteReason, correlationId);
   } catch (error) {
     if (!(error instanceof AiTaskError)) throw error;
     if (error.code === 'invalid_input') {

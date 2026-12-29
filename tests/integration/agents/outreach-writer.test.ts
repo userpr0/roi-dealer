@@ -9,6 +9,7 @@ import {
 import { ensureAccessRequest } from '@roi-dealer/command-center';
 import type { Database, SiteDescription, StoredAiCall } from '@roi-dealer/database';
 import {
+  cancelLetter,
   chooseOffer,
   companyCode,
   companyIdSchema,
@@ -57,11 +58,15 @@ const T0 = Date.parse('2027-01-04T15:00:00.000Z');
 const time = (days: number) => toTimestamp(new Date(T0 + days * DAY_MS));
 const KEYS = { anthropic: 'sk-ant-test-0123456789', openai: 'sk-openai-test-0123456789' };
 
-/** What a model writes for any company: no numbers, links or claims, a question at the end. */
-const GOOD_LETTER: WriteOutreachOutput = {
-  subject: 'A few notes about your website',
-  body: 'Hi there,\n\nI looked at your website and noticed a few things your visitors may run into.\n\nMay I send you a short free report?',
-};
+/**
+ * What a model writes for a company: its own subject and first sentence, no numbers, links or
+ * claims, a question at the end.
+ */
+const goodLetter = (company: string): WriteOutreachOutput => ({
+  subject: `Notes about the ${company} website`,
+  body: `Hi there,\n\nI looked at the ${company} website and noticed a few things your visitors may run into.\n\nMay I send you a short review of it, and five pictures made for your business?`,
+});
+const companyOf = (prompt: string): string => /^Company: (.+)$/m.exec(prompt)?.[1] ?? '';
 
 let test: TestDatabase;
 let db: Database;
@@ -70,8 +75,10 @@ let gpt: FakeAi;
 let runtime: AiRuntime;
 const { logger, records } = createCapturingLogger('worker');
 const golden = outreachGolden();
-/** Answers outside the golden sets, one per call; then GOOD_LETTER and an empty review. */
+/** Answers outside the golden sets, one per call; then a good letter and an empty review. */
 let letters: WriteOutreachOutput[] = [];
+/** The letter to a company when `letters` is empty. */
+let usual: (company: string) => WriteOutreachOutput = goodLetter;
 let reviews: ReviewOutreachOutput[] = [];
 /** Prompts of the real calls, in order. */
 let writePrompts: string[] = [];
@@ -84,7 +91,9 @@ function oracle(request: FakeAiRequest) {
       return { text: JSON.stringify(perfectOutreachLetter(expected.material)) };
     }
     writePrompts.push(request.prompt);
-    return { text: JSON.stringify(letters.shift() ?? GOOD_LETTER) };
+    return {
+      text: JSON.stringify(letters.shift() ?? usual(companyOf(request.prompt))),
+    };
   }
   if (request.instructions === reviewOutreachTask.instructions) {
     const expected = golden.reviews.get(request.prompt);
@@ -205,6 +214,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   letters = [];
+  usual = goodLetter;
   reviews = [];
   writePrompts = [];
   reviewPrompts = [];
@@ -254,7 +264,10 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
         score: queueScore(findings, { finished: 0, replied: 0 }),
         createdBy: OUTREACH_WRITER,
       });
-      expect(await db.outreach.letterText(letter?.id as never, OWNER)).toEqual(GOOD_LETTER);
+      const business = (await db.companies.contact(company.id, OWNER))?.business ?? '';
+      expect(await db.outreach.letterText(letter?.id as never, OWNER)).toEqual(
+        goodLetter(business),
+      );
       expect((await db.repositories.companies.getById(company.id))?.status).toBe('queued');
 
       // The second model is of another provider than the writer.
@@ -275,14 +288,11 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
 
   it('sends a letter back with the issues of the code and the second model, then gives up', async () => {
     const stubborn = await checkedCompany('w-stubborn');
-    letters = [
-      { ...GOOD_LETTER, body: `${GOOD_LETTER.body}\n\nSee https://example.com/report` },
-      GOOD_LETTER,
-      GOOD_LETTER,
-    ];
+    const good = goodLetter('Fixture w-stubborn');
+    letters = [{ ...good, body: `${good.body}\n\nSee https://example.com/report` }, good, good];
     const problem: ReviewOutreachOutput = {
       ok: false,
-      problems: [{ kind: 'off_topic', quote: 'I looked at your website', fix: 'Be specific.' }],
+      problems: [{ kind: 'off_topic', quote: 'I looked at the Fixture', fix: 'Be specific.' }],
     };
     reviews = [problem, problem];
 
@@ -291,7 +301,7 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
     expect(writePrompts[1]).toContain(
       'Fix these issues of your previous letter: body: no links, emails or phone numbers in the first letter',
     );
-    expect(writePrompts[2]).toContain('off_topic: "I looked at your website" — Be specific.');
+    expect(writePrompts[2]).toContain('off_topic: "I looked at the Fixture" — Be specific.');
     expect(reviewPrompts).toHaveLength(2);
     expect(await db.repositories.outreachLetters.listByCompany(stubborn.id)).toEqual([]);
     expect((await db.repositories.companies.getById(stubborn.id))?.status).toBe('checked');
@@ -303,14 +313,68 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
     expect(writePrompts).toHaveLength(3);
   });
 
+  it('sends no company a subject or a first sentence another one got within 30 days', async () => {
+    const own = await checkedCompany('w-repeat');
+    const taken = goodLetter('Fixture w-fixes');
+    const fresh = goodLetter('Fixture w-repeat');
+    // The subject and the first sentence of the letter to w-fixes, then its first sentence alone.
+    letters = [taken, { ...fresh, body: taken.body }, fresh];
+    await expect(run()).resolves.toBe('done');
+    expect(writePrompts).toHaveLength(3);
+    expect(writePrompts[1]).toContain(
+      'subject: the same subject went to another company in the last 30 days; name this company or its service in it; body: the first sentence',
+    );
+    expect(writePrompts[2]).not.toContain('subject: the same subject');
+    expect(writePrompts[2]).toContain('body: the first sentence after the greeting is the same');
+    // A repeat costs no call of the second model.
+    expect(reviewPrompts).toHaveLength(1);
+    const [letter] = await db.repositories.outreachLetters.listByCompany(own.id);
+    expect(await db.outreach.letterText(letter?.id as never, OWNER)).toEqual(fresh);
+
+    const copy = await checkedCompany('w-copy');
+    letters = [taken, taken, taken];
+    await expect(run()).resolves.toBe('done');
+    expect(await db.repositories.outreachLetters.listByCompany(copy.id)).toEqual([]);
+    const [work] = await db.agentWork.list({ agent: 'outreach-writer', subjectId: copy.id });
+    expect(work).toMatchObject({ outcome: 'rejected', result: { reason: 'repeat', attempts: 3 } });
+
+    // «Переписать»: the company comes back with the person's reason in every attempt.
+    if (letter === undefined) throw new Error('no letter');
+    const company = await db.repositories.companies.getById(own.id);
+    if (company === undefined) throw new Error('no company');
+    const at = time(0);
+    await db.outreachResults.recordEdit(
+      { letterId: letter.id, action: 'rewrite', reason: 'generic' },
+      OWNER,
+      at,
+    );
+    await db.repositories.outreachLetters.update(cancelLetter(letter, { actor: OWNER, at }), OWNER);
+    await db.repositories.companies.update(
+      moveCompany(company, 'checked', { actor: OWNER, at }),
+      OWNER,
+    );
+    writePrompts = [];
+    letters = [taken];
+    await expect(run()).resolves.toBe('done');
+    expect(writePrompts).toHaveLength(2);
+    for (const prompt of writePrompts) {
+      expect(prompt).toContain(
+        'a person read it and sent it back: it was too general and would fit any company',
+      );
+    }
+    expect(writePrompts[1]).toContain('subject: the same subject went to another company');
+    const again = await db.repositories.outreachLetters.listByCompany(own.id);
+    expect(again.map((item) => item.status).sort()).toEqual(['cancelled', 'draft']);
+  });
+
   it('drafts no more than the mailboxes will send, and nothing for a paused mailbox', async () => {
-    // A new mailbox sends 10 today and 10 tomorrow; four drafts already wait.
+    // A new mailbox sends 10 today and 10 tomorrow; five drafts already wait.
     const many: Company[] = [];
     for (let index = 0; index < 18; index += 1) {
       many.push(await checkedCompany(`w-many-${String(index)}`));
     }
     await expect(run({ batchSize: 50 })).resolves.toBe('done');
-    expect(writePrompts).toHaveLength(16);
+    expect(writePrompts).toHaveLength(15);
     expect(await db.outreach.waitingDrafts(OWNER, '2027-01-05', OWNER)).toBe(20);
     const left = [];
     for (const company of many) {
@@ -318,7 +382,7 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
         left.push(company.id);
       }
     }
-    expect(left).toHaveLength(2);
+    expect(left).toHaveLength(3);
 
     const [mailbox] = await db.repositories.outreachMailboxes.listBySeller(OWNER);
     if (mailbox === undefined) throw new Error('no mailbox');
@@ -327,7 +391,7 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
       OWNER,
     );
     await expect(run({ batchSize: 50 })).resolves.toBe('idle');
-    expect(writePrompts).toHaveLength(16);
+    expect(writePrompts).toHaveLength(15);
   });
 
   it('stops when no model of another provider can check the letter (D-083)', async () => {
@@ -358,10 +422,10 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
       );
       expect(companies.length).toBeLessThan(10);
     }
-    letters = companies.map(() => ({
-      subject: 'Online booking for your company',
-      body: 'Hi there,\n\nOn your website visitors cannot choose a time and book a visit. Google can now link people to booking pages of companies like yours.\n\nMay I send you a short free check?',
-    }));
+    usual = (company) => ({
+      subject: `Online booking for ${company}`,
+      body: `Hi there,\n\nOn the ${company} website visitors cannot choose a time and book a visit. Google can now link people to booking pages of companies like yours.\n\nMay I send you a short check, and five pictures made for your business?`,
+    });
     await expect(run({ batchSize: 50 })).resolves.toBe('done');
     for (const company of companies) {
       const [letter] = await db.repositories.outreachLetters.listByCompany(company.id);

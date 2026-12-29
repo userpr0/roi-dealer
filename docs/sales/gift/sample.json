@@ -1,0 +1,108 @@
+{
+  "company": "Sparkle Home Cleaning",
+  "area": "Tampa Bay, Florida",
+  "scene": "room",
+  "colors": {
+    "brand": "#0f766e",
+    "dark": "#0b3d3a",
+    "accent": "#f4a62a",
+    "soft": "#eaf5f2",
+    "ink": "#10221f",
+    "muted": "#4d625e"
+  },
+  "menu": ["Services", "Service area", "About", "Contact"],
+  "title": "Come home to a clean house",
+  "text": "Weekly, deep and move-out cleaning with eco-friendly products across Tampa Bay.",
+  "primary": "Get a free quote",
+  "secondary": "Book online",
+  "facts": ["Eco-friendly products", "Homes and apartments", "All of Tampa Bay"],
+  "services": [
+    {
+      "icon": "calendar",
+      "name": "Weekly cleaning",
+      "text": "Kitchen, bathrooms, floors and dusting on a day that suits you."
+    },
+    {
+      "icon": "sparkle",
+      "name": "Deep cleaning",
+      "text": "Baseboards, vents, inside the oven and the fridge."
+    },
+    {
+      "icon": "key",
+      "name": "Move-out cleaning",
+      "text": "An empty home, ready for the new owner or the landlord."
+    }
+  ],
+  "today": "sample-today.png",
+  "phones": {
+    "title": "The same business, easier to call",
+    "text": "Large text, the services at a glance, and two buttons that are always there: call and book."
+  },
+  "posts": {
+    "tips": {
+      "kicker": "Save this for later",
+      "title": "5 spots guests notice first",
+      "items": [
+        { "name": "Entry floor", "text": "Shake out the mat before you sweep" },
+        { "name": "Bathroom mirror", "text": "A dry microfiber cloth leaves no streaks" },
+        { "name": "Kitchen sink", "text": "Dry it after you wash it" },
+        { "name": "Light switches", "text": "Wipe them with a damp cloth, not a wet one" },
+        { "name": "Sofa cushions", "text": "Turn them over and fluff them up" }
+      ]
+    },
+    "offer": {
+      "kicker": "Move-out cleaning",
+      "title": "Hand over the keys, not the mess",
+      "items": [
+        "Inside the oven",
+        "Inside the fridge",
+        "Baseboards",
+        "Bathrooms",
+        "Cabinets",
+        "All floors"
+      ],
+      "button": "Get a free quote"
+    },
+    "season": {
+      "kicker": "January",
+      "title": "New year, clean start",
+      "text": "The guests are gone and the tree is down. Give your home a deep clean and start the year fresh."
+    }
+  },
+  "review": {
+    "by": "your name",
+    "date": "December 29, 2026",
+    "works": [
+      "The home page says at once what you do and where: weekly, deep and move-out cleaning in Tampa Bay.",
+      "Eco-friendly products are named on the first screen. Many families look for that."
+    ],
+    "fixes": [
+      {
+        "saw": "On a phone the text is tiny",
+        "why": "people have to zoom in to read your services, and some of them leave.",
+        "fix": "set up the pages for small screens: larger text, one column, buttons you can press with a thumb.",
+        "service": "Website fixes",
+        "price": "from $149"
+      },
+      {
+        "saw": "The phone number is plain text",
+        "why": "a visitor has to copy it instead of pressing it.",
+        "fix": "turn the number into a call button that stays at the bottom of the screen.",
+        "service": "Website fixes",
+        "price": "in the same job"
+      },
+      {
+        "saw": "There is no way to book or ask for a quote online",
+        "why": "people who look for a cleaner in the evening cannot leave a request.",
+        "fix": "add a short quote form, then online booking with your free time slots.",
+        "service": "Online booking setup",
+        "price": "$249"
+      }
+    ],
+    "add": [
+      "An AI assistant that answers common questions and takes bookings around the clock: from $49 a month.",
+      "A page for each service, so people who search for “move-out cleaning Tampa” can find it."
+    ],
+    "check": "Open your website on your phone and try to call yourself without zooming in."
+  }
+}

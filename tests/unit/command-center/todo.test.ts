@@ -297,14 +297,33 @@ describe('the list of /todo (D-098)', () => {
     expect(workspace?.waitingFor.map((item) => item.key)).toEqual(['letter-domains']);
     const digest = todoDigestLine(lines);
     expect(digest).toBe(
-      `📌 Ваши дела: открыто ${String(lines.length)} · сейчас: 1. Домены писем; 3. Cloudflare к Claude; 5. Сайт aizone.pro → /todo`,
+      `📌 Ваши дела: открыто ${String(lines.length)} · сейчас: 1. Домены писем; 3. PUBLIC_API_URL и 2 доступа; 4. Cloudflare к Claude → /todo`,
     );
 
     const bought = todoLines(await check({ ...NOTHING, domains: [...LETTER_DOMAINS] }), NO_MARKS);
     expect(bought.find((line) => line.item.key === 'workspace')?.waitingFor).toEqual([]);
     expect(todoDigestLine(bought)).toContain(
-      'сейчас: 2. Google Workspace; 3. Cloudflare к Claude; 5. Сайт aizone.pro',
+      'сейчас: 2. Google Workspace; 3. PUBLIC_API_URL и 2 доступа; 4. Cloudflare к Claude',
     );
+  });
+
+  it('does not offer an item that waits for someone else', async () => {
+    const marks = new Map(
+      OWNER_TODO_ITEMS.filter((item) => item.check === undefined && item.waits === undefined).map(
+        (item) => [item.key, { done: true, markedAt: AT }] as const,
+      ),
+    );
+    const lines = todoLines(
+      await check({ ...EVERYTHING, pages: { [REPOSITORY_PAGE]: 200 } }),
+      marks,
+    );
+    const open = lines.filter((line) => line.state !== 'done');
+    expect(open.map((line) => line.item.key)).toEqual(['site', 'google-cloud', 'repo-private']);
+    expect(todoDigestLine(lines)).toBe(
+      '📌 Ваши дела: открыто 3 · сейчас: 5. Сайт aizone.pro → /todo',
+    );
+    expect(todoView(lines).text).toContain('15. ⏳ Проект Google Cloud');
+    expect(todoView(lines).text).toContain('ждёт: шаги от Claude к 11 января');
   });
 
   it('says so when everything is done', async () => {
@@ -317,7 +336,7 @@ describe('the list of /todo (D-098)', () => {
     expect(todoDigestLine(lines)).toBe('📌 Ваших открытых дел нет.');
     const view = todoView(lines);
     expect(view.text).toContain('📌 Ваши дела: все сделаны.');
-    expect(view.text).toContain('10. Payoneer — отмечено 24.12');
+    expect(view.text).toContain('11. Payoneer — отмечено 24.12');
     expect(view.text).toContain('1. Домены писем — проверено ботом');
     expect(view.keyboard.flat().every((button) => button.text.startsWith('↩️'))).toBe(true);
   });

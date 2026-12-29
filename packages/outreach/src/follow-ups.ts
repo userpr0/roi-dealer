@@ -1,4 +1,5 @@
 import {
+  GIFT_ITEMS,
   OUTDATED_YEARS,
   outreachArea,
   SLOW_FIRST_RESPONSE_MS,
@@ -19,7 +20,7 @@ import type { OutreachMaterial } from './tasks/write-outreach.js';
  */
 
 /** The version of these texts, kept with every letter, to compare templates by replies. */
-export const CHAIN_TEMPLATE = 'chain-1';
+export const CHAIN_TEMPLATE = 'chain-2';
 
 type FindingInput = Pick<SiteFinding, 'code'> & { readonly count?: number | undefined };
 
@@ -75,14 +76,6 @@ export function selfCheckLine(finding: FindingInput | undefined): string | undef
   return check === undefined ? undefined : `P.S. To see it yourself: ${check}`;
 }
 
-/** What the free first step is, by the kind of offer (D-082). */
-const FREE_ITEM: Readonly<Record<OfferKind, string>> = {
-  new_site: 'preview',
-  fixes: 'report',
-  growth: 'plan',
-  booking: 'check',
-};
-
 const TOPIC: Readonly<Record<OfferKind, string>> = {
   new_site: 'a new website',
   fixes: 'the fixes for your website',
@@ -100,44 +93,46 @@ function city(area: OutreachMaterial['area']): string {
   return (outreachArea(area)?.label ?? area).split(',')[0] ?? area;
 }
 
+/** The gift of the first letter, said again (D-105): free, and one word brings it. */
+function giftAgain(kind: OfferKind): string {
+  return `I can send you ${GIFT_ITEMS[kind].what}, and five pictures made for your business. Both are free. Just reply "yes".`;
+}
+
 function secondLetter(material: OutreachMaterial): string {
   const [first, second] = material.findings;
+  const gift = giftAgain(material.offer);
   if (material.offer === 'new_site') {
     return [
       'Hi again,',
-      'A quick follow-up: I can still put together a free preview of a simple website for your business, made from your public business information.',
-      'Just reply "yes" and I will send it.',
+      'A quick follow-up: a simple website would let people who search for you see your services and contact you.',
+      gift,
     ].join('\n\n');
   }
   if (material.offer === 'growth') {
     return [
       'Hi again,',
       'A quick follow-up on the idea of an AI assistant for your website: it would answer common questions and take bookings, even after hours.',
-      'If you would like, I can send you a short free plan. Just reply "yes".',
+      gift,
     ].join('\n\n');
   }
   if (material.offer === 'booking') {
     return [
       'Hi again,',
       "A quick follow-up on online booking: on your website visitors cannot choose a time and book a visit, while Google's AI search can now link people to booking pages of companies that use Angi, Thumbtack, Housecall Pro or Jobber.",
-      'If it helps, I can send you a short free check of what your business needs for this. Just reply "yes".',
+      gift,
     ].join('\n\n');
   }
   const lead =
     second === undefined
       ? `Just following up on my note: ${first === undefined ? 'your website could do more for you' : findingNote(first)}.`
       : `One more thing I noticed on your site: ${findingNote(second)}.`;
-  return [
-    'Hi again,',
-    lead,
-    'If it helps, I can send you a short free report with how to fix it. Just reply "yes".',
-  ].join('\n\n');
+  return ['Hi again,', lead, gift].join('\n\n');
 }
 
 function lastLetter(material: OutreachMaterial): string {
   return [
     'Hi,',
-    `I do not want to crowd your inbox, so this is my last note. If you ever want ${TOPIC[material.offer]}, just reply and I will send the free ${FREE_ITEM[material.offer]}.`,
+    `I do not want to crowd your inbox, so this is my last note. If you ever want ${TOPIC[material.offer]}, just reply and I will send the free ${GIFT_ITEMS[material.offer].name} and the five pictures.`,
     `All the best with your ${TRADE[material.niche]} business in ${city(material.area)}.`,
   ].join('\n\n');
 }
