@@ -64,7 +64,7 @@ const KEYS = { anthropic: 'sk-ant-test-0123456789', openai: 'sk-openai-test-0123
  */
 const goodLetter = (company: string): WriteOutreachOutput => ({
   subject: `Notes about the ${company} website`,
-  body: `Hi there,\n\nI looked at the ${company} website and noticed a few things your visitors may run into.\n\nMay I send you a short free report?`,
+  body: `Hi there,\n\nI looked at the ${company} website and noticed a few things your visitors may run into.\n\nMay I send you a short review of it, and five pictures made for your business?`,
 });
 const companyOf = (prompt: string): string => /^Company: (.+)$/m.exec(prompt)?.[1] ?? '';
 
@@ -424,7 +424,7 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
     }
     usual = (company) => ({
       subject: `Online booking for ${company}`,
-      body: `Hi there,\n\nOn the ${company} website visitors cannot choose a time and book a visit. Google can now link people to booking pages of companies like yours.\n\nMay I send you a short free check?`,
+      body: `Hi there,\n\nOn the ${company} website visitors cannot choose a time and book a visit. Google can now link people to booking pages of companies like yours.\n\nMay I send you a short check, and five pictures made for your business?`,
     });
     await expect(run({ batchSize: 50 })).resolves.toBe('done');
     for (const company of companies) {

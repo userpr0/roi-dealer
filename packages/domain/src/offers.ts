@@ -165,11 +165,11 @@ export function service(key: string): Service | undefined {
 }
 
 /*
- * What the letter offers (D-082): a company without a working site gets a free preview of a new
- * one; a site with problems gets the fixes of what the robot found; a sound site gets growth
- * with AI — an assistant that answers and books, automatic handling of requests, reviews. Half of
- * the companies whose site has no online booking hear about booking from Google's AI search
- * instead (D-100, `leadsWithBooking`).
+ * What the letter offers (D-082): a company without a working site gets a new one; a site with
+ * problems gets the fixes of what the robot found; a sound site gets growth with AI — an assistant
+ * that answers and books, automatic handling of requests, reviews. Half of the companies whose
+ * site has no online booking hear about booking from Google's AI search instead (D-100,
+ * `leadsWithBooking`). Every kind starts with the same gift (D-105, `GIFT_ITEMS`).
  */
 export const OFFER_KINDS = ['new_site', 'fixes', 'growth', 'booking'] as const;
 export type OfferKind = (typeof OFFER_KINDS)[number];
@@ -304,9 +304,10 @@ function unique<T>(items: readonly T[]): T[] {
 }
 
 /*
- * The introductory first order (D-082, D-084): a small first job. The owner's variant is "pay
- * what you think is fair"; the test runs it from $49 against a fixed $149 on part of the letters.
- * The variant of a company is fixed by its code, so a company always gets the same one.
+ * The introductory first order (D-082, D-084): a small first job, named in the answer that brings
+ * the gift (D-105). The owner's variant is "pay what you think is fair"; the test runs it from $49
+ * against a fixed $149 for half of the companies. The variant of a company is fixed by its code,
+ * so a company always gets the same one.
  */
 export const INTRO_VARIANTS = ['pay_what_you_want', 'fixed'] as const;
 export type IntroVariant = (typeof INTRO_VARIANTS)[number];
@@ -322,7 +323,7 @@ export const REFUND_DAYS = 14;
 /** What the first small job is for each kind of offer. */
 export const INTRO_SCOPES: Readonly<Record<OfferKind, string>> = {
   new_site: 'a one-page site built from your public business information',
-  fixes: 'fixing up to 3 of the issues above',
+  fixes: 'fixing up to 3 of the issues from the review',
   growth: 'an AI assistant on your site that answers customers and takes bookings',
   // The booking app may bill the client itself, so the line says it before the price (D-100).
   booking:
@@ -382,7 +383,7 @@ export function introPriceAllowed(offer: IntroOffer, priceCents: number): boolea
   );
 }
 
-/** The offer line of a letter — written by code, so every amount comes from this list (§2.13). */
+/** The first job as the answer names it — by code, so every amount comes from this list (§2.13). */
 export function introOfferLine(offer: IntroOffer): string {
   const amount = `$${String(offer.priceCents / 100)}`;
   const price =
@@ -390,6 +391,70 @@ export function introOfferLine(offer: IntroOffer): string {
       ? `for ${amount}`
       : `and you pay what you think is fair, from ${amount}`;
   return `To start: ${offer.scope}, ${price}. If you do not like the result, we refund you within ${String(REFUND_DAYS)} days.`;
+}
+
+/*
+ * The gift of the first letter (D-105): a short review of the company's site and five pictures
+ * made for it. Both are free; a client pays what they think they are worth, or nothing. After it
+ * comes work month by month. The letter only offers the gift: the files go with the answer to a
+ * "yes", because files made for every company would cost more than the letters earn.
+ */
+export const GIFT_PICTURES = 5;
+/** Payoneer takes no card or bank payment below this, so a smaller thank-you is not billed. */
+export const GIFT_MIN_PAYMENT_CENTS = 2_000;
+/** The monthly price stays the same for this many months: the client's side of the long terms. */
+export const PRICE_LOCK_MONTHS = 12;
+
+export interface GiftItem {
+  /** One word for it in the lines of code: "the review and the pictures". */
+  readonly name: string;
+  /** What the letter asks to send. */
+  readonly what: string;
+}
+
+/** The written part of the gift, by the kind of offer. */
+export const GIFT_ITEMS: Readonly<Record<OfferKind, GiftItem>> = {
+  new_site: { name: 'plan', what: 'a short plan for a simple website' },
+  fixes: { name: 'review', what: 'a short review of your website with what to change' },
+  growth: { name: 'review', what: 'a short review of your website with what to add' },
+  booking: { name: 'check', what: 'a short check of what your website needs to take bookings' },
+};
+
+/** What the five pictures show: two of the home page and three posts. */
+export function giftPictures(kind: OfferKind): string {
+  return kind === 'new_site'
+    ? 'how your website could look on a computer and on a phone, and three posts for social media'
+    : 'your home page with a new look, on a computer and on a phone, and three posts for social media';
+}
+
+/** The least price of a service: what "from" starts with. */
+function leastCents(key: ServiceKey): number {
+  const found = service(key);
+  if (found === undefined) {
+    throw new DomainError('invariant_violation', 'Unknown service', { service: key });
+  }
+  return found.minCents;
+}
+
+/**
+ * The offer of the first letter (D-105), written by code after the model's words: what the
+ * pictures show, that they are made with AI and free, and the terms of the work after them.
+ */
+export function giftOfferLine(kind: OfferKind): string {
+  const monthly = `$${String(leastCents('plan_start') / 100)}`;
+  return [
+    `The pictures: ${giftPictures(kind)}. The ${GIFT_ITEMS[kind].name} and the pictures are made with AI, checked by a person and free: pay what you think they are worth, or nothing.`,
+    `If you like the work, we can go on month by month, from ${monthly}: the same price for ${String(PRICE_LOCK_MONTHS)} months, stop any time, and everything we make is yours.`,
+  ].join('\n\n');
+}
+
+/** Whether a client may thank for the gift with this amount: any sum Payoneer takes. */
+export function giftPaymentAllowed(priceCents: number): boolean {
+  return (
+    Number.isInteger(priceCents) &&
+    priceCents >= GIFT_MIN_PAYMENT_CENTS &&
+    priceCents <= INTRO_MAX_CENTS
+  );
 }
 
 /*

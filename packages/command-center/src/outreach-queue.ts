@@ -7,8 +7,7 @@ import {
   createMailbox,
   draftLetter,
   EDIT_REASONS,
-  introOffer,
-  introOfferLine,
+  giftOfferLine,
   lettersDay,
   mailboxCode,
   mailboxCodeSchema,
@@ -66,7 +65,7 @@ import { OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
 /*
  * The seller's queue of letters in the bot (phase 44 part 2b, step 2b-3; D-068, D-086, D-093):
  * /signature — how the seller signs; /mailbox — their mailboxes and today's room; /queue — the next
- * letter, composed by code with the offer line, the signature, the P.S. and the opt-out; /edit — the
+ * letter, composed by code with the offer (D-105), the signature, the P.S. and the opt-out; /edit — the
  * seller's own words, checked by code again. The address opens only at the moment of sending,
  * after the daily limit, `do_not_contact` and the mail server checks; every opening is logged.
  * Until the mailboxes are connected (2b-4) the seller sends from Gmail and marks the letter sent;
@@ -225,7 +224,6 @@ export function letterMaterial(
 /** The letter as the company will read it: the words, then code's lines (D-077, D-086, D-095). */
 export function composedLetter(
   letter: Pick<OutreachLetter, 'step' | 'offerKind'>,
-  companyCode: string,
   text: LetterText,
   material: OutreachMaterial | undefined,
   sender: OutreachSenderProfile,
@@ -234,7 +232,7 @@ export function composedLetter(
     const composed = composeOutreach(
       { subject: text.subject ?? '', body: text.body },
       {
-        offerLine: introOfferLine(introOffer(companyCode, letter.offerKind)),
+        offerLine: giftOfferLine(letter.offerKind),
         sender,
         postscript: selfCheckLine(material?.findings[0]),
       },
@@ -375,7 +373,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       return { text: 'Письмо не найдено. Откройте /queue снова.', keyboard: [] };
     }
     const material = letterMaterial(facts, letter);
-    const composed = composedLetter(letter, facts.companyCode, text, material, sender);
+    const composed = composedLetter(letter, text, material, sender);
     const step = letter.step ?? 1;
     const findings =
       facts.findings.length === 0

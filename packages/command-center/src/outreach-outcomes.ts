@@ -16,7 +16,9 @@ import {
   createEngagement,
   draftLetter,
   engagementIdSchema,
+  GIFT_ITEMS,
   introOffer,
+  introOfferLine,
   lettersDay,
   mailboxPauseReason,
   markLetter,
@@ -63,8 +65,9 @@ import { shorten } from './texts.js';
  * they answered, I answered them, not interested, do not write, a complaint, a returned letter, a
  * deal. Every mark is confirmed and runs as one idempotent command; any of them stops the chain. A
  * refusal deletes the address for good, a complaint or returned letters pause the mailbox at once.
- * A deal makes the client and their work with the price from code (/deal). Only codes are stored:
- * never the words of an answer.
+ * After a "yes" the bot says how the gift is prepared (D-105: a review of the site and five
+ * pictures) and gives the line of the first paid job. A deal makes the client and their work with
+ * the price from code (/deal). Only codes are stored: never the words of an answer.
  */
 
 /** Buttons: `oo:<action>:<company>:<version>`, `oo:<y|c>:<nonce>`. */
@@ -159,6 +162,8 @@ type Pending =
       readonly companyId: string;
       readonly version: number;
       readonly works: readonly DealWork[];
+      /** A payment at will for the gift: the work is already with the client (D-105). */
+      readonly gift: boolean;
     };
 
 interface Remembered {
@@ -291,7 +296,22 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return rows;
   }
 
-  async function card(item: Conversation): Promise<View> {
+  /**
+   * What to do after a "yes" (D-105): the answer first, then the gift and the first paid job.
+   * Shown and never stored with a command: it names the company's site.
+   */
+  async function giftLines(item: Conversation, seller: Actor): Promise<string[]> {
+    const site = (await database.companies.contact(item.companyId, seller))?.site;
+    return [
+      '🎁 Согласились на разбор и картинки? Ответьте сразу:',
+      `Thank you! I will send the ${GIFT_ITEMS[item.offerKind].name} and the five pictures within one business day.`,
+      `Потом напишите Claude: «подарок для ${item.companyCode}, ${site === undefined ? 'сайта нет' : `сайт ${site}`}» — он всё сделает.`,
+      'К подарку добавьте строку о первой работе:',
+      introOfferLine(introOffer(item.companyCode, item.offerKind)),
+    ];
+  }
+
+  async function card(item: Conversation, seller: Actor): Promise<View> {
     const mailbox = await database.repositories.outreachMailboxes.getById(item.mailboxId);
     const offer = introOffer(item.companyCode, item.offerKind);
     const least = `$${String(offer.priceCents / 100)}`;
@@ -306,7 +326,11 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       `Первая работа: ${offer.variant === 'fixed' ? `ровно ${least}` : `сколько клиент сочтёт честным, от ${least}`}`,
       ...(wait === undefined
         ? []
-        : [`${WAIT_MARKS[wait.level]} Ждёт вашего ответа ${waitText(wait.minutes)}.`]),
+        : [
+            `${WAIT_MARKS[wait.level]} Ждёт вашего ответа ${waitText(wait.minutes)}.`,
+            '',
+            ...(await giftLines(item, seller)),
+          ]),
       '',
     ];
     if (item.status === 'won') {
@@ -383,8 +407,9 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       text: [
         `🤝 ${item.companyCode}: на сколько договорились за первую работу?`,
         offer.variant === 'fixed'
-          ? 'В письме была точная цена.'
-          : `В письме было «сколько сочтёте честным», от $${String(offer.priceCents / 100)}. Другая сумма: /deal ${item.companyCode} первая 85`,
+          ? 'Этой компании называем точную цену: идёт тест двух цен.'
+          : `Этой компании называем «сколько сочтёте честным», от $${String(offer.priceCents / 100)}. Другая сумма: /deal ${item.companyCode} первая 85`,
+        `Заплатили за разбор и картинки: /deal ${item.companyCode} подарок 40`,
         '',
         bundleHelp(item.companyCode),
       ].join('\n'),
@@ -425,6 +450,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         companyId: String(item.companyId),
         version: item.version,
         works: quote.works,
+        gift: terms.kind === 'gift',
       },
       [
         `🤝 Сделка с ${item.companyCode}${item.business === undefined ? '' : ` · ${shorten(item.business, 60)}`}`,
@@ -533,7 +559,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   async function applyDeal(
     scope: TransactionScope,
     { company, letter }: Marked,
-    works: readonly DealWork[],
+    { works, gift }: { readonly works: readonly DealWork[]; readonly gift: boolean },
     actor: Actor,
     at: Timestamp,
   ): Promise<string> {
@@ -590,9 +616,19 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       `🤝 ${company.code} → клиент ${client.code}. Работа записана: /work ${client.code}`,
       '',
       'Дальше:',
-      '1. Договор и счёт на предоплату — клиенту в той же переписке.',
-      `2. Деньги пришли: /income <сумма> прямой ${client.code} предоплата — и работу в /work ${client.code} «в работе».`,
-      `3. Напишите Claude «готовим работу для ${client.code}».`,
+      ...(gift
+        ? [
+            '1. Счёт на эту сумму — клиенту в той же переписке.',
+            `2. Деньги пришли: /income <сумма> прямой ${client.code} разбор и картинки — и работу в /work ${client.code} «в работе», потом «сдана».`,
+            '3. Поблагодарите и предложите первую работу:',
+            introOfferLine(introOffer(company.code, letter.offerKind)),
+            `Согласятся — /work ${client.code} <цена> первая работа.`,
+          ]
+        : [
+            '1. Договор и счёт на предоплату — клиенту в той же переписке.',
+            `2. Деньги пришли: /income <сумма> прямой ${client.code} предоплата — и работу в /work ${client.code} «в работе».`,
+            `3. Напишите Claude «готовим работу для ${client.code}».`,
+          ]),
     ].join('\n');
   }
 
@@ -626,7 +662,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         const marked: Marked = { company, conversation, letter, mailbox };
         if (item.kind === 'deal') {
           return DEAL_FROM.includes(company.status)
-            ? applyDeal(scope, marked, item.works, seller, at)
+            ? applyDeal(scope, marked, item, seller, at)
             : STALE;
         }
         return MARKS_OF[company.status]?.includes(item.mark) === true
@@ -637,20 +673,27 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return result;
   }
 
-  /** The buttons under the result: the next step with the same company. */
-  async function nextButtons(companyId: string, seller: Actor): Promise<InlineKeyboard> {
+  /** What stands under the result: the next step with the same company. */
+  async function nextStep(companyId: string, seller: Actor): Promise<View> {
     const item = await conversationOf(companyIdSchema.parse(companyId), seller);
-    if (item === undefined) return [];
-    if (item.status === 'replied') return buttonsOf(item);
-    if (item.status !== 'contacted') return [];
-    return [
-      [
-        callbackButton(
-          `💬 ${item.companyCode}: написали снова`,
-          `${OUTREACH_OUTCOMES_PREFIX}:v:${String(item.companyId)}`,
-        ),
+    if (item?.status === 'replied') {
+      return {
+        text: `\n\n${(await giftLines(item, seller)).join('\n')}`,
+        keyboard: buttonsOf(item),
+      };
+    }
+    if (item?.status !== 'contacted') return { text: '', keyboard: [] };
+    return {
+      text: '',
+      keyboard: [
+        [
+          callbackButton(
+            `💬 ${item.companyCode}: написали снова`,
+            `${OUTREACH_OUTCOMES_PREFIX}:v:${String(item.companyId)}`,
+          ),
+        ],
       ],
-    ];
+    };
   }
 
   function markQuestion(item: Conversation, mark: Mark, mailbox: string): string {
@@ -696,7 +739,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         return;
       }
       if (found.length === 1) {
-        const view = await card(only);
+        const view = await card(only, seller);
         await context.reply(view.text, view.keyboard);
         return;
       }
@@ -733,7 +776,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         return;
       }
       if (parsed.terms === undefined || !DEAL_FROM.includes(item.status)) {
-        const view = DEAL_FROM.includes(item.status) ? dealView(item) : await card(item);
+        const view = DEAL_FROM.includes(item.status) ? dealView(item) : await card(item, seller);
         await context.reply(view.text, view.keyboard);
         return;
       }
@@ -762,7 +805,8 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         context.logger.info('outreach outcome', {
           kind: entry.item.kind === 'deal' ? 'deal' : entry.item.mark,
         });
-        await context.edit(text, await nextButtons(entry.item.companyId, seller));
+        const next = await nextStep(entry.item.companyId, seller);
+        await context.edit(`${text}${text === STALE ? '' : next.text}`, next.keyboard);
         return;
       }
       const id = companyIdSchema.safeParse(first);
@@ -777,7 +821,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
           ? DEAL_FROM.includes(item.status)
           : MARKS_OF[item.status]?.includes(mark) === true;
       if (action === 'v' || String(item.version) !== second || !allowed) {
-        const view = await card(item);
+        const view = await card(item, seller);
         await context.reply(view.text, view.keyboard);
         await context.answer(action === 'v' ? item.companyCode : 'Карточка обновилась');
         return;

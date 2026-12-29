@@ -20,6 +20,7 @@ import {
   type SiteFinding,
 } from '@roi-dealer/domain';
 import {
+  CHAIN_TEMPLATE,
   FIRST_LETTER_TEMPLATE,
   followUpBody,
   outreachMaterial,
@@ -55,7 +56,7 @@ const TODAY = lettersDay(time(T0));
 const FINDINGS: SiteFinding[] = [{ code: 'not_mobile' }, { code: 'no_https' }];
 const SUBJECT = 'Your site on phones';
 const BODY =
-  'Hi there,\n\nI looked at your website: it is not set up for phone screens, and browsers mark it as not secure.\n\nWould a short free report with the fixes help?';
+  'Hi there,\n\nI looked at your website: it is not set up for phone screens, and browsers mark it as not secure.\n\nMay I send you a short review with what to change, and five pictures made for your business?';
 const SIGNATURE = [
   '/signature',
   'Name: John Smith',
@@ -224,7 +225,8 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     expect(card).toContain('Письмо 1 из 3');
     expect(card).toContain(`Тема: ${SUBJECT}`);
     expect(card).toContain(BODY);
-    expect(card).toContain('To start: fixing up to 3 of the issues above');
+    expect(card).toContain('The pictures: your home page with a new look');
+    expect(card).toContain('from $49: the same price for 12 months, stop any time');
     expect(card).toContain(
       'John Smith\nWeb consultant, AI Zone\n123 Main St, Suite 4, Tampa, FL 33602',
     );
@@ -262,7 +264,12 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
       sent?.companyId ?? expect.unreachable(),
     );
     const second = letters.find((letter) => letter.step === 2);
-    expect(second).toMatchObject({ status: 'draft', dueOn, template: 'chain-1', seller: SELLER });
+    expect(second).toMatchObject({
+      status: 'draft',
+      dueOn,
+      template: CHAIN_TEMPLATE,
+      seller: SELLER,
+    });
     const material = outreachMaterial({
       company: 'Sunny Roofing roof-a',
       niche: 'roofing',
@@ -358,7 +365,7 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     const one = await draftedCompany('roof-g', 'info@roof-g.example');
     const owner = chat();
     const text = (subject: string, opening: string) =>
-      `/edit ${one.company.code}\nТема: ${subject}\nHi there,\n\n${opening}\n\nWould a short free report with the fixes help?`;
+      `/edit ${one.company.code}\nТема: ${subject}\nHi there,\n\n${opening}\n\nMay I send you a short review with what to change, and five pictures made for your business?`;
     // The first company of this file got this subject and this first sentence.
     await owner.send(text('Your site - on phones', BODY.split('\n\n')[1] ?? ''));
     expect(owner.last()?.text).toContain('другая компания уже получила такое же');

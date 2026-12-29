@@ -9,7 +9,7 @@ import {
   selfCheckLine,
   type OutreachCompanyFacts,
 } from '@roi-dealer/outreach';
-import { SITE_FINDINGS } from '@roi-dealer/domain';
+import { giftOfferLine, SITE_FINDINGS } from '@roi-dealer/domain';
 
 const facts = (
   findings: OutreachCompanyFacts['findings'],
@@ -37,16 +37,20 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
     expect(two).toContain(
       'One more thing I noticed on your site: your home page took more than 3 seconds',
     );
-    expect(two).toContain('Just reply "yes"');
+    expect(two).toContain(
+      'I can send you a short review of your website with what to change, and five pictures made for your business. Both are free. Just reply "yes".',
+    );
     const one = followUpBody(2, outreachMaterial(facts([{ code: 'not_mobile' }])));
     expect(one).toContain('Just following up on my note: your website is not set up for phone');
   });
 
   it('writes the second letter of a new site and of growth', () => {
     expect(followUpBody(2, outreachMaterial(facts([{ code: 'no_site' }])))).toContain(
-      'free preview of a simple website',
+      'a short plan for a simple website, and five pictures made for your business',
     );
-    expect(followUpBody(2, outreachMaterial(facts([])))).toContain('AI assistant');
+    const growth = followUpBody(2, outreachMaterial(facts([])));
+    expect(growth).toContain('AI assistant');
+    expect(growth).toContain('a short review of your website with what to add');
   });
 
   it('keeps the whole chain of the booking reason on booking (D-100)', () => {
@@ -54,9 +58,10 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
     const second = followUpBody(2, material);
     expect(second).toContain('visitors cannot choose a time and book a visit');
     expect(second).toContain("Google's AI search can now link people to booking pages");
+    expect(second).toContain('a short check of what your website needs to take bookings');
     expect(second).not.toMatch(/google will/i);
     expect(followUpBody(3, material)).toContain(
-      'If you ever want online booking for your website, just reply and I will send the free check.',
+      'If you ever want online booking for your website, just reply and I will send the free check and the five pictures.',
     );
     expect(selfCheckLine(material.findings[0])).toBe(
       'P.S. To see it yourself: open your website and try to book a visit without calling.',
@@ -100,7 +105,7 @@ describe('the chain of letters (phase 44 part 2b, D-086)', () => {
     const letter = composeOutreach(
       { subject: 'Your site on phones', body: 'Hi there,\n\nYour site is small on phones.' },
       {
-        offerLine: 'To start: fixing up to 3 of the issues above, for $149.',
+        offerLine: giftOfferLine('fixes'),
         sender,
         postscript: 'P.S. To see it yourself: open your website on your phone.',
       },

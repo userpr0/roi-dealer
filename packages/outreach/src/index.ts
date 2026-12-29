@@ -79,6 +79,7 @@ export {
   checkOutreach,
   composeFollowUp,
   composeOutreach,
+  giftIssues,
   optOutLine,
   OUTREACH_LIMITS,
 } from './letter.js';

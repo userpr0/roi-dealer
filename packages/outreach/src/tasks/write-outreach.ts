@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AiTask, EvalScore } from '@roi-dealer/ai-runtime';
 import {
   chooseOffer,
+  GIFT_ITEMS,
   MAX_LEAD_FINDINGS,
   OFFER_KINDS,
   OUTDATED_YEARS,
@@ -17,14 +18,16 @@ import {
   type SiteFinding,
   type SiteFindingCode,
 } from '@roi-dealer/domain';
-import { checkOutreach, type OutreachAnswer } from '../letter.js';
+import { checkOutreach, giftIssues, type OutreachAnswer } from '../letter.js';
 import { mentions, namesWord } from '../text-rules.js';
 
 /*
- * Phase 44 part 2 (D-077, D-082, D-100): the first letter to one company, from one employee. The model
- * writes the words from facts code gives it — the robot's findings as plain sentences, the site
- * description, the employee's note. Code checks the letter (`checkOutreach`), adds the offer line
- * with its price and the footer the law asks for (`composeOutreach`); a person reads and sends it.
+ * Phase 44 part 2 (D-077, D-082, D-100, D-105): the first letter to one company, from one employee.
+ * The model writes the words from facts code gives it — the robot's findings as plain sentences,
+ * the site description, the employee's note — and asks if it may send the gift: a review of the
+ * site and five pictures. Code checks the letter (`checkOutreach`), adds what the gift costs and
+ * what comes after it (`giftOfferLine`) and the footer the law asks for (`composeOutreach`); a
+ * person reads and sends it.
  */
 
 /** The longest site description (D-077) and the longest note of the employee. */
@@ -123,17 +126,20 @@ const GOOGLE_BOOKING_FACTS: readonly string[] = [
   'What we do not know: whether the company uses one of these services; it cannot be seen from outside.',
 ];
 
-/** What the letter asks for at its end, by the kind of offer (D-082, D-100). */
-const OFFER_ASKS: Readonly<Record<OfferKind, string>> = {
-  new_site:
-    'new_site: they need a simple website. End by asking if you may send a free preview of a site made from their public business information.',
-  fixes:
-    'fixes: their site has the problems above. End by asking if you may send a short free report of them with how to fix each.',
+/** Why the letter is written, by the kind of offer (D-082, D-100). */
+const OFFER_REASONS: Readonly<Record<OfferKind, string>> = {
+  new_site: 'new_site: they need a simple website.',
+  fixes: 'fixes: their site has the problems above.',
   growth:
-    'growth: their site works; small fixes aside, the next step is growth. End by asking if you may send a short free plan for an AI assistant on their site that answers customers and takes bookings.',
+    'growth: their site works; small fixes aside, the next step is growth: an AI assistant on their site that answers customers and takes bookings. Name it as an idea.',
   booking:
-    'booking: their site has no online booking. Say so, then the public fact about Google in plain words, and that you cannot tell from outside whether they already use one of these services. End by asking if you may send a short free check of what their business needs to take bookings on its site and from Google.',
+    'booking: their site has no online booking. Say so, then the public fact about Google in plain words, and that you cannot tell from outside whether they already use one of these services.',
 };
+
+/** What the letter asks for at its end: the gift (D-105), the same words code explains after it. */
+function offerAsk(kind: OfferKind): string {
+  return `${OFFER_REASONS[kind]} End by asking, in your own words, if you may send ${GIFT_ITEMS[kind].what}, and five pictures made for their business.`;
+}
 
 /**
  * The facts of a letter as the models read them: the writer, and the second model that checks
@@ -176,8 +182,10 @@ export function checkOutreachLetter(
   answer: OutreachAnswer,
 ): ReturnType<typeof checkOutreach> {
   const checked = checkOutreach(answer, { source: outreachFacts(material) });
-  if (material.offer !== 'booking') return checked;
-  const issues = bookingIssues(answer);
+  const issues = [
+    ...(material.offer === 'booking' ? bookingIssues(answer) : []),
+    ...giftIssues(answer.body),
+  ];
   if (issues.length === 0) return checked;
   return { issues: 'issues' in checked ? [...checked.issues, ...issues] : issues };
 }
@@ -563,8 +571,8 @@ export const writeOutreachTask: AiTask<
   WriteOutreachExpected
 > = {
   name: 'write-outreach',
-  // 2: the booking reason (D-100).
-  version: 2,
+  // 2: the booking reason (D-100). 3: the gift — a review of the site and five pictures (D-105).
+  version: 3,
   tier: 'bulk',
   // The company name may be a person's name; the note may name people.
   privateInput: true,
@@ -577,18 +585,19 @@ export const writeOutreachTask: AiTask<
     'Return:',
     '- subject: at most 60 characters, about this business or its site, plain and honest; no',
     '  "Re:" or "Fwd:", no clickbait, no capital letters for emphasis;',
-    '- body: at most 120 words in 2 or 3 short paragraphs:',
+    '- body: at most 100 words in 2 or 3 short paragraphs, the shorter the better:',
     '  1. greet them ("Hi" and the company name, or "Hi there") and say in one sentence what',
     '     you noticed about their business, from the description or the employee’s note;',
     '  2. retell the findings of the input in plain words and say briefly, without',
     '     exaggeration, how each affects their visitors; explain any technical word; if the',
     '     input names a public fact about Google, retell it in one plain sentence;',
-    '  3. end with one short question, as the kind of offer says.',
+    '  3. end with one short question that offers what the kind of offer says; write "five',
+    '     pictures" with the number as a word.',
     'Rules (code checks the letter and rejects it if one is broken):',
     '- use only the facts of the input; never invent numbers, customers, results, reviews,',
     '  ratings or facts about competitors;',
-    '- no prices, money amounts, discounts or offer terms: code adds a line with the offer and',
-    '  its price after your text;',
+    '- no prices, money amounts, discounts or offer terms, and do not describe the pictures:',
+    '  after your text code adds what they show, that they are free, and the terms;',
     '- no links, emails or phone numbers;',
     '- no threats or scare words (lawsuits, fines, hackers), no pressure or deadlines, no',
     '  promised results, no guarantees; never write what "Google will" do, and never claim to',
@@ -606,7 +615,7 @@ export const writeOutreachTask: AiTask<
   render: ({ issues, ...material }) =>
     [
       outreachFacts(material),
-      `Kind of offer: ${OFFER_ASKS[material.offer]}`,
+      `Kind of offer: ${offerAsk(material.offer)}`,
       ...(issues === '' ? [] : ['', `Fix these issues of your previous letter: ${issues}`]),
     ].join('\n'),
   maxOutputTokens: 600,

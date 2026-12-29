@@ -3,14 +3,14 @@ import { LINK, MONEY, NON_LATIN, numbersOf, wordCount } from './text-rules.js';
 
 /*
  * The check of an outreach letter the model wrote (phase 44 part 2; ADR-0028, D-077, D-082):
- * English, a short honest subject, at most 120 words, no numbers the input does not give, no
+ * English, a short honest subject, at most 100 words, no numbers the input does not give, no
  * money amounts, no intimidation or false urgency, no links or contacts in the first letter, no
- * invented clients, reviews or results. The offer line with its price, the signature, the postal
- * address, the business-offer note and the way to stop letters are written by code
+ * invented clients, reviews or results. The offer with its price (D-105), the signature, the
+ * postal address, the business-offer note and the way to stop letters are written by code
  * (`composeOutreach`), so the law's parts of a letter (CAN-SPAM) never depend on the model.
  */
 
-export const OUTREACH_LIMITS = { subject: 60, bodyWords: 120 } as const;
+export const OUTREACH_LIMITS = { subject: 60, bodyWords: 100 } as const;
 
 /** What the model returns. */
 export interface OutreachAnswer {
@@ -59,6 +59,20 @@ const FABRICATION: readonly (readonly [RegExp, string])[] = [
   [/guarantee|risk[- ]free|money[- ]back/i, 'guarantees (the refund line is added by code)'],
   [/#\s?1\b|number one|best in (town|the city|class)/i, 'unbacked superlatives'],
 ];
+
+/** How a first letter offers the pictures (D-105): the number is a word, as in the code's lines. */
+const GIFT_PICTURES_NAMED = /\bfive\b[^.?!\n]{0,40}\bpictures\b/i;
+
+export function namesGiftPictures(text: string): boolean {
+  return GIFT_PICTURES_NAMED.test(text);
+}
+
+/** The code's lines after the body tell about the pictures, so the body has to offer them. */
+export function giftIssues(body: string): string[] {
+  return namesGiftPictures(body)
+    ? []
+    : ['body: end by offering to send the review and "five pictures", the number as a word'];
+}
 
 /** The rules every text of a letter follows: subject, body and the code's own lines. */
 function textIssues(field: string, value: string, allowed: ReadonlySet<string>): string[] {

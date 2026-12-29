@@ -163,7 +163,7 @@ export const newLetterSchema = z
     kind: z.enum(LETTER_KINDS),
     /** The step of the chain, 1–3; an answer has none. */
     step: z.int().min(1).max(3).optional(),
-    /** `write-outreach@1` for a first letter, `chain-1` for the later ones, `reply` for answers. */
+    /** `write-outreach@1` for a first letter, `chain-<n>` for the later ones, `reply` for answers. */
     template: templateSchema,
     offerKind: z.enum(OFFER_KINDS),
     introVariant: z.enum(INTRO_VARIANTS).optional(),

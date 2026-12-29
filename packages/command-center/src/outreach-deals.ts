@@ -1,6 +1,8 @@
 import {
   companyCodeSchema,
   formatUsd,
+  GIFT_MIN_PAYMENT_CENTS,
+  giftPaymentAllowed,
   introPriceAllowed,
   INTRO_FIXED_CENTS,
   INTRO_MAX_CENTS,
@@ -20,10 +22,10 @@ import {
 import { shorten } from './texts.js';
 
 /*
- * What a deal costs (phase 44 part 2b, step 2b-3b; D-082, D-084): the first small job of the letter
- * at its introductory price, or a set of services at the prices and discounts of
- * `@roi-dealer/domain`. The seller names services and prices in words; code checks them against the
- * price list and adds them up — never AI, never a price out of the list.
+ * What a deal costs (phase 44 part 2b, step 2b-3b; D-082, D-084, D-105): a thank-you for the gift
+ * of the letter, the first small job at its introductory price, or a set of services at the prices
+ * and discounts of `@roi-dealer/domain`. The seller names services and prices in words; code checks
+ * them against the price list and adds them up — never AI, never a price out of the list.
  */
 
 /** How a seller names a service in /deal, and its line in the client's work. */
@@ -60,10 +62,14 @@ const FIRST_WORK: Readonly<Record<OfferKind, string>> = {
   booking: 'Первая работа: онлайн-запись на сайте и в Google',
 };
 
+/** The gift the client paid for at will (D-105): the work is already with them. */
+const GIFT_WORK = 'Разбор сайта и 5 картинок, оплата по желанию';
+
 /** Prices offered as buttons when the client pays what they think is fair. */
 const FAIR_PRICES_CENTS: readonly number[] = [INTRO_MIN_CENTS, 7_900, 9_900, INTRO_FIXED_CENTS];
 
 export type DealTerms =
+  | { readonly kind: 'gift'; readonly priceCents: number }
   | { readonly kind: 'first'; readonly priceCents: number }
   | {
       readonly kind: 'bundle';
@@ -120,7 +126,11 @@ export function bundleHelp(code: string): string {
 
 /** How /deal is written. */
 export function dealUsage(code = 'P-000123'): string {
-  return `🤝 Первая работа из письма: /deal ${code} первая 99\n${bundleHelp(code)}`;
+  return [
+    `🙏 Заплатили за разбор и картинки: /deal ${code} подарок 40`,
+    `🤝 Первая работа: /deal ${code} первая 99`,
+    bundleHelp(code),
+  ].join('\n');
 }
 
 const AMOUNT = /^\$?(\d{1,6}(?:\.\d{1,2})?)\$?$/;
@@ -137,7 +147,7 @@ function serviceByWord(word: string): (Service & { readonly key: ServiceKey }) |
 export type ParsedDeal =
   { readonly code: string; readonly terms?: DealTerms | undefined } | { readonly error: string };
 
-/** Reads /deal: the company, then the first job with its price or a set of services. */
+/** Reads /deal: the company, then a thank-you for the gift, the first job or a set of services. */
 export function parseDeal(text: string): ParsedDeal {
   const trimmed = text.trim();
   const gap = trimmed.search(/\s/);
@@ -157,6 +167,15 @@ export function parseDeal(text: string): ParsedDeal {
     const priceCents = cents(first[1]);
     if (priceCents === undefined) return { error: `Не понял цену «${shorten(first[1], 20)}».` };
     return { code, terms: { kind: 'first', priceCents } };
+  }
+
+  const gift = /^(?:подарок|gift)(?:\s+(\S+))?$/.exec(parts[0] ?? '');
+  if (gift !== null) {
+    if (parts.length > 1) return { error: 'Оплата за подарок — отдельно, без других услуг.' };
+    if (gift[1] === undefined) return { error: `Сколько заплатили? /deal ${code} подарок 40` };
+    const priceCents = cents(gift[1]);
+    if (priceCents === undefined) return { error: `Не понял сумму «${shorten(gift[1], 20)}».` };
+    return { code, terms: { kind: 'gift', priceCents } };
   }
 
   const items: BundleItem[] = [];
@@ -214,12 +233,26 @@ export function quoteDeal(
   offer: IntroOffer,
   kind: OfferKind,
 ): { readonly quote: DealQuote } | { readonly error: string } {
+  if (terms.kind === 'gift') {
+    if (!giftPaymentAllowed(terms.priceCents)) {
+      return {
+        error: `Оплата по желанию — от ${price(GIFT_MIN_PAYMENT_CENTS)} до ${price(INTRO_MAX_CENTS)}: меньше Payoneer не принимает, тогда просто поблагодарите.`,
+      };
+    }
+    return {
+      quote: {
+        works: [{ package: GIFT_WORK, priceCents: terms.priceCents }],
+        lines: [`${GIFT_WORK} — ${price(terms.priceCents)}, сразу вся сумма: работа уже у клиента`],
+        needsOwner: false,
+      },
+    };
+  }
   if (terms.kind === 'first') {
     if (!introPriceAllowed(offer, terms.priceCents)) {
       return {
         error:
           offer.variant === 'fixed'
-            ? `Этой компании мы написали ровно ${price(offer.priceCents)} за первую работу — это тест двух цен. Другая сумма — набором услуг.`
+            ? `Этой компании называем ровно ${price(offer.priceCents)} за первую работу — это тест двух цен. Другая сумма — набором услуг.`
             : `Первая работа — от ${price(offer.priceCents)} до ${price(INTRO_MAX_CENTS)}: клиент сам назвал сумму.`,
       };
     }

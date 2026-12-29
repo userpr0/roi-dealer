@@ -240,6 +240,10 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     const yes = owner.buttons().find((data) => data.startsWith('oo:y:')) ?? '';
     const said = await press(owner, 'y');
     expect(said).toContain(`💬 ${company.code}: ответили. Других писем цепочки не будет.`);
+    // The next step after a «yes» (D-105): the answer, the gift, the first paid job.
+    expect(said).toContain('Thank you! I will send the review and the five pictures');
+    expect(said).toContain(`«подарок для ${company.code}, сайт https://www.answer-a.example/»`);
+    expect(said).toContain('To start: fixing up to 3 of the issues from the review');
     expect(await statusOf(company.id)).toBe('replied');
     expect(await letterStatus(second)).toBe('cancelled');
     // The result carries the next step.
@@ -250,6 +254,7 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(owner.last()?.text).toContain('Карточка устарела');
     await owner.press(stale);
     expect(owner.last()?.text).toContain('Ждёт вашего ответа 0 мин.');
+    expect(owner.last()?.text).toContain('🎁 Согласились на разбор и картинки?');
     expect(await statusOf(company.id)).toBe('replied');
 
     clockMs += 70 * MINUTE_MS;
@@ -388,6 +393,26 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(owner.buttons()).toEqual([]);
   });
 
+  it('writes a thank-you for the gift as finished work, and offers the first job (D-105)', async () => {
+    const box = await mailbox();
+    const { company } = await written(box, 'deal-gift', { variant: 'fixed' });
+    const owner = chat();
+    await owner.send(`/deal ${company.code} подарок 10`);
+    expect(owner.last()?.text).toContain('от $20');
+    await owner.send(`/deal ${company.code} подарок 40`);
+    expect(owner.last()?.text).toContain('$40, сразу вся сумма');
+    const done = await press(owner, 'y');
+    const code = /клиент (C-\d{4})/.exec(done)?.[1] ?? '';
+    expect(done).toContain(`/income <сумма> прямой ${code} разбор и картинки`);
+    expect(done).toContain('To start: fixing up to 3 of the issues from the review, for $149.');
+    expect(done).toContain(`/work ${code} <цена> первая работа`);
+    expect(await statusOf(company.id)).toBe('won');
+    const client = await db.repositories.clients.getByCode(code);
+    expect(await db.repositories.engagements.listByClients([client?.id ?? ''])).toMatchObject([
+      { package: 'Разбор сайта и 5 картинок, оплата по желанию', priceCents: 4_000 },
+    ]);
+  });
+
   it('writes a set of services with /deal and keeps the test of two prices', async () => {
     const box = await mailbox();
     const fair = await written(box, 'deal-b', { variant: 'pay_what_you_want' });
@@ -420,7 +445,7 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     await owner.send('/deal P-999999 первая 149');
     expect(owner.last()?.text).toBe('P-999999: ваших писем этой компании нет.');
     await owner.send('/deal');
-    expect(owner.last()?.text).toContain('🤝 Первая работа из письма');
+    expect(owner.last()?.text).toContain('🤝 Первая работа: /deal');
   });
 
   it('marks an answer right on the card of a later letter', async () => {
@@ -458,24 +483,28 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     await owner.send('/outreach');
     const text = owner.last()?.text ?? '';
     expect(text).toContain('📊 Письма компаниям · 05.01.2027');
-    expect(text).toContain('сделки 3');
+    expect(text).toContain('сделки 4');
     expect(text).toContain('вернулось 2');
     expect(text).toContain('жалобы 1');
     expect(text).toMatch(/• M-0\d: на паузе \(возвраты писем\)/);
     expect(text).toMatch(/• M-0\d: на паузе \(жалоба на спам\)/);
-    expect(text).toMatch(/• кровля: \d+ → \d+ \(\d+(?:,\d)? %\) → \d+ → 3/);
+    expect(text).toMatch(/• кровля: \d+ → \d+ \(\d+(?:,\d)? %\) → \d+ → 4/);
     expect(text).toContain('Первая работа — две цены');
     expect(text.length).toBeLessThan(4_096);
     expect(text).not.toMatch(/Sunny|@|\.example|\+1813/);
 
     const lines = await outreachWeekLines(db, clockMs);
     expect(lines[0]).toMatch(
-      /^✉️ Письма недели: отправлено \d+, ответили \d+, сделки 3 → \/outreach$/,
+      /^✉️ Письма недели: отправлено \d+, ответили \d+, сделки 4 → \/outreach$/,
     );
     expect(lines[1]).toBe('✏️ Правки недели: писем никто не менял.');
     expect(lines[2]).toContain('postmaster.google.com');
     const logged = JSON.stringify(records);
     expect(logged).not.toMatch(/Sunny|\.example|\+1813/);
+    // The journal of commands is never deleted, so no contact may stand in its results.
+    const stored = await db.sql<{ result: unknown }[]>`select result from idempotency_keys`;
+    expect(stored.length).toBeGreaterThan(5);
+    expect(JSON.stringify(stored)).not.toMatch(/Sunny|\.example|\+1813/);
   });
 
   it('tells about a niche with too few replies once per 300 companies', async () => {

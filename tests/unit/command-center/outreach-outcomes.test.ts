@@ -80,8 +80,10 @@ describe('what /reply looks for', () => {
   });
 });
 
-describe('the price of a deal (D-082, D-084)', () => {
-  it('reads the first job and a set of services', () => {
+describe('the price of a deal (D-082, D-084, D-105)', () => {
+  it('reads a thank-you for the gift, the first job and a set of services', () => {
+    expect(termsOf('P-000123 подарок 40')).toEqual({ kind: 'gift', priceCents: 4_000 });
+    expect(termsOf('P-000123 gift $25')).toEqual({ kind: 'gift', priceCents: 2_500 });
     expect(parseDeal('p-000123')).toEqual({ code: 'P-000123' });
     expect(parseDeal('P-000123 первая')).toEqual({ code: 'P-000123' });
     expect(termsOf('P-000123 первая $85')).toEqual({ kind: 'first', priceCents: 8_500 });
@@ -105,6 +107,9 @@ describe('the price of a deal (D-082, D-084)', () => {
     expect(errorOf('сайт 499')).toBe(dealUsage());
     expect(errorOf('P-000123 первая сто')).toContain('Не понял цену «сто»');
     expect(errorOf('P-000123 первая 99, сайт 499')).toContain('отдельной сделкой');
+    expect(errorOf('P-000123 подарок')).toContain('Сколько заплатили?');
+    expect(errorOf('P-000123 подарок много')).toContain('Не понял сумму «много»');
+    expect(errorOf('P-000123 подарок 40, сайт 499')).toContain('отдельно, без других услуг');
     expect(errorOf('P-000123 сайт 100')).toContain('сайт: цена по прайсу $499–999');
     expect(errorOf('P-000123 сайт')).toContain('Напишите её после названия');
     expect(errorOf('P-000123 разбор')).toContain('Разбор сайта бесплатный');
@@ -141,6 +146,20 @@ describe('the price of a deal (D-082, D-084)', () => {
     expect(quote(4_800, FAIR)).toEqual({
       error: expect.stringContaining('от $49 до $1000') as string,
     });
+  });
+
+  it('takes any thank-you Payoneer takes, whole and at once (D-105)', () => {
+    const gift = (cents: number) => quoteDeal({ kind: 'gift', priceCents: cents }, FIXED, 'fixes');
+    expect(gift(4_000)).toEqual({
+      quote: {
+        works: [{ package: 'Разбор сайта и 5 картинок, оплата по желанию', priceCents: 4_000 }],
+        lines: [
+          'Разбор сайта и 5 картинок, оплата по желанию — $40, сразу вся сумма: работа уже у клиента',
+        ],
+        needsOwner: false,
+      },
+    });
+    expect(gift(1_500)).toEqual({ error: expect.stringContaining('от $20 до $1000') as string });
   });
 
   it('adds up a set with the discounts of code, apart for one-time and monthly work', () => {

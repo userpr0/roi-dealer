@@ -100,13 +100,13 @@ describe('the letter in the seller’s card', () => {
   it('composes the first letter with the offer, the P.S. and the opt-out, but no site', () => {
     const letter = composedLetter(
       { step: 1, offerKind: 'fixes' },
-      'P-000001',
       { subject: 'Your site on phones', body: 'Hi there,\n\nYour site is small on phones.' },
       material,
       sender,
     );
     expect(letter.subject).toBe('Your site on phones');
-    expect(letter.text).toContain('To start: fixing up to 3 of the issues above');
+    expect(letter.text).toContain('The review and the pictures are made with AI');
+    expect(letter.text).toContain('from $49: the same price for 12 months');
     expect(letter.text).toContain('P.S. To see it yourself');
     expect(letter.text).toContain('reply "no"');
     expect(letter.text).not.toContain('aizone.pro');
@@ -115,7 +115,6 @@ describe('the letter in the seller’s card', () => {
   it('signs the later letters with the site and gives them no subject', () => {
     const letter = composedLetter(
       { step: 2, offerKind: 'fixes' },
-      'P-000001',
       { body: 'Hi again,\n\nOne more thing about your website.' },
       material,
       sender,
@@ -144,7 +143,7 @@ describe('the seller’s own words (/edit)', () => {
           'Subject: Your site on phones',
           'Hi there,',
           '',
-          'Your website is not set up for phone screens. Would a short free report help?',
+          'Your website is not set up for phone screens. Would a short review and five pictures help?',
         ],
         1,
         material,
@@ -152,8 +151,16 @@ describe('the seller’s own words (/edit)', () => {
     ).toEqual({
       text: {
         subject: 'Your site on phones',
-        body: 'Hi there,\n\nYour website is not set up for phone screens. Would a short free report help?',
+        body: 'Hi there,\n\nYour website is not set up for phone screens. Would a short review and five pictures help?',
       },
+    });
+    // The lines of code after the body tell about the pictures: the seller's words offer them too.
+    expect(
+      parseEdit(['Subject: Your site', 'Hi there, may I send you a review?'], 1, material),
+    ).toEqual({
+      issues: [
+        'body: end by offering to send the review and "five pictures", the number as a word',
+      ],
     });
   });
 
