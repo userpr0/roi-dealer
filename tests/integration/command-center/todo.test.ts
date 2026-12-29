@@ -75,7 +75,7 @@ describe('/todo through the bot (D-098)', () => {
     const owner = chat();
     await owner.send('/todo');
     const list = owner.last()?.text ?? '';
-    expect(list).toContain('📌 Ваши дела: открыто 18 из 18');
+    expect(list).toContain('📌 Ваши дела: открыто 19 из 19');
     expect(list).toContain('1. ❌ Купить 4 домена писем');
     expect(list).toContain('куплено 0 из 4');
     expect(list).toContain('репозиторий открыт всем');
@@ -93,8 +93,8 @@ describe('/todo through the bot (D-098)', () => {
     expect((await db.todo.marks()).get('payoneer')?.done).toBe(true);
 
     await owner.send('/todo');
-    expect(owner.last()?.text).toContain('📌 Ваши дела: открыто 17 из 18');
-    expect(owner.last()?.text).toContain('10. Payoneer — отмечено 24.12');
+    expect(owner.last()?.text).toContain('📌 Ваши дела: открыто 18 из 19');
+    expect(owner.last()?.text).toContain('12. Payoneer — отмечено 24.12');
     expect(owner.buttons()).toContain('td:u:payoneer');
 
     clockMs += 60_000;
@@ -129,7 +129,7 @@ describe('/todo through the bot (D-098)', () => {
     await owner.send('/todo');
     let list = owner.last()?.text ?? '';
     expect(list).toContain('1. Домены писем — проверено ботом');
-    expect(list).toContain('14. Закрыть репозиторий — проверено ботом');
+    expect(list).toContain('15. Закрыть репозиторий — проверено ботом');
     expect(list).toContain('адрес ❓ · робот ✅ · черновики ✅');
     expect(list).toContain('подпись ❌ · ящик ❌');
 
@@ -150,7 +150,7 @@ describe('/todo through the bot (D-098)', () => {
 
     await owner.send('/todo');
     list = owner.last()?.text ?? '';
-    expect(list).toContain('9. Подпись и ящик в боте — проверено ботом');
+    expect(list).toContain('11. Подпись и ящик в боте — проверено ботом');
   });
 
   it('puts the open items into the digest', async () => {
