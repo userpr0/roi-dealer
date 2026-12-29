@@ -40,6 +40,7 @@ describe('the aizone.pro site', () => {
       expect.arrayContaining([
         'index.html',
         'pricing.html',
+        'booking.html',
         'about.html',
         'contact.html',
         'privacy.html',
@@ -93,6 +94,7 @@ describe('the aizone.pro site', () => {
         'ai_helper_setup',
         'creatives',
         'fixes',
+        'google_booking',
         'landing',
         'plan_growth',
         'plan_start',
@@ -118,6 +120,23 @@ describe('the aizone.pro site', () => {
     expect(pricing).toContain(
       `Combine ${String(BUNDLE_MIN_SERVICES)} or more services and get ${String(BUNDLE_DISCOUNT_PCT)}% off`,
     );
+  });
+
+  it('lists every public page in the sitemap', () => {
+    const sitemap = readFileSync(join(ROOT, 'sitemap.xml'), 'utf8');
+    const listed = [...sitemap.matchAll(/<loc>https:\/\/aizone\.pro\/([^<]*)<\/loc>/g)].map(
+      (match) => `${match[1] === '' ? 'index' : (match[1] ?? '')}.html`,
+    );
+    expect(listed.sort()).toEqual(pages.filter((name) => name !== '404.html').sort());
+  });
+
+  it('promises nothing about Google on the booking page (D-100)', () => {
+    const booking = html('booking.html');
+    expect(booking).toContain('we cannot promise a place in the results or a number of bookings');
+    expect(booking).toContain('We are not affiliated with Google');
+    expect(booking).toContain('If we earn a referral fee from an app, we tell you before you');
+    expect(html('pricing.html')).toContain('href="/booking"');
+    expect(html('index.html')).toContain('href="/booking"');
   });
 
   it('keeps the introductory test price off the site (D-084: half the letters test it)', () => {

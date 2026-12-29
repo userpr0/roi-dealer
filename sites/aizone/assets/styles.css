@@ -314,12 +314,20 @@ p {
   gap: 0.4rem 1.2rem;
 }
 
+/* The mark stands to the left of every line of its text. */
+.promise-list li,
+.check-list li {
+  position: relative;
+  padding-left: 1.6rem;
+}
+
 .promise-list li::before,
 .check-list li::before {
   content: '✓';
+  position: absolute;
+  left: 0;
   color: var(--accent);
   font-weight: 800;
-  margin-right: 0.5rem;
 }
 
 .report-card {
