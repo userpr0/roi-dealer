@@ -39,7 +39,7 @@ const FINDING_NOTES: Readonly<Record<SiteFindingCode, (count: number | undefined
   no_lang: () => 'your pages do not state their language, which screen readers need',
   unlabeled_inputs: (count) =>
     `${some(count)} form fields on your site have no label, so screen readers cannot tell visitors what to type`,
-  no_booking: () => 'visitors cannot book a visit or an estimate online',
+  no_booking: () => 'visitors cannot choose a time and book a visit online',
   outdated: () =>
     `the newest copyright year on your site is more than ${String(OUTDATED_YEARS)} years old`,
   no_contact_form: () => 'there is no form on your site to request a quote or send a message',
@@ -61,6 +61,7 @@ const SELF_CHECKS: Readonly<Partial<Record<SiteFindingCode, string>>> = {
   no_https: 'open your website and look at the address bar.',
   not_mobile: 'open your website on your phone; you have to zoom in to read it.',
   slow: 'open your website on your phone using mobile data and count the seconds.',
+  no_booking: 'open your website and try to book a visit without calling.',
   no_contact_form: 'open your website and try to ask for a quote without calling.',
   no_click_to_call: 'open your website on your phone and tap your phone number.',
   broken_links: 'open your website and click the link to your contact page.',
@@ -79,12 +80,14 @@ const FREE_ITEM: Readonly<Record<OfferKind, string>> = {
   new_site: 'preview',
   fixes: 'report',
   growth: 'plan',
+  booking: 'check',
 };
 
 const TOPIC: Readonly<Record<OfferKind, string>> = {
   new_site: 'a new website',
   fixes: 'the fixes for your website',
   growth: 'an AI assistant for your website',
+  booking: 'online booking for your website',
 };
 
 const TRADE: Readonly<Record<OutreachNicheKey, string>> = {
@@ -111,6 +114,13 @@ function secondLetter(material: OutreachMaterial): string {
       'Hi again,',
       'A quick follow-up on the idea of an AI assistant for your website: it would answer common questions and take bookings, even after hours.',
       'If you would like, I can send you a short free plan. Just reply "yes".',
+    ].join('\n\n');
+  }
+  if (material.offer === 'booking') {
+    return [
+      'Hi again,',
+      "A quick follow-up on online booking: on your website visitors cannot choose a time and book a visit, while Google's AI search can now link people to booking pages of companies that use Angi, Thumbtack, Housecall Pro or Jobber.",
+      'If it helps, I can send you a short free check of what your business needs for this. Just reply "yes".',
     ].join('\n\n');
   }
   const lead =

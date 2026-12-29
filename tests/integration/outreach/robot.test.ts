@@ -20,6 +20,7 @@ import {
   runSiteChecks,
   SITE_CHECK_ACCESS,
   SITE_ROBOT,
+  SITE_ROBOT_VERSION,
   siteRobotUserAgent,
   type DescribeSiteOutput,
 } from '@roi-dealer/outreach';
@@ -304,7 +305,7 @@ describe('robot runs over the company base', () => {
       described: 0,
     });
     expect(await db.companies.lastCheck(a, OWNER)).toMatchObject({
-      robotVersion: '1.0',
+      robotVersion: SITE_ROBOT_VERSION,
       pages: 2,
       findings: expect.arrayContaining([{ code: 'no_booking' }]) as unknown,
     });
@@ -339,6 +340,28 @@ describe('robot runs over the company base', () => {
     expect((await db.companies.lastCheck(second, OWNER))?.findings).toEqual(
       (await db.companies.lastCheck(first, OWNER))?.findings,
     );
+
+    // Findings of an older robot keep its version: a letter must not name them (D-100).
+    const old = await site({ '/': { body: homePage({}) } });
+    const read = await company('robot-chain-3', { site: old.url });
+    await db.companies.recordCheck(
+      {
+        companyId: read,
+        checkedAt: toTimestamp(new Date()),
+        robotVersion: '1.0',
+        pages: 1,
+        findings: [{ code: 'no_booking' }],
+      },
+      SITE_ROBOT,
+    );
+    const copy = await company('robot-chain-4', { site: old.url });
+    await runSiteChecks(deps());
+    expect(old.requests).toHaveLength(0);
+    expect(await db.companies.lastCheck(copy, OWNER)).toMatchObject({
+      robotVersion: '1.0',
+      pages: 0,
+      findings: [{ code: 'no_booking' }],
+    });
   });
 
   it('describes the site of a company it can write to, from the page it has just read (D-077)', async () => {

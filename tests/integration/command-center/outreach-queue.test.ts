@@ -19,6 +19,7 @@ import {
   type SiteFinding,
 } from '@roi-dealer/domain';
 import {
+  FIRST_LETTER_TEMPLATE,
   followUpBody,
   outreachMaterial,
   SITE_ROBOT,
@@ -148,8 +149,8 @@ async function draftedCompany(
       seller: SELLER,
       kind: 'chain',
       step: 1,
-      template: 'write-outreach@1',
-      offerKind: chooseOffer(FINDINGS).kind,
+      template: FIRST_LETTER_TEMPLATE,
+      offerKind: chooseOffer(FINDINGS, { bookingLead: false }).kind,
       introVariant: introVariant(company.code),
       dueOn: TODAY,
       score: 10,
@@ -254,6 +255,7 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
       description: '',
       findings: FINDINGS,
       note: '',
+      bookingLead: false,
     });
     expect(await db.outreach.letterText(second?.id ?? expect.unreachable(), OWNER)).toEqual({
       body: followUpBody(2, material),

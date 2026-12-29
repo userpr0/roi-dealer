@@ -2,8 +2,8 @@ import { DomainError } from './errors.js';
 import type { SiteFinding, SiteFindingCode } from './outreach.js';
 
 /*
- * The offers of the outreach letters (phase 44 part 2; D-073, D-082, D-084): what we offer a
- * company is chosen in code from the robot's findings, and every price comes from this list —
+ * The offers of the outreach letters (phase 44 part 2; D-073, D-082, D-084, D-100): what we offer
+ * a company is chosen in code from the robot's findings, and every price comes from this list —
  * never from AI or from the seller. The prices are the owner's test prices (plan, section 5,
  * D-084); a change of them is a PR the owner merges.
  */
@@ -63,6 +63,13 @@ export const SERVICES = [
     period: 'monthly',
     minCents: 29_900,
     maxCents: 29_900,
+  },
+  {
+    key: 'google_booking',
+    label: 'Online booking setup for your website and Google profile',
+    period: 'one_time',
+    minCents: 24_900,
+    maxCents: 24_900,
   },
   {
     key: 'ai_helper_setup',
@@ -160,9 +167,11 @@ export function service(key: string): Service | undefined {
 /*
  * What the letter offers (D-082): a company without a working site gets a free preview of a new
  * one; a site with problems gets the fixes of what the robot found; a sound site gets growth
- * with AI — an assistant that answers and books, automatic handling of requests, reviews.
+ * with AI — an assistant that answers and books, automatic handling of requests, reviews. Half of
+ * the companies whose site has no online booking hear about booking from Google's AI search
+ * instead (D-100, `leadsWithBooking`).
  */
-export const OFFER_KINDS = ['new_site', 'fixes', 'growth'] as const;
+export const OFFER_KINDS = ['new_site', 'fixes', 'growth', 'booking'] as const;
 export type OfferKind = (typeof OFFER_KINDS)[number];
 
 /** Findings that cost a company customers or trust: any of them makes the offer `fixes`. */
@@ -206,7 +215,7 @@ const SERVICES_OF_FINDING: Readonly<Record<SiteFindingCode, readonly ServiceKey[
   missing_alt: ['ada_fixes'],
   no_lang: ['ada_fixes'],
   unlabeled_inputs: ['ada_fixes'],
-  no_booking: ['ai_helper_setup', 'ai_helper'],
+  no_booking: ['google_booking', 'ai_helper_setup', 'ai_helper'],
   outdated: ['site'],
   no_contact_form: ['fixes'],
   no_click_to_call: ['fixes'],
@@ -230,8 +239,16 @@ function byWeight(weights: Readonly<Partial<Record<SiteFindingCode, number>>>) {
     (weights[right.code] ?? 0) - (weights[left.code] ?? 0);
 }
 
+export interface OfferOptions {
+  /**
+   * Lead with online booking when the site has none (D-100): `leadsWithBooking` for a new letter,
+   * the kind stored with the letter for the later ones of its chain.
+   */
+  readonly bookingLead: boolean;
+}
+
 /** The offer of a company from its findings — code, never AI (D-082). */
-export function chooseOffer(findings: readonly SiteFinding[]): Offer {
+export function chooseOffer(findings: readonly SiteFinding[], options: OfferOptions): Offer {
   const codes = new Set(findings.map((finding) => finding.code));
   if (codes.has('no_site') || codes.has('unreachable')) {
     return {
@@ -240,6 +257,17 @@ export function chooseOffer(findings: readonly SiteFinding[]): Offer {
         (finding) => finding.code === 'no_site' || finding.code === 'unreachable',
       ),
       services: ['landing', 'site'],
+      plan: 'plan_start',
+    };
+  }
+  if (options.bookingLead && codes.has('no_booking')) {
+    return {
+      kind: 'booking',
+      leadFindings: findings.filter((finding) => finding.code === 'no_booking').slice(0, 1),
+      services: unique([
+        'google_booking',
+        ...findings.flatMap((finding) => SERVICES_OF_FINDING[finding.code]),
+      ]),
       plan: 'plan_start',
     };
   }
@@ -294,6 +322,9 @@ export const INTRO_SCOPES: Readonly<Record<OfferKind, string>> = {
   new_site: 'a one-page site built from your public business information',
   fixes: 'fixing up to 3 of the issues above',
   growth: 'an AI assistant on your site that answers customers and takes bookings',
+  // The booking app may bill the client itself, so the line says it before the price (D-100).
+  booking:
+    "online booking on your website and your Google profile (the booking app's own fee, if any, is separate)",
 };
 
 export interface IntroOffer {
@@ -311,6 +342,18 @@ function stableHash(text: string): number {
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return hash;
+}
+
+/*
+ * The reason to write (D-100): half of the companies whose site has no online booking hear about
+ * booking from Google's AI search, the other half gets the usual offer; after 150 companies the
+ * better reason stays. The half is fixed by the company's code and does not depend on its
+ * introductory price, so each test compares one thing.
+ */
+export const BOOKING_LEAD_SHARE_PCT = 50;
+
+export function leadsWithBooking(companyCode: string): boolean {
+  return stableHash(`booking:${companyCode}`) % 100 < BOOKING_LEAD_SHARE_PCT;
 }
 
 export function introVariant(companyCode: string): IntroVariant {

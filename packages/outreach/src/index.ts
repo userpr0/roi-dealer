@@ -61,6 +61,7 @@ export {
   SITE_CHECK_MODULE_KEY,
   SITE_CHECKS_PER_RUN,
   SITE_ROBOT,
+  LETTER_ROBOT_VERSION,
   SITE_ROBOT_VERSION,
   siteRobotUserAgent,
 } from './robot.js';

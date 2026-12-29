@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_LEAD_SHARE_PCT,
   chooseOffer,
   DomainError,
   INTRO_FIXED_CENTS,
@@ -7,6 +8,7 @@ import {
   introOffer,
   introOfferLine,
   introVariant,
+  leadsWithBooking,
   MAX_LEAD_FINDINGS,
   priceBundle,
   SERVICES,
@@ -14,22 +16,25 @@ import {
   type SiteFinding,
 } from '@roi-dealer/domain';
 
+/** The usual offer: the company does not lead with booking. */
+const usual = (findings: readonly SiteFinding[]) => chooseOffer(findings, { bookingLead: false });
+
 const f = (code: SiteFinding['code'], count?: number): SiteFinding =>
   count === undefined ? { code } : { code, count };
 
 describe('offers chosen from the findings (phase 44, D-082)', () => {
   it('offers a new site when there is none or it does not answer', () => {
-    expect(chooseOffer([f('no_site')])).toMatchObject({
+    expect(usual([f('no_site')])).toMatchObject({
       kind: 'new_site',
       leadFindings: [f('no_site')],
       services: ['landing', 'site'],
       plan: 'plan_start',
     });
-    expect(chooseOffer([f('unreachable'), f('no_https')]).kind).toBe('new_site');
+    expect(usual([f('unreachable'), f('no_https')]).kind).toBe('new_site');
   });
 
   it('offers fixes for problems, the heaviest first and at most three', () => {
-    const offer = chooseOffer([
+    const offer = usual([
       f('no_meta'),
       f('missing_alt', 12),
       f('not_mobile'),
@@ -44,20 +49,62 @@ describe('offers chosen from the findings (phase 44, D-082)', () => {
       'not_mobile',
       'broken_links',
     ]);
-    expect(offer.services).toEqual(['fixes', 'ada_fixes', 'ai_helper_setup', 'ai_helper']);
+    expect(offer.services).toEqual([
+      'fixes',
+      'ada_fixes',
+      'google_booking',
+      'ai_helper_setup',
+      'ai_helper',
+    ]);
     expect(offer.plan).toBe('plan_start');
   });
 
   it('offers growth with AI to a sound site', () => {
-    expect(chooseOffer([])).toEqual({
+    expect(usual([])).toEqual({
       kind: 'growth',
       leadFindings: [],
       services: ['ai_helper_setup', 'ai_helper'],
       plan: 'plan_growth',
     });
-    const offer = chooseOffer([f('missing_alt', 3), f('no_booking')]);
+    const offer = usual([f('missing_alt', 3), f('no_booking')]);
     expect(offer.kind).toBe('growth');
-    expect(offer.services).toEqual(['ai_helper_setup', 'ai_helper', 'ada_fixes']);
+    expect(offer.services).toEqual(['ai_helper_setup', 'ai_helper', 'ada_fixes', 'google_booking']);
+  });
+});
+
+describe('the booking reason (D-100)', () => {
+  it('leads with online booking, and only with it, when the site has none', () => {
+    const findings = [f('not_mobile'), f('no_booking'), f('missing_alt', 5)];
+    expect(chooseOffer(findings, { bookingLead: true })).toEqual({
+      kind: 'booking',
+      leadFindings: [f('no_booking')],
+      services: ['google_booking', 'fixes', 'ai_helper_setup', 'ai_helper', 'ada_fixes'],
+      plan: 'plan_start',
+    });
+    // The other half of the companies gets the usual offer.
+    expect(usual(findings).kind).toBe('fixes');
+  });
+
+  it('changes nothing for a company without a site or with online booking', () => {
+    for (const findings of [[f('no_site')], [f('unreachable')], [f('no_https')], []]) {
+      expect(chooseOffer(findings, { bookingLead: true })).toEqual(usual(findings));
+    }
+  });
+
+  it('splits the companies in half, apart from the test of the introductory price', () => {
+    const codes = Array.from(
+      { length: 2_000 },
+      (_, index) => `P-${String(index + 1).padStart(6, '0')}`,
+    );
+    const share = (list: readonly string[], test: (code: string) => boolean) =>
+      (100 * list.filter(test).length) / list.length;
+    expect(leadsWithBooking('P-000001')).toBe(leadsWithBooking('P-000001'));
+    expect(Math.abs(share(codes, leadsWithBooking) - BOOKING_LEAD_SHARE_PCT)).toBeLessThan(5);
+    // Both price variants meet both reasons about equally, so each test compares one thing.
+    for (const variant of ['pay_what_you_want', 'fixed'] as const) {
+      const group = codes.filter((code) => introVariant(code) === variant);
+      expect(Math.abs(share(group, leadsWithBooking) - BOOKING_LEAD_SHARE_PCT)).toBeLessThan(5);
+    }
   });
 });
 
@@ -91,6 +138,10 @@ describe('the introductory first order (D-082, D-084)', () => {
     expect(set.priceCents).toBe(INTRO_FIXED_CENTS);
     expect(introOfferLine(set)).toBe(
       'To start: an AI assistant on your site that answers customers and takes bookings, for $149. If you do not like the result, we refund you within 14 days.',
+    );
+    // The client may pay the booking app itself, and the line says so.
+    expect(introOfferLine(introOffer(fixed ?? '', 'booking'))).toBe(
+      "To start: online booking on your website and your Google profile (the booking app's own fee, if any, is separate), for $149. If you do not like the result, we refund you within 14 days.",
     );
   });
 });

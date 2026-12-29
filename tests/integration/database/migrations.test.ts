@@ -75,6 +75,7 @@ const PROJECT_MIGRATIONS = [
   '0037_outreach_drafts',
   '0038_outreach_senders',
   '0039_owner_todo_marks',
+  '0040_booking_offer',
 ];
 
 describe('runMigrations with the project migrations', () => {

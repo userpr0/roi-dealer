@@ -76,12 +76,25 @@ describe('the signature of letters (D-095)', () => {
 });
 
 describe('the letter in the seller’s card', () => {
-  const material = letterMaterial(facts);
+  const material = letterMaterial(facts, { offerKind: 'fixes' });
 
   it('is not built without a usable name, niche or area', () => {
     expect(material).toBeDefined();
-    expect(letterMaterial({ ...facts, business: ' ' })).toBeUndefined();
-    expect(letterMaterial({ ...facts, niche: 'bakeries' })).toBeUndefined();
+    const usual = { offerKind: 'fixes' } as const;
+    expect(letterMaterial({ ...facts, business: ' ' }, usual)).toBeUndefined();
+    expect(letterMaterial({ ...facts, niche: 'bakeries' }, usual)).toBeUndefined();
+  });
+
+  it('keeps the reason the chain started with (D-100)', () => {
+    const noBooking = { ...facts, findings: [...FINDINGS, { code: 'no_booking' as const }] };
+    expect(letterMaterial(noBooking, { offerKind: 'booking' })).toMatchObject({
+      offer: 'booking',
+      findings: [{ code: 'no_booking' }],
+    });
+    expect(letterMaterial(noBooking, { offerKind: 'fixes' })).toMatchObject({
+      offer: 'fixes',
+      findings: [{ code: 'no_https' }, { code: 'not_mobile' }],
+    });
   });
 
   it('composes the first letter with the offer, the P.S. and the opt-out, but no site', () => {
@@ -113,7 +126,7 @@ describe('the letter in the seller’s card', () => {
 });
 
 describe('the seller’s own words (/edit)', () => {
-  const material = letterMaterial(facts) ?? expect.unreachable();
+  const material = letterMaterial(facts, { offerKind: 'fixes' }) ?? expect.unreachable();
 
   it('needs the subject line in a first letter and checks the text as code checks the writer', () => {
     expect(parseEdit(['Hi there, your site is small on phones.'], 1, material)).toEqual({

@@ -178,8 +178,14 @@ export function parseEdit(
   return { text: { body: checked.body } };
 }
 
-/** The facts of a letter as the writer had them; `undefined` when the company's data is not usable. */
-export function letterMaterial(facts: LetterFacts): OutreachMaterial | undefined {
+/**
+ * The facts of a letter as the writer had them; `undefined` when the company's data is not usable.
+ * The kind stored with the letter keeps its chain on one reason (D-100).
+ */
+export function letterMaterial(
+  facts: LetterFacts,
+  letter: Pick<OutreachLetter, 'offerKind'>,
+): OutreachMaterial | undefined {
   const niche = outreachNicheKey(facts.niche);
   const area = outreachAreaKey(facts.area);
   const company = facts.business?.trim() ?? '';
@@ -191,6 +197,7 @@ export function letterMaterial(facts: LetterFacts): OutreachMaterial | undefined
     description: facts.description ?? '',
     findings: facts.findings,
     note: '',
+    bookingLead: letter.offerKind === 'booking',
   });
 }
 
@@ -324,7 +331,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     if (sender === undefined || letter === undefined || text === undefined || facts === undefined) {
       return { text: 'Письмо не найдено. Откройте /queue снова.', keyboard: [] };
     }
-    const material = letterMaterial(facts);
+    const material = letterMaterial(facts, letter);
     const composed = composedLetter(letter, facts.companyCode, text, material, sender);
     const step = letter.step ?? 1;
     const findings =
@@ -574,7 +581,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
             }
             if (step >= STEP_COUNT) return '✅ Отмечено. Это было последнее письмо цепочки.';
             const facts = await scope.outreach.letterFacts(letter.id, seller);
-            const material = facts === undefined ? undefined : letterMaterial(facts);
+            const material = facts === undefined ? undefined : letterMaterial(facts, letter);
             if (material === undefined) {
               return '✅ Отмечено. Следующее письмо не готовится: у компании нет данных для него.';
             }
@@ -782,7 +789,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       );
       const facts =
         letter === undefined ? undefined : await database.outreach.letterFacts(letter.id, seller);
-      const material = facts === undefined ? undefined : letterMaterial(facts);
+      const material =
+        letter === undefined || facts === undefined ? undefined : letterMaterial(facts, letter);
       if (letter === undefined || material === undefined) {
         await context.reply(`У ${code} нет вашего письма в очереди.`);
         return;

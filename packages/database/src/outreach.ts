@@ -169,12 +169,17 @@ export interface OutreachQueries {
   /**
    * Companies for a first letter: checked, with a business address that is not in
    * `do_not_contact`, a site the robot did not judge foreign to the niche, no chain letter yet, no
-   * live letter to the same address, and a version `agent` has not worked on; one per address. In
-   * each niche at most `perNiche`, the heaviest findings first (`findingWeight`, the queue's
-   * order within a niche), then the oldest.
+   * live letter to the same address, and a version `agent` has not worked on; one per address. A
+   * working site must be read by the robot of `robotVersion` or later: a letter never names what
+   * an older one read worse. In each niche at most `perNiche`, the heaviest findings first
+   * (`findingWeight`, the queue's order within a niche), then the oldest.
    */
   draftCandidates(
-    options: { readonly agent: string; readonly perNiche: number },
+    options: {
+      readonly agent: string;
+      readonly perNiche: number;
+      readonly robotVersion: string;
+    },
     actor: Actor,
   ): Promise<DraftCandidate[]>;
   /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
@@ -435,11 +440,17 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             from companies k
             join company_contacts c on c.company_id = k.id
             join lateral (
-              select findings from company_checks where company_id = k.id
+              select findings, robot_version from company_checks where company_id = k.id
               order by checked_at desc, id desc limit 1
             ) last on true
             where k.status = 'checked' and c.email is not null
               and c.site_business is distinct from false
+              and (
+                string_to_array(last.robot_version, '.')::int[]
+                  >= string_to_array(${options.robotVersion}, '.')::int[]
+                or last.findings @> '[{"code": "no_site"}]'::jsonb
+                or last.findings @> '[{"code": "unreachable"}]'::jsonb
+              )
               and not exists (
                 select 1 from do_not_contact d
                 where d.email_sha256 = encode(sha256(convert_to(lower(btrim(c.email)), 'UTF8')), 'hex')

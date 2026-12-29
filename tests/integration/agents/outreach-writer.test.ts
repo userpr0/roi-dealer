@@ -15,6 +15,7 @@ import {
   createCompany,
   createMailbox,
   introVariant,
+  leadsWithBooking,
   mailboxCode,
   moveCompany,
   outreachMailboxIdSchema,
@@ -27,7 +28,9 @@ import {
   type SiteFinding,
 } from '@roi-dealer/domain';
 import {
+  FIRST_LETTER_TEMPLATE,
   reviewOutreachTask,
+  SITE_ROBOT_VERSION,
   writeOutreachTask,
   type ReviewOutreachOutput,
   type WriteOutreachOutput,
@@ -161,7 +164,7 @@ async function checkedCompany(
     {
       companyId: company.id,
       checkedAt: time(-1),
-      robotVersion: '1.0',
+      robotVersion: SITE_ROBOT_VERSION,
       pages: 2,
       findings: options.findings ?? [{ code: 'no_https' }],
     },
@@ -244,8 +247,8 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
         seller: OWNER,
         kind: 'chain',
         step: 1,
-        template: 'write-outreach@1',
-        offerKind: chooseOffer(findings).kind,
+        template: FIRST_LETTER_TEMPLATE,
+        offerKind: chooseOffer(findings, { bookingLead: leadsWithBooking(company.code) }).kind,
         introVariant: introVariant(company.code),
         dueOn: '2027-01-04',
         score: queueScore(findings, { finished: 0, replied: 0 }),
@@ -342,5 +345,34 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
     await expect(run({ batchSize: 50 })).resolves.toBe('done');
     const [letter] = await db.repositories.outreachLetters.listByCompany(company.id);
     expect(letter).toMatchObject({ seller: MEMBER, status: 'draft' });
+  });
+
+  it('tells half of the companies without online booking about booking from Google (D-100)', async () => {
+    const companies: Company[] = [];
+    while (new Set(companies.map((company) => leadsWithBooking(company.code))).size < 2) {
+      companies.push(
+        await checkedCompany(`w-booking-${String(companies.length)}`, {
+          niche: 'house-cleaning',
+          findings: [{ code: 'no_booking' }],
+        }),
+      );
+      expect(companies.length).toBeLessThan(10);
+    }
+    letters = companies.map(() => ({
+      subject: 'Online booking for your company',
+      body: 'Hi there,\n\nOn your website visitors cannot choose a time and book a visit. Google can now link people to booking pages of companies like yours.\n\nMay I send you a short free check?',
+    }));
+    await expect(run({ batchSize: 50 })).resolves.toBe('done');
+    for (const company of companies) {
+      const [letter] = await db.repositories.outreachLetters.listByCompany(company.id);
+      const booking = leadsWithBooking(company.code);
+      expect(letter?.offerKind).toBe(booking ? 'booking' : 'growth');
+      const prompt = writePrompts.find((text) =>
+        text.includes(`Company: Fixture w-booking-${String(companies.indexOf(company))}`),
+      );
+      // Only the booking half reads the public fact; the other half gets the usual offer.
+      expect(prompt?.includes("Google's AI search in the US")).toBe(booking);
+      expect(prompt).toContain(`Kind of offer: ${booking ? 'booking' : 'growth'}`);
+    }
   });
 });

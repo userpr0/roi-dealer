@@ -22,6 +22,9 @@ export function perfectOutreachLetter(material: OutreachMaterial): WriteOutreach
       'Hi there,',
       `I looked at your website. ${material.findings.map((finding) => findingFact(finding)).join(' ')}`,
       material.offer === 'growth' ? 'An AI assistant on your site could answer customers.' : '',
+      material.offer === 'booking'
+        ? 'Google can now link people to pages where they book a home service.'
+        : '',
       'May I send you a short free report?',
     ]
       .filter(Boolean)
