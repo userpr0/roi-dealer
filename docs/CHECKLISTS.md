@@ -13,7 +13,7 @@
 - [ ] **Google Workspace** на aizonehq.com — в окне инкогнито, отдельный новый аккаунт, **не** ваш личный Gmail; тариф Starter, 1 пользователь ([почта, шаг 2](deploy/letters-mail.md)).
 - [ ] **Cloudflare — к Claude:** claude.ai → Settings → Connectors → Cloudflare → Connect ([что разрешить](deploy/aizone-site.md#claude-и-cloudflare)). Тогда записи почты, переадресацию и домен сайта ставит Claude.
 - [ ] «влей 56» — в боте появятся `/signature`, `/mailbox`, `/queue` и `/todo`, сайт попадёт в ветку `main`.
-- [ ] Сайт aizone.pro — Cloudflare Pages → **Connect to Git**, 10 минут ([шаги](deploy/aizone-site.md), D-098).
+- [ ] Сайт aizone.pro — подключить GitHub в Cloudflare Pages, 10 минут ([шаги](deploy/aizone-site.md), D-098).
 - [ ] Записи почты: MX, SPF, DMARC — ставит Claude или вы готовым файлом; DKIM — через 1–3 дня после запуска почты ([шаг 3](deploy/letters-mail.md)). Без них письма уходят в спам.
 - [ ] Google Postmaster Tools — домены писем ([шаг 4](deploy/letters-mail.md)).
 - [ ] aizone.pro → Cloudflare → **Email Routing**: адреса `hello@` и `dmarc@` → ваш ящик. Запись DMARC для aizone.pro поставит Claude.

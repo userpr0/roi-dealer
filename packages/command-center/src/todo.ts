@@ -96,7 +96,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'site',
     short: 'Сайт aizone.pro',
     title:
-      'Сайт aizone.pro: Cloudflare Pages → Connect to Git, домены aizone.pro и www (docs/deploy/aizone-site.md)',
+      'Сайт aizone.pro: подключить GitHub в Cloudflare Pages, домены aizone.pro и www (docs/deploy/aizone-site.md)',
     blocks: 'сайт не открывается; заявки в гранты',
     since: '2026-12-22',
     check: 'site',

@@ -37,26 +37,30 @@ Cloudflare → aizone.pro → **Email Routing** → адрес `hello@aizone.pro
 
 Сначала напишите «влей 56» — сайт окажется в ветке `main`. Затем:
 
-1. Cloudflare → **Workers & Pages** → **Create** → вкладка **Pages** → **Connect to Git**.
-2. Cloudflare попросит доступ к GitHub → **Only select repositories** → `roi-dealer` → **Install & Authorize**. Доступ только к этому репозиторию; он сохранится, когда репозиторий станет закрытым.
-3. Выберите `roi-dealer` → **Begin setup**:
+1. Cloudflare → слева **Workers & Pages** → **Create application**.
+2. Прокрутите страницу вниз, до строки про **Pages** → **Get started** (или **Continue to Pages**) → **Import an existing Git repository**. Кнопки выше не нажимайте: они создают проект другого вида — Worker.
+3. Выберите **GitHub** и войдите в него → **Only select repositories** → `roi-dealer` → **Install & Authorize**. Доступ только к этому репозиторию; он сохранится, когда репозиторий станет закрытым.
+4. Выберите `roi-dealer` → **Begin setup**:
    - Project name — `aizone`;
    - Production branch — `main`;
    - Framework preset — **None**;
-   - Build command — пусто (если поле обязательно — `exit 0`);
-   - Build output directory — `sites/aizone`.
-4. **Save and Deploy**. Через минуту появится адрес вида `aizone.pages.dev`.
-5. В проекте → **Custom domains** → **Set up a custom domain** → `aizone.pro` → **Continue** → **Activate domain**. Домен в том же Cloudflare — записи он добавит сам. Так же добавьте `www.aizone.pro`.
-6. **Settings** → **Builds** → **Branch control** → Preview branches — **None**: черновики веток не выкладываются.
-7. Напишите мне «сайт готов» — я проверю снаружи; `/todo` в боте отметит пункт сам.
+   - Build command — `exit 0`;
+   - Build output directory — `sites/aizone`;
+   - **Environment variables** → добавьте `SKIP_DEPENDENCY_INSTALL` со значением `true`: сайту не нужен код всей системы, а без этой строки Cloudflare будет ставить его при каждом обновлении.
+5. **Save and Deploy**. Через минуту появится адрес вида `aizone.pages.dev`.
+6. В проекте → **Custom domains** → **Set up a custom domain** → `aizone.pro` → **Continue** → подтвердите запись. Домен в том же Cloudflare — запись он добавит сам. Так же добавьте `www.aizone.pro`.
+7. **Settings** → **Build** → **Branch control** → Preview branch — **None**: черновики веток не выкладываются.
+8. Напишите мне «сайт готов» — я проверю снаружи; `/todo` в боте отметит пункт сам.
 
-С подключённым Cloudflare пункт 5 и переадресацию остальных доменов делаю я: вам остаются пункты 1–4.
+С подключённым Cloudflare пункты 6 и 7 и переадресацию остальных доменов делаю я: вам остаются пункты 1–5.
+
+Названия кнопок — по [инструкции Cloudflare](https://developers.cloudflare.com/pages/get-started/git-integration/) на 29.12. Не нашли кнопку — пришлите снимок.
 
 Дальше каждое изменение сайта — обычный PR: вы пишете «влей», и сайт обновляется сам.
 
 ## Запасной способ — архив, 5 минут
 
-Если GitHub не подключается: архив `aizone-site.zip` → Cloudflare → **Workers & Pages** → **Create** → **Pages** → **Upload assets** → Project name `aizone` → перетащите распакованную папку → **Deploy site**; домены — как в пункте 5 выше.
+Если GitHub не подключается — напишите мне: пришлю свежий архив. Дальше: пункты 1–2 выше, но вместо Git — **Drag and drop your files** → Project name `aizone` → перетащите архив → **Deploy site**; домены — как в пункте 6.
 
 ## Юристу
 
