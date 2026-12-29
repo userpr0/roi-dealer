@@ -80,6 +80,7 @@ export {
   composeFollowUp,
   composeOutreach,
   giftIssues,
+  namesGiftPictures,
   optOutLine,
   OUTREACH_LIMITS,
 } from './letter.js';

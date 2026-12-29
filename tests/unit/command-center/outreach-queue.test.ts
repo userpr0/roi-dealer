@@ -6,7 +6,7 @@ import {
   parseSignature,
   signatureText,
 } from '@roi-dealer/command-center';
-import { companyIdSchema, type SiteFinding } from '@roi-dealer/domain';
+import { companyIdSchema, introOffer, introOfferLine, type SiteFinding } from '@roi-dealer/domain';
 
 /*
  * The pure parts of the seller's queue (phase 44 part 2b, step 2b-3): the signature from the
@@ -100,9 +100,13 @@ describe('the letter in the seller’s card', () => {
   it('composes the first letter with the offer, the P.S. and the opt-out, but no site', () => {
     const letter = composedLetter(
       { step: 1, offerKind: 'fixes' },
-      { subject: 'Your site on phones', body: 'Hi there,\n\nYour site is small on phones.' },
+      {
+        subject: 'Your site on phones',
+        body: 'Hi there,\n\nYour site is small on phones. May I send you five pictures?',
+      },
       material,
       sender,
+      'P-000001',
     );
     expect(letter.subject).toBe('Your site on phones');
     expect(letter.text).toContain('The review and the pictures are made with AI');
@@ -118,9 +122,25 @@ describe('the letter in the seller’s card', () => {
       { body: 'Hi again,\n\nOne more thing about your website.' },
       material,
       sender,
+      'P-000001',
     );
     expect(letter.subject).toBeUndefined();
     expect(letter.text).toContain('Web consultant, AI Zone\naizone.pro\n123 Main St');
+  });
+
+  it('keeps the offer a draft was written for: no pictures in the words, none in the lines', () => {
+    const letter = composedLetter(
+      { step: 1, offerKind: 'fixes' },
+      {
+        subject: 'Your site on phones',
+        body: 'Hi there,\n\nYour site is small on phones. Would you like me to fix it?',
+      },
+      material,
+      sender,
+      'P-000001',
+    );
+    expect(letter.text).toContain(introOfferLine(introOffer('P-000001', 'fixes')));
+    expect(letter.text).not.toContain('pictures');
   });
 });
 

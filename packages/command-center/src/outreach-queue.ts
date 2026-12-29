@@ -8,6 +8,8 @@ import {
   draftLetter,
   EDIT_REASONS,
   giftOfferLine,
+  introOffer,
+  introOfferLine,
   lettersDay,
   mailboxCode,
   mailboxCodeSchema,
@@ -43,6 +45,7 @@ import {
   composeFollowUp,
   composeOutreach,
   followUpBody,
+  namesGiftPictures,
   OUTREACH_PLANNER,
   outreachFacts,
   outreachMaterial,
@@ -221,18 +224,25 @@ export function letterMaterial(
   });
 }
 
-/** The letter as the company will read it: the words, then code's lines (D-077, D-086, D-095). */
+/**
+ * The letter as the company will read it: the words, then code's lines (D-077, D-086, D-095). The
+ * lines follow the words: a draft written before the gift (D-105) offers no pictures, so it keeps
+ * the offer it was written for.
+ */
 export function composedLetter(
   letter: Pick<OutreachLetter, 'step' | 'offerKind'>,
   text: LetterText,
   material: OutreachMaterial | undefined,
   sender: OutreachSenderProfile,
+  companyCode: string,
 ): { readonly subject?: string; readonly text: string } {
   if (letter.step === 1) {
     const composed = composeOutreach(
       { subject: text.subject ?? '', body: text.body },
       {
-        offerLine: giftOfferLine(letter.offerKind),
+        offerLine: namesGiftPictures(text.body)
+          ? giftOfferLine(letter.offerKind)
+          : introOfferLine(introOffer(companyCode, letter.offerKind)),
         sender,
         postscript: selfCheckLine(material?.findings[0]),
       },
@@ -373,8 +383,9 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       return { text: 'Письмо не найдено. Откройте /queue снова.', keyboard: [] };
     }
     const material = letterMaterial(facts, letter);
-    const composed = composedLetter(letter, text, material, sender);
+    const composed = composedLetter(letter, text, material, sender, facts.companyCode);
     const step = letter.step ?? 1;
+    const beforeGift = step === 1 && !namesGiftPictures(text.body);
     const findings =
       facts.findings.length === 0
         ? 'находок нет — письмо о росте'
@@ -383,6 +394,9 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       `✉️ ${facts.companyCode} · ${nicheLabel(facts.niche)} · ${areaLabel(facts.area)}`,
       `Письмо ${String(step)} из ${String(STEP_COUNT)} · в очереди ${String(position.index + 1)} из ${String(position.total)}`,
       `Находки: ${findings}`,
+      ...(beforeGift
+        ? ['⚠️ Старый образец, без подарка. «🔄 Переписать» — агент напишет письмо с подарком.']
+        : []),
       '',
       ...(composed.subject === undefined
         ? [

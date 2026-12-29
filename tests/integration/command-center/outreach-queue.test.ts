@@ -8,6 +8,8 @@ import {
   companyIdSchema,
   createCompany,
   draftLetter,
+  introOffer,
+  introOfferLine,
   introVariant,
   lettersDay,
   moveCompany,
@@ -102,6 +104,7 @@ const chat = () => ownerRouter({ logger, commands: center.commands, callbacks: c
 async function draftedCompany(
   record: string,
   email: string,
+  body = BODY,
 ): Promise<{
   company: Company;
   letter: OutreachLetter;
@@ -160,7 +163,7 @@ async function draftedCompany(
     { id: outreachLetterIdSchema.parse(uuidv7()), actor: SYSTEM, at },
   );
   await db.repositories.outreachLetters.insert(letter);
-  await db.outreach.saveLetterText(letter.id, { subject: SUBJECT, body: BODY }, SYSTEM, at);
+  await db.outreach.saveLetterText(letter.id, { subject: SUBJECT, body }, SYSTEM, at);
   return { company, letter };
 }
 
@@ -226,6 +229,7 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     expect(card).toContain(`Тема: ${SUBJECT}`);
     expect(card).toContain(BODY);
     expect(card).toContain('The pictures: your home page with a new look');
+    expect(card).not.toContain('Старый образец');
     expect(card).toContain('from $49: the same price for 12 months, stop any time');
     expect(card).toContain(
       'John Smith\nWeb consultant, AI Zone\n123 Main St, Suite 4, Tampa, FL 33602',
@@ -317,7 +321,12 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
 
   it('stops a letter: «rewrite» returns the company to the writer, «do not write» drops it', async () => {
     clockMs = T0;
-    const rewrite = await draftedCompany('roof-b', 'info@roof-b.example');
+    // Written before the gift (D-105): no pictures in the words, so none in code's lines.
+    const rewrite = await draftedCompany(
+      'roof-b',
+      'info@roof-b.example',
+      'Hi there,\n\nYour website is not set up for phone screens.\n\nWould you like me to fix it?',
+    );
     const owner = chat();
     await owner.send('/queue');
     for (
@@ -328,6 +337,11 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
       await owner.press(owner.buttons().find((data) => data.startsWith('oq:n:')) ?? 'oq:n:0');
     }
     expect(owner.last()?.text).toContain(rewrite.company.code);
+    expect(owner.last()?.text).toContain('⚠️ Старый образец, без подарка.');
+    expect(owner.last()?.text).toContain(
+      introOfferLine(introOffer(rewrite.company.code, rewrite.letter.offerKind)),
+    );
+    expect(owner.last()?.text).not.toContain('The pictures:');
     await owner.press(
       owner.buttons().find((data) => data.startsWith('oq:w:')) ?? expect.unreachable(),
     );
