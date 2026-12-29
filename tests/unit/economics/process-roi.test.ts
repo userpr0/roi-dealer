@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { batchLine } from '@roi-dealer/command-center';
 import type { ProcessOutputs } from '@roi-dealer/database';
 import { usd, type CostCategory, type Money } from '@roi-dealer/domain';
 import { PROCESSES, processRoi } from '@roi-dealer/economics';
@@ -89,8 +90,7 @@ describe('processRoi (16b, §2.13)', () => {
 });
 
 describe('batch mode threshold (ADR-0015)', () => {
-  it('says when paid batchable calls pass $10 a month', async () => {
-    const { batchLine } = await import('@roi-dealer/command-center');
+  it('says when paid batchable calls pass $10 a month', () => {
     expect(batchLine(12_000_000)).toContain('порог $10.00 пройден');
     expect(batchLine(0)).toContain('$0.00');
   });

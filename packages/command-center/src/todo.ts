@@ -85,6 +85,14 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['workspace'],
   },
   {
+    key: 'departments',
+    short: 'Ответ на разбор 29.12',
+    title:
+      'Ответить Claude: «да всё» или номера из разбора 29.12 (docs/EXPERT_REVIEW.md, раздел 5); «да соцсети»; «да промты» и «да психология» — совет: после 10 клиентов',
+    blocks: 'вторая дорога к клиентам, услуга «Запись из Google AI», аккаунты AI-персонажа',
+    since: '2026-12-22',
+  },
+  {
     key: 'worker-robot',
     short: 'PUBLIC_API_URL и 2 доступа',
     title:
@@ -133,13 +141,6 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
       'Бухгалтер: отправить вопросы (docs/legal/accountant-questions.md) — налоги ФОП, учёт Payoneer, выплаты команде',
     blocks: 'первые деньги',
     since: '2026-12-16',
-  },
-  {
-    key: 'departments',
-    short: 'Ответы Claude',
-    title: 'Ответить Claude: «да соцсети», «да промты», «да психология»',
-    blocks: 'аккаунты первого AI-персонажа; отделы промптов и психологии с февраля',
-    since: '2026-12-22',
   },
   {
     key: 'repo-private',

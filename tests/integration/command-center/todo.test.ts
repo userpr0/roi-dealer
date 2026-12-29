@@ -94,7 +94,7 @@ describe('/todo through the bot (D-098)', () => {
 
     await owner.send('/todo');
     expect(owner.last()?.text).toContain('📌 Ваши дела: открыто 14 из 15');
-    expect(owner.last()?.text).toContain('7. Payoneer — отмечено 24.12');
+    expect(owner.last()?.text).toContain('8. Payoneer — отмечено 24.12');
     expect(owner.buttons()).toContain('td:u:payoneer');
 
     clockMs += 60_000;
@@ -150,7 +150,7 @@ describe('/todo through the bot (D-098)', () => {
 
     await owner.send('/todo');
     list = owner.last()?.text ?? '';
-    expect(list).toContain('6. Подпись и ящик в боте — проверено ботом');
+    expect(list).toContain('7. Подпись и ящик в боте — проверено ботом');
   });
 
   it('puts the open items into the digest', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { seekQuery } from '@roi-dealer/command-center';
 import { watchGrowth } from '@roi-dealer/domain';
 
 describe('the watchlist growth rule (phase 27)', () => {
@@ -29,8 +30,7 @@ describe('the watchlist growth rule (phase 27)', () => {
 });
 
 describe('/seek words', () => {
-  it('keeps 2–5 plain English words', async () => {
-    const { seekQuery } = await import('@roi-dealer/command-center');
+  it('keeps 2–5 plain English words', () => {
     expect(seekQuery('Escrow for Freelancers!')).toBe('escrow for freelancers');
     expect(seekQuery('гарант сделок')).toBeUndefined();
     expect(seekQuery('escrow')).toBeUndefined();
