@@ -307,6 +307,25 @@ describe('the list of /todo (D-098)', () => {
     );
   });
 
+  it('does not offer an item that waits for someone else', async () => {
+    const marks = new Map(
+      OWNER_TODO_ITEMS.filter((item) => item.check === undefined && item.waits === undefined).map(
+        (item) => [item.key, { done: true, markedAt: AT }] as const,
+      ),
+    );
+    const lines = todoLines(
+      await check({ ...EVERYTHING, pages: { [REPOSITORY_PAGE]: 200 } }),
+      marks,
+    );
+    const open = lines.filter((line) => line.state !== 'done');
+    expect(open.map((line) => line.item.key)).toEqual(['site', 'google-cloud', 'repo-private']);
+    expect(todoDigestLine(lines)).toBe(
+      '📌 Ваши дела: открыто 3 · сейчас: 5. Сайт aizone.pro → /todo',
+    );
+    expect(todoView(lines).text).toContain('15. ⏳ Проект Google Cloud');
+    expect(todoView(lines).text).toContain('ждёт: шаги от Claude к 11 января');
+  });
+
   it('says so when everything is done', async () => {
     const marks = new Map(
       OWNER_TODO_ITEMS.filter((item) => item.check === undefined).map(

@@ -124,7 +124,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'upwork',
     short: 'Upwork',
     title:
-      'Upwork: 2 января — профиль, 3 января — подключить к Claude и первая заявка вместе (docs/sales/upwork.md)',
+      'Upwork: профиль — до 2 января, на следующий день — подключить к Claude и первая заявка вместе (docs/sales/upwork.md)',
     blocks: 'вторая дорога к клиентам (D-100)',
     since: '2026-12-29',
   },
@@ -147,7 +147,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   {
     key: 'payoneer',
     short: 'Payoneer',
-    title: 'Payoneer: выставить себе счёт на $1 и посмотреть, что видит клиент',
+    title: 'Payoneer: выставить себе счёт на $20 и посмотреть, что видит клиент',
     blocks: 'оплата первых клиентов',
     since: '2026-12-16',
   },
@@ -168,12 +168,21 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-29',
   },
   {
-    key: 'persona-answers',
-    short: 'Соцсети и видео персонажа',
+    key: 'answers',
+    short: 'Ответы Claude',
     title:
-      'Ответить Claude: «да соцсети» — YouTube, Facebook, Instagram, TikTok, Threads (D-099); «да видео» — Higgsfield по API (ADR-0032)',
-    blocks: 'AI-персонаж и ролики на заказ',
+      'Ответить Claude: «да пульт» (ADR-0033), «да видео» (ADR-0032), «да соцсети» (D-099); картинки подарка — рисунки или фото, до 4 января (docs/sales/gift.md)',
+    blocks: 'команды в пульте, ролики, AI-персонаж',
     since: '2026-12-29',
+  },
+  {
+    key: 'google-cloud',
+    short: 'Google Cloud',
+    title: 'Проект Google Cloud: ящики в системе (Gmail API) и ключ PageSpeed, 20 минут',
+    blocks: 'ответы сами в боте; скорость сайта в разборах',
+    since: '2026-12-29',
+    after: ['workspace'],
+    waits: 'шаги от Claude к 11 января',
   },
   {
     key: 'repo-private',
@@ -494,11 +503,13 @@ export function todoLines(
 }
 
 const dayMonth = (day: string): string => `${day.slice(8, 10)}.${day.slice(5, 7)}`;
-const ready = (line: TodoLine): boolean => line.state !== 'done' && line.waitingFor.length === 0;
+/** Nothing to wait for: neither another item nor anyone else. */
+const ready = (line: TodoLine): boolean =>
+  line.state !== 'done' && line.waitingFor.length === 0 && line.item.waits === undefined;
 
 function stateMark(line: TodoLine): string {
   if (line.state === 'done') return '✅';
-  if (line.waitingFor.length > 0) return '⏳';
+  if (line.waitingFor.length > 0 || line.item.waits !== undefined) return '⏳';
   return line.state === 'unknown' ? '❓' : '❌';
 }
 
@@ -539,7 +550,7 @@ export function todoView(lines: readonly TodoLine[]): {
     ...(open.length === 0 ? [] : ['', ...open.map(openLine)]),
     ...(done.length === 0 ? [] : ['', '✅ Сделано:', ...done.map(doneLine)]),
     '',
-    '❌ не сделано · ⏳ ждёт другого дела · ❓ бот не смог проверить.',
+    '❌ не сделано · ⏳ чего-то ждёт · ❓ бот не смог проверить.',
     'Бот сам проверяет домены, почту, сайт, доступы, подпись и ящик, ключ Gemini и репозиторий. Остальное отметьте кнопкой.',
   ].join('\n');
   const buttons = lines
