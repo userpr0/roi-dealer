@@ -75,6 +75,15 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['letter-domains'],
   },
   {
+    key: 'worker-robot',
+    short: 'PUBLIC_API_URL и 2 доступа',
+    title:
+      'В /decisions одобрить «Черновики писем компаниям» и «Робот проверки сайтов»; если адреса нет — Railway → worker → PUBLIC_API_URL',
+    blocks: 'проверки сайтов и черновики писем',
+    since: '2026-12-18',
+    check: 'robot',
+  },
+  {
     key: 'cloudflare-claude',
     short: 'Cloudflare к Claude',
     title:
@@ -102,20 +111,14 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     after: ['workspace'],
   },
   {
-    key: 'first-team',
-    short: 'Ваши двое людей',
+    key: 'letters-setup',
+    short: 'Подпись и ящик в боте',
     title:
-      'Написать Claude: кто из ваших двоих пишет письма, кто делает заказы, когда начнут (D-102)',
-    blocks: 'договоры, ящики, курс и доступы для них',
-    since: '2026-12-29',
-  },
-  {
-    key: 'lawyer',
-    short: 'Юрист',
-    title:
-      'Юрист: до 31 декабря отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
-    blocks: 'сделки и найм',
+      'В боте: /signature и /mailbox add; для подписи — почтовый адрес ФОП или виртуальный ящик в США',
+    blocks: 'первые черновики писем',
     since: '2026-12-22',
+    check: 'letters_setup',
+    after: ['workspace'],
   },
   {
     key: 'upwork',
@@ -134,22 +137,12 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-29',
   },
   {
-    key: 'worker-robot',
-    short: 'PUBLIC_API_URL и 2 доступа',
+    key: 'lawyer',
+    short: 'Юрист',
     title:
-      'Railway → worker → PUBLIC_API_URL; в /decisions одобрить «Робот проверки сайтов» и «Черновики писем компаниям»',
-    blocks: 'проверки сайтов и черновики писем',
-    since: '2026-12-18',
-    check: 'robot',
-  },
-  {
-    key: 'letters-setup',
-    short: 'Подпись и ящик в боте',
-    title: 'В боте: /signature и /mailbox add',
-    blocks: 'карточки писем',
+      'Юрист: до 31 декабря отправить задание (docs/legal/lawyer-brief.md) — договор с клиентом и заказ, договор с продавцом-ФОП, соглашение о данных',
+    blocks: 'первая сделка и ваш человек',
     since: '2026-12-22',
-    check: 'letters_setup',
-    after: ['workspace'],
   },
   {
     key: 'payoneer',
@@ -165,6 +158,14 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
       'Бухгалтер: отправить вопросы (docs/legal/accountant-questions.md) — налоги ФОП, учёт Payoneer, выплаты команде',
     blocks: 'первые деньги',
     since: '2026-12-16',
+  },
+  {
+    key: 'first-team',
+    short: 'Ваш человек',
+    title:
+      'Ваш человек: написать Claude, что он возьмёт — письма или заказы — и с какого дня; пока оператор — вы (D-103)',
+    blocks: 'договор, ящики, доступ и курс для него',
+    since: '2026-12-29',
   },
   {
     key: 'persona-answers',
@@ -213,7 +214,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   },
 ];
 
-/** The letter domains (D-097), all in use (D-101): the owner's, the first seller's two, the second seller's. */
+/** The letter domains (D-097, D-101): the owner's, two of the first person the owner brings, the second's. */
 export const LETTER_DOMAINS = [
   'aizonehq.com',
   'tryaizone.com',
