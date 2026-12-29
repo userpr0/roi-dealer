@@ -15,6 +15,7 @@ import {
   outreachLetterIdSchema,
   toTimestamp,
   type Company,
+  type EditReason,
   type OutreachLetter,
   type SiteFinding,
 } from '@roi-dealer/domain';
@@ -162,6 +163,15 @@ async function draftedCompany(
   return { company, letter };
 }
 
+/** Presses the reason of a change on the last message: it confirms the change. */
+async function pressReason(owner: ReturnType<typeof chat>, reason: EditReason): Promise<string> {
+  await owner.press(
+    owner.buttons().find((data) => data.startsWith('oq:r:') && data.endsWith(`:${reason}`)) ??
+      expect.unreachable(),
+  );
+  return owner.last()?.text ?? '';
+}
+
 /** Presses the button whose data starts with `prefix` on the last message, then «yes». */
 async function pressAndConfirm(owner: ReturnType<typeof chat>, prefix: string): Promise<string> {
   await owner.press(
@@ -172,6 +182,11 @@ async function pressAndConfirm(owner: ReturnType<typeof chat>, prefix: string): 
   );
   return owner.last()?.text ?? '';
 }
+
+/** Why letters were changed so far. */
+const edits = async () =>
+  (await db.outreachResults.editStats({ from: time(0), to: time(T0 + 30 * DAY_MS) }, OWNER))
+    .reasons;
 
 describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => {
   it('asks for the signature and a mailbox first, then shows the card composed by code', async () => {
@@ -286,9 +301,11 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
 
     const body = 'Hi again,\n\nJust making sure my note about your website reached you.\n\nThanks';
     await owner.send(`/edit ${code}\n${body}`);
-    await owner.press(owner.buttons()[0] ?? expect.unreachable());
-    expect(owner.last()?.text).toContain('✅ Текст сохранён');
+    expect(owner.last()?.text).toContain('Что было не так?');
+    expect(owner.buttons().every((data) => data.length <= 64)).toBe(true);
+    expect(await pressReason(owner, 'generic')).toContain('✅ Текст сохранён');
     expect(await db.outreach.letterText(outreachLetterIdSchema.parse(id), OWNER)).toEqual({ body });
+    expect(await edits()).toEqual([{ reason: 'generic', count: 1 }]);
   });
 
   it('stops a letter: «rewrite» returns the company to the writer, «do not write» drops it', async () => {
@@ -304,7 +321,24 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
       await owner.press(owner.buttons().find((data) => data.startsWith('oq:n:')) ?? 'oq:n:0');
     }
     expect(owner.last()?.text).toContain(rewrite.company.code);
-    expect(await pressAndConfirm(owner, 'oq:w:')).toContain('Агент напишет его заново');
+    await owner.press(
+      owner.buttons().find((data) => data.startsWith('oq:w:')) ?? expect.unreachable(),
+    );
+    expect(await pressReason(owner, 'facts')).toContain(
+      'Агент напишет его заново при следующем запуске и учтёт: неверные факты.',
+    );
+    // Pressed again, the question is over: one change, one reason.
+    expect(await edits()).toEqual([
+      { reason: 'facts', count: 1 },
+      { reason: 'generic', count: 1 },
+    ]);
+    const candidates = await db.outreach.draftCandidates(
+      { agent: 'test-writer', perNiche: 50, robotVersion: SITE_ROBOT_VERSION },
+      SYSTEM,
+    );
+    expect(candidates.find((item) => item.companyId === rewrite.company.id)?.rewriteReason).toBe(
+      'facts',
+    );
     expect((await db.repositories.companies.getById(rewrite.company.id))?.status).toBe('checked');
     expect((await db.repositories.outreachLetters.getById(rewrite.letter.id))?.status).toBe(
       'cancelled',
@@ -317,6 +351,26 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
       `Компании ${drop.company.code} больше не пишем.`,
     );
     expect((await db.repositories.companies.getById(drop.company.id))?.status).toBe('lost');
+  });
+
+  it('sends no two companies the same subject or first sentence within 30 days', async () => {
+    clockMs = T0;
+    const one = await draftedCompany('roof-g', 'info@roof-g.example');
+    const owner = chat();
+    const text = (subject: string, opening: string) =>
+      `/edit ${one.company.code}\nТема: ${subject}\nHi there,\n\n${opening}\n\nWould a short free report with the fixes help?`;
+    // The first company of this file got this subject and this first sentence.
+    await owner.send(text('Your site - on phones', BODY.split('\n\n')[1] ?? ''));
+    expect(owner.last()?.text).toContain('другая компания уже получила такое же');
+    expect(owner.last()?.text).toContain('• тему письма');
+    expect(owner.last()?.text).toContain('• первую фразу после приветствия');
+    expect(owner.buttons()).toEqual([]);
+    await owner.send(
+      text('Roof-g site on a phone', 'Your roof-g website opens in tiny letters on a phone.'),
+    );
+    expect(await pressReason(owner, 'other')).toContain('✅ Текст сохранён');
+    await owner.press(`oq:x:${String(one.letter.id)}:1`);
+    await owner.press(owner.buttons()[0] ?? expect.unreachable());
   });
 
   it('refuses addresses that said no, domains without mail and views over the limit', async () => {

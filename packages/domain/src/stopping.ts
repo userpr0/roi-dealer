@@ -89,6 +89,31 @@ export function rateAtLeastProbability(
 }
 
 /**
+ * P(the true rate of `left` is higher than that of `right`), with a uniform prior on each: which of
+ * two variants is better. The closed form of P(X > Y) for two Beta posteriors with whole numbers.
+ */
+export function rateHigherProbability(
+  left: { readonly successes: number; readonly trials: number },
+  right: { readonly successes: number; readonly trials: number },
+): number {
+  const logBeta = (a: number, b: number): number => logGamma(a) + logGamma(b) - logGamma(a + b);
+  const aLeft = 1 + left.successes;
+  const bLeft = 1 + Math.max(left.trials - left.successes, 0);
+  const aRight = 1 + right.successes;
+  const bRight = 1 + Math.max(right.trials - right.successes, 0);
+  let sum = 0;
+  for (let i = 0; i < aLeft; i += 1) {
+    sum += Math.exp(
+      logBeta(aRight + i, bLeft + bRight) -
+        Math.log(bLeft + i) -
+        logBeta(1 + i, bLeft) -
+        logBeta(aRight, bRight),
+    );
+  }
+  return Math.min(Math.max(sum, 0), 1);
+}
+
+/**
  * P(the count reaches `target` with the rest of the budget): the events per dollar so far are
  * a Gamma posterior, so the events still to come are negative binomial.
  */

@@ -25,6 +25,7 @@ import { createPropertyQueries, type PropertyQueries } from './properties.js';
 import { createClientQueries, type ClientQueries } from './clients.js';
 import { createCompanyQueries, type CompanyQueries } from './companies.js';
 import { createOutreachQueries, type OutreachQueries } from './outreach.js';
+import { createOutreachResultQueries, type OutreachResultQueries } from './outreach-results.js';
 import { createVerticalQueries, type VerticalQueries } from './verticals.js';
 import { createModuleQueries, type ModuleQueries } from './modules.js';
 import { createServiceWatch, type ServiceWatch } from './services.js';
@@ -101,6 +102,8 @@ export interface TransactionScope {
   readonly companies: CompanyQueries;
   /** Letters to companies: texts, mailboxes, a seller's queue and limits (phase 44 part 2b). */
   readonly outreach: OutreachQueries;
+  /** What companies answered to the letters, and the numbers of /outreach (step 2b-3b). */
+  readonly outreachResults: OutreachResultQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -184,6 +187,8 @@ export interface Database {
   readonly companies: CompanyQueries;
   /** Letters to companies: texts, mailboxes, a seller's queue and limits (phase 44 part 2b). */
   readonly outreach: OutreachQueries;
+  /** What companies answered to the letters, and the numbers of /outreach (step 2b-3b). */
+  readonly outreachResults: OutreachResultQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -248,6 +253,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     clients: createClientQueries(tx),
     companies: createCompanyQueries(tx),
     outreach: createOutreachQueries(tx),
+    outreachResults: createOutreachResultQueries(tx),
     verticals: createVerticalQueries(tx),
     modules: createModuleQueries(tx),
   };
@@ -328,6 +334,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     clients: createClientQueries(sql),
     companies: createCompanyQueries(sql),
     outreach: createOutreachQueries(sql),
+    outreachResults: createOutreachResultQueries(sql),
     verticals: createVerticalQueries(sql),
     modules: createModuleQueries(sql),
 

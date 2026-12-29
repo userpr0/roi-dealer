@@ -6,6 +6,7 @@ import {
   companyCodeSchema,
   createMailbox,
   draftLetter,
+  EDIT_REASONS,
   introOffer,
   introOfferLine,
   lettersDay,
@@ -21,11 +22,14 @@ import {
   outreachSenderSchema,
   pauseMailbox,
   REFUSALS_BEFORE_LOCK,
+  REPEAT_WINDOW_DAYS,
   resumeMailbox,
   sendLetter,
   timestampMs,
+  toTimestamp,
   type Actor,
   type CalendarDay,
+  type EditReason,
   type OutreachLetter,
   type OutreachLetterId,
   type OutreachMailbox,
@@ -57,6 +61,7 @@ import {
 } from '@roi-dealer/telegram';
 import { areaLabel, FINDING_LABELS, nicheLabel } from './companies.js';
 import { CONFIRMATION_TTL_MS } from './kill-switch.js';
+import { OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
 
 /*
  * The seller's queue of letters in the bot (phase 44 part 2b, step 2b-3; D-068, D-086, D-093):
@@ -66,7 +71,9 @@ import { CONFIRMATION_TTL_MS } from './kill-switch.js';
  * after the daily limit, `do_not_contact` and the mail server checks; every opening is logged.
  * Until the mailboxes are connected (2b-4) the seller sends from Gmail and marks the letter sent;
  * code then drafts the next letter of the chain. Every change is confirmed and runs as one
- * idempotent command. A seller sees only their own letters: the database checks it too.
+ * idempotent command. Whoever changes a letter or sends it back to the writer says why with one
+ * button — a code, never text (step 2b-3b). A seller sees only their own letters: the database
+ * checks it too.
  */
 
 export const OUTREACH_QUEUE_PREFIX = 'oq';
@@ -75,7 +82,19 @@ const QUEUE_LIMIT = 20;
 const MAX_PENDING = 30;
 
 const STEP_COUNT = 3;
+const DAY_MS = 86_400_000;
 const STALE = '⌛ Подтверждение устарело. Откройте /queue снова.';
+
+/** Why a person changed a letter: the buttons of /edit and «Переписать», the weekly review. */
+export const EDIT_REASON_LABELS: Readonly<Record<EditReason, string>> = {
+  facts: 'неверные факты',
+  tone: 'не тот тон',
+  language: 'язык, ошибки',
+  generic: 'слишком общее',
+  offer: 'предложение',
+  length: 'длина',
+  other: 'просто хочу иначе',
+};
 
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   name: 'Name — имя',
@@ -162,9 +181,11 @@ export function parseEdit(
   material: OutreachMaterial,
 ): { readonly text: LetterText } | { readonly issues: readonly string[] } {
   if (step === 1) {
-    const at = lines.findIndex((line) => /^\s*subject\s*:/i.test(line));
+    // The card says «Тема:», the ready text «Subject:»: a seller may copy either.
+    const label = /^\s*(?:subject|тема)\s*:/i;
+    const at = lines.findIndex((line) => label.test(line));
     if (at < 0) return { issues: ['first line: "Subject: …"'] };
-    const subject = (lines[at] ?? '').replace(/^\s*subject\s*:/i, '').trim();
+    const subject = (lines[at] ?? '').replace(label, '').trim();
     const body = lines
       .slice(at + 1)
       .join('\n')
@@ -307,6 +328,28 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     ],
   ];
 
+  /** The reasons of a change: pressing one confirms it. */
+  function askReason(
+    context: CommandContext | CallbackContext,
+    seller: Actor,
+    item: Pending,
+    question: string,
+  ): Promise<void> {
+    const nonce = remember(item, seller);
+    const buttons = EDIT_REASONS.map((reason) =>
+      callbackButton(
+        EDIT_REASON_LABELS[reason],
+        `${OUTREACH_QUEUE_PREFIX}:r:${nonce}:${String(reason)}`,
+      ),
+    );
+    const rows: InlineKeyboardButton[][] = [];
+    for (let index = 0; index < buttons.length; index += 2) {
+      rows.push(buttons.slice(index, index + 2));
+    }
+    rows.push([callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${nonce}`)]);
+    return context.reply(`${question}\n\nПодтверждение действует 10 минут.`, rows);
+  }
+
   async function rooms(seller: Actor, today: CalendarDay): Promise<MailboxRoom[]> {
     const mailboxes = await database.repositories.outreachMailboxes.listBySeller(seller);
     const result: MailboxRoom[] = [];
@@ -344,7 +387,9 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       `Находки: ${findings}`,
       '',
       ...(composed.subject === undefined
-        ? ['Ответом в той же переписке, что и первое письмо.']
+        ? [
+            'Ответом в той же переписке, что и первое письмо. Сначала посмотрите, нет ли там ответа.',
+          ]
         : [`Тема: ${composed.subject}`]),
       '———',
       composed.text,
@@ -363,6 +408,17 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         callbackButton('🗑 Не писать', `${OUTREACH_QUEUE_PREFIX}:x:${id}:${version}`),
         callbackButton('⏭ Дальше', `${OUTREACH_QUEUE_PREFIX}:n:${String(position.index + 1)}`),
       ],
+      // A later letter goes only to a company that kept silent: its answer is marked right here.
+      ...(step === 1
+        ? []
+        : [
+            [
+              callbackButton(
+                '💬 Компания уже ответила',
+                `${OUTREACH_OUTCOMES_PREFIX}:v:${String(letter.companyId)}`,
+              ),
+            ],
+          ]),
     ];
     return { text: lines.join('\n'), keyboard };
   }
@@ -510,6 +566,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     context: CallbackContext,
     seller: Actor,
     item: Pending,
+    reason: EditReason = 'other',
   ): Promise<string> {
     const { result } = await database.command(
       {
@@ -619,6 +676,11 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
             if (letter === undefined || letter.version !== item.version) return STALE;
             if (letter.status !== 'draft') return 'Письмо уже отмечено — менять поздно.';
             await scope.outreach.saveLetterText(letter.id, item.text, seller, at);
+            await scope.outreachResults.recordEdit(
+              { letterId: letter.id, action: 'edit', reason },
+              seller,
+              at,
+            );
             return '✅ Текст сохранён. Откройте /queue — письмо уже в новом виде.';
           }
           case 'rewrite':
@@ -632,13 +694,18 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
             const company = await repos.companies.getById(letter.companyId);
             if (company === undefined) return '✅ Письмо убрано.';
             if (item.kind === 'rewrite') {
+              await scope.outreachResults.recordEdit(
+                { letterId: letter.id, action: 'rewrite', reason },
+                seller,
+                at,
+              );
               if (company.status === 'queued') {
                 await repos.companies.update(
                   moveCompany(company, 'checked', { actor: seller, at }),
                   seller,
                 );
               }
-              return '🔄 Письмо убрано. Агент напишет его заново при следующем запуске.';
+              return `🔄 Письмо убрано. Агент напишет его заново при следующем запуске и учтёт: ${EDIT_REASON_LABELS[reason]}.`;
             }
             if (company.status === 'queued' || company.status === 'contacted') {
               await repos.companies.update(
@@ -805,12 +872,32 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         );
         return;
       }
-      await ask(
+      if ((letter.step ?? 1) === 1) {
+        // Two companies never get the same subject or first sentence within 30 days (26.12).
+        const repeats = await database.outreach.letterRepeats(
+          parsed.text,
+          {
+            since: toTimestamp(new Date(nowMs() - REPEAT_WINDOW_DAYS * DAY_MS)),
+            except: letter.id,
+          },
+          seller,
+        );
+        if (repeats.subject || repeats.opening) {
+          await context.reply(
+            [
+              `За последние ${String(REPEAT_WINDOW_DAYS)} дней другая компания уже получила такое же — почтовые службы примут это за рассылку. Измените и пришлите снова:`,
+              ...(repeats.subject ? ['• тему письма'] : []),
+              ...(repeats.opening ? ['• первую фразу после приветствия'] : []),
+            ].join('\n'),
+          );
+          return;
+        }
+      }
+      await askReason(
         context,
         seller,
         { kind: 'edit', letterId: String(letter.id), version: letter.version, text: parsed.text },
-        `✏️ Новый текст письма ${code} прошёл проверку. Сохранить?`,
-        '💾 Сохранить',
+        `✏️ Новый текст письма ${code} прошёл проверку. Что было не так? Кнопка сохранит текст, а причина поможет улучшить письма.`,
       );
     },
 
@@ -833,6 +920,23 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           return;
         }
         await context.edit(await runConfirmed(context, seller, entry.item));
+        return;
+      }
+      if (action === 'r') {
+        const entry = pending.get(first);
+        pending.delete(first);
+        const reason = EDIT_REASONS.find((item) => item === second);
+        if (
+          entry === undefined ||
+          reason === undefined ||
+          (entry.item.kind !== 'edit' && entry.item.kind !== 'rewrite') ||
+          entry.expiresAtMs <= nowMs() ||
+          entry.seller !== actorKey(seller)
+        ) {
+          await context.edit(STALE);
+          return;
+        }
+        await context.edit(await runConfirmed(context, seller, entry.item, reason));
         return;
       }
       if (action === 'n') {
@@ -911,13 +1015,21 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           await context.answer('Письма нет');
           return;
         }
+        if (action === 'w') {
+          await askReason(
+            context,
+            seller,
+            { kind: 'rewrite', letterId: id.data, version },
+            `🔄 Убрать письмо ${facts.companyCode} и написать заново? Выберите, что не так: агент это учтёт.`,
+          );
+          await context.answer('Что не так?');
+          return;
+        }
         await ask(
           context,
           seller,
-          { kind: action === 'w' ? 'rewrite' : 'drop', letterId: id.data, version },
-          action === 'w'
-            ? `🔄 Убрать письмо ${facts.companyCode} и написать заново?`
-            : `🗑 Не писать компании ${facts.companyCode}? Письмо уберётся, компания уйдёт из очереди.`,
+          { kind: 'drop', letterId: id.data, version },
+          `🗑 Не писать компании ${facts.companyCode}? Письмо уберётся, компания уйдёт из очереди.`,
           'Да',
         );
         await context.answer('Подтвердите');

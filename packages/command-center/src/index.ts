@@ -191,8 +191,35 @@ export {
   type CompaniesFlowDeps,
 } from './companies.js';
 export {
+  dealUsage,
+  parseDeal,
+  quoteDeal,
+  type DealQuote,
+  type DealTerms,
+} from './outreach-deals.js';
+export {
+  createOutreachOutcomesFlow,
+  OUTREACH_OUTCOMES_PREFIX,
+  REPLY_USAGE,
+  replySearch,
+  waitText,
+  type OutreachOutcomesDeps,
+  type OutreachOutcomesFlow,
+} from './outreach-outcomes.js';
+export {
+  alarmKey,
+  alarmText,
+  bookingLines,
+  outreachAlarms,
+  outreachText,
+  outreachWeekLines,
+  sharePercent,
+  type OutreachAlarm,
+} from './outreach-report.js';
+export {
   composedLetter,
   createOutreachQueueFlow,
+  EDIT_REASON_LABELS,
   letterMaterial,
   OUTREACH_QUEUE_PREFIX,
   parseEdit,

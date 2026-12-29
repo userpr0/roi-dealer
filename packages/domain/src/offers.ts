@@ -312,6 +312,8 @@ export const INTRO_VARIANTS = ['pay_what_you_want', 'fixed'] as const;
 export type IntroVariant = (typeof INTRO_VARIANTS)[number];
 export const INTRO_MIN_CENTS = 4_900;
 export const INTRO_FIXED_CENTS = 14_900;
+/** A small first job costs no more than this: a larger sum is a typing mistake. */
+export const INTRO_MAX_CENTS = 100_000;
 /** The share of companies that get `pay_what_you_want`, in percent. */
 export const INTRO_TEST_SHARE_PCT = 50;
 /** Money back within this many days after delivery (D-073). */
@@ -367,6 +369,17 @@ export function introOffer(companyCode: string, kind: OfferKind): IntroOffer {
     scope: INTRO_SCOPES[kind],
     priceCents: variant === 'fixed' ? INTRO_FIXED_CENTS : INTRO_MIN_CENTS,
   };
+}
+
+/**
+ * Whether a client may pay this for the first small job: the fixed price is exact, the other
+ * variant takes what the client thinks is fair, from its least price.
+ */
+export function introPriceAllowed(offer: IntroOffer, priceCents: number): boolean {
+  if (offer.variant === 'fixed') return priceCents === offer.priceCents;
+  return (
+    Number.isInteger(priceCents) && priceCents >= offer.priceCents && priceCents <= INTRO_MAX_CENTS
+  );
 }
 
 /** The offer line of a letter — written by code, so every amount comes from this list (§2.13). */

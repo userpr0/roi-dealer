@@ -52,6 +52,7 @@ export * from './tracking.js';
 export * from './outreach.js';
 export * from './offers.js';
 export * from './outreach-chain.js';
+export * from './outreach-results.js';
 export * from './forecast.js';
 export * from './stopping.js';
 export * from './portfolio.js';

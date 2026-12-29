@@ -59,7 +59,9 @@ import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
+import { createOutreachOutcomesFlow, OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
 import { createOutreachQueueFlow, OUTREACH_QUEUE_PREFIX } from './outreach-queue.js';
+import { outreachText } from './outreach-report.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
 import { opportunitiesText } from './opportunities.js';
@@ -128,7 +130,8 @@ export interface CommandCenter {
   /**
    * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
    * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
-   * /stats, /review, /agents, /sources, /companies, /queue, /edit, /mailbox, /signature
+   * /stats, /review, /agents, /sources, /companies, /queue, /edit, /reply, /deal, /outreach,
+   * /mailbox, /signature
    */
   readonly commands: readonly BotCommandDefinition[];
   readonly callbacks: readonly CallbackHandlerDefinition[];
@@ -210,6 +213,9 @@ const DESCRIPTIONS = {
   companies: 'База писем: компании, проверки сайтов, находки',
   queue: 'Очередь писем: следующее письмо, адрес, отправка',
   edit: 'Изменить текст письма из очереди',
+  reply: 'Компания ответила: отметить ответ, отказ, сделку',
+  deal: 'Сделка с компанией: клиент, работа, цена по прайсу',
+  outreach: 'Письма в цифрах: ответы, сделки, ящики, разрезы',
   mailbox: 'Ящики для писем: место на сегодня, добавить, пауза',
   signature: 'Подпись писем: имя, должность, адрес, сайт',
 } as const;
@@ -235,6 +241,8 @@ function withoutDatabase(): Pick<
       EXPERIMENT_PREFIX,
       FUNNEL_PREFIX,
       COST_PREFIX,
+      INCOME_PREFIX,
+      CLIENTS_PREFIX,
       ALLOCATE_PREFIX,
       MODELS_PREFIX,
       WATCHLIST_PREFIX,
@@ -251,6 +259,7 @@ function withoutDatabase(): Pick<
       CHECKOUT_PREFIX,
       COMPANIES_PREFIX,
       OUTREACH_QUEUE_PREFIX,
+      OUTREACH_OUTCOMES_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -313,6 +322,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     seller: ownerActor,
     resolveMx: options.resolveMx ?? systemResolveMx(),
   });
+  const letterOutcomes = createOutreachOutcomesFlow({ database, now, seller: ownerActor });
   const todo = createTodoFlow({
     database,
     now,
@@ -547,6 +557,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('companies', 'company.write', companyFlow.companies),
       command('queue', 'outreach.work', letterQueue.queue),
       command('edit', 'outreach.work', letterQueue.edit),
+      command('reply', 'outreach.work', letterOutcomes.reply),
+      command('deal', 'outreach.work', letterOutcomes.deal),
+      command('outreach', 'outreach.manage', async (context) =>
+        context.reply(await outreachText(database, ownerActor(context.userId), nowMs())),
+      ),
       command('mailbox', 'outreach.work', letterQueue.mailbox),
       command('signature', 'outreach.work', letterQueue.signature),
     ],
@@ -585,6 +600,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(CHECKOUT_PREFIX, 'experiment.write', checkouts.handleButton),
       button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
       button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
+      button(OUTREACH_OUTCOMES_PREFIX, 'outreach.work', letterOutcomes.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),

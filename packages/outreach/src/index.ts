@@ -87,6 +87,7 @@ export {
   chainsFinishedBefore,
   draftPlan,
   FIRST_LETTER_TEMPLATE,
+  OUTREACH_GUARD,
   OUTREACH_PLANNER,
   rankCandidates,
 } from './drafts.js';

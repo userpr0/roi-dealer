@@ -275,6 +275,7 @@ export {
   type DraftCandidate,
   type LetterAddress,
   type LetterFacts,
+  type LetterRepeats,
   type LetterText,
   type MailboxDay,
   type MailboxRecent,
@@ -282,6 +283,21 @@ export {
   type QueueItem,
   type ReplyStats,
 } from './outreach.js';
+export {
+  createOutreachResultQueries,
+  OUTREACH_CUTS,
+  type Conversation,
+  type ConversationSearch,
+  type EditEntry,
+  type EditStats,
+  type IntroResult,
+  type OutcomeEntry,
+  type OutreachCut,
+  type OutreachCutRow,
+  type OutreachNumbers,
+  type OutreachResultQueries,
+  type ResultsPeriod,
+} from './outreach-results.js';
 export {
   createVerticalQueries,
   TOPIC_MENTION_WINDOWS,

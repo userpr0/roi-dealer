@@ -122,6 +122,13 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
       score: undefined,
       dueOn: TODAY,
     });
+    // A draft without its text is not a letter: it went with the contact of its company.
+    expect(await db.outreach.queue(MEMBER, TODAY, 10, MEMBER)).toEqual([]);
+    for (const company of [a, b, c, { id: sent.companyId }]) {
+      for (const letter of await db.repositories.outreachLetters.listByCompany(company.id)) {
+        await db.outreach.saveLetterText(letter.id, { body: 'Hi there,' }, SYSTEM, time(0));
+      }
+    }
     const queue = await db.outreach.queue(MEMBER, TODAY, 10, MEMBER);
     expect(queue.map((item) => item.step)).toEqual([2, 1, 1, 1]);
     expect(queue[1]?.companyId).toBe(b.id);
@@ -393,6 +400,47 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
     ).rejects.toMatchObject({ code: 'permission_denied' });
   });
 
+  it('gives a rewritten company back to the writer with the reason, a dropped one never', async () => {
+    const offered = async (record: string) =>
+      (
+        await db.outreach.draftCandidates(
+          { agent: 'rewrite-writer', perNiche: 50, robotVersion: '1.1' },
+          AGENT,
+        )
+      ).find((item) => item.business === `Fixture ${record}`);
+    const company = await checked('rewrite-me', { email: 'office@rewrite-me.example' });
+    expect(await offered('rewrite-me')).toMatchObject({ version: company.version });
+    expect(await offered('rewrite-me')).not.toHaveProperty('rewriteReason');
+
+    // «Переписать»: the draft is cancelled with its reason, the company waits for the writer again.
+    const letter = await draft(company, OWNER);
+    const queued = moveCompany(company, 'queued', { actor: SYSTEM, at: time(0, 1) });
+    await db.repositories.companies.update(queued, SYSTEM);
+    expect(await offered('rewrite-me')).toBeUndefined();
+    await db.outreachResults.recordEdit(
+      { letterId: letter.id, action: 'rewrite', reason: 'generic' },
+      OWNER,
+      time(0, 2),
+    );
+    await db.repositories.outreachLetters.update(
+      cancelLetter(letter, { actor: OWNER, at: time(0, 2) }),
+      OWNER,
+    );
+    const back = moveCompany(queued, 'checked', { actor: OWNER, at: time(0, 2) });
+    await db.repositories.companies.update(back, OWNER);
+    expect(await offered('rewrite-me')).toMatchObject({
+      version: back.version,
+      rewriteReason: 'generic',
+    });
+
+    // «Не писать»: the company is lost and never offered again.
+    await db.repositories.companies.update(
+      moveCompany(back, 'lost', { actor: OWNER, at: time(0, 3) }),
+      OWNER,
+    );
+    expect(await offered('rewrite-me')).toBeUndefined();
+  });
+
   it('gives each niche its companies with the heaviest findings first', async () => {
     const minor = await checked(
       'rank-minor',
@@ -462,9 +510,14 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
 
   it('counts a seller’s waiting drafts and the replies of first letters by niche and template', async () => {
     const seller: Actor = { type: 'member', id: 'member-3' };
-    await draft(await addCompany('wait-1'), seller);
-    await draft(await addCompany('wait-2'), seller, { dueOn: lettersDay(time(5)) });
+    const waiting = [
+      await draft(await addCompany('wait-1'), seller),
+      await draft(await addCompany('wait-2'), seller, { dueOn: lettersDay(time(5)) }),
+    ];
     const cancelled = await draft(await addCompany('wait-3'), seller);
+    for (const letter of [...waiting, cancelled]) {
+      await db.outreach.saveLetterText(letter.id, { body: 'Hi there,' }, SYSTEM, time(0));
+    }
     await db.repositories.outreachLetters.update(
       cancelLetter(cancelled, { actor: SYSTEM, at: time(0, 1) }),
       SYSTEM,
@@ -494,18 +547,11 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
       return done;
     };
     const replied = await sent('stats-replied', -20);
-    await db.repositories.outreachLetters.insert(
-      draftLetter(
-        {
-          companyId: replied.companyId,
-          seller: OWNER,
-          kind: 'answer',
-          template: 'reply',
-          offerKind: 'fixes',
-          dueOn: TODAY,
-        },
-        { id: outreachLetterIdSchema.parse(uuidv7()), actor: OWNER, at: time(0) },
-      ),
+    // Any answer of the company counts, whatever it said (step 2b-3b).
+    await db.outreachResults.recordOutcome(
+      { letterId: replied.id, outcome: 'not_interested' },
+      OWNER,
+      time(-10),
     );
     await sent('stats-silent', -20);
     await sent('stats-recent', -1);

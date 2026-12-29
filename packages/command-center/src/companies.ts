@@ -27,7 +27,7 @@ const NICHE_LABELS: Readonly<Record<string, string>> = {
   hvac: 'отопление и кондиционеры',
 };
 
-const STATUS_LABELS: Readonly<Record<CompanyStatus, string>> = {
+export const COMPANY_STATUS_LABELS: Readonly<Record<CompanyStatus, string>> = {
   found: 'найдена',
   checked: 'проверена',
   queued: 'в очереди',
@@ -97,7 +97,7 @@ export async function companiesText(
       if (rows.length === 0) continue;
       const all = rows.reduce((sum, item) => sum + item.count, 0);
       const statuses = rows
-        .map((item) => `${STATUS_LABELS[item.status]} ${String(item.count)}`)
+        .map((item) => `${COMPANY_STATUS_LABELS[item.status]} ${String(item.count)}`)
         .join(', ');
       lines.push(
         '',
@@ -150,7 +150,7 @@ export function createCompaniesFlow(deps: CompaniesFlowDeps): CompaniesFlow {
       const check = await database.companies.lastCheck(company.id, owner);
       const lines = [
         `🏢 ${company.code}: ${nicheLabel(company.niche)} · ${areaLabel(company.area)}`,
-        `Статус: ${STATUS_LABELS[company.status]}`,
+        `Статус: ${COMPANY_STATUS_LABELS[company.status]}`,
         check === undefined
           ? 'Сайт ещё не проверен.'
           : `Проверка ${formatKyivDate(timestampMs(check.checkedAt))}, страниц ${String(check.pages)}: ` +

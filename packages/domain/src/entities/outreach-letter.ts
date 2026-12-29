@@ -227,7 +227,10 @@ export function assertSeller(letter: OutreachLetter, actor: Actor): void {
   });
 }
 
-/** The seller sent the letter from one of their mailboxes. */
+/**
+ * The seller sent the letter from one of their mailboxes. A pause protects a mailbox from new cold
+ * letters; an answer to a client who wrote to us goes out from a paused one too.
+ */
 export function sendLetter(
   letter: OutreachLetter,
   mailbox: OutreachMailbox,
@@ -237,7 +240,7 @@ export function sendLetter(
   if (!sameActor(mailbox.seller, letter.seller)) {
     throw new DomainError('permission_denied', 'The mailbox belongs to another seller', {});
   }
-  if (mailbox.status !== 'active') {
+  if (mailbox.status !== 'active' && letter.kind !== 'answer') {
     throw new DomainError('invariant_violation', 'The mailbox is paused', {
       reason: mailbox.pauseReason,
     });

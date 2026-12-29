@@ -8,6 +8,7 @@ import {
   timestampMs,
   toTimestamp,
   UNCONTACTED_COMPANY_RETENTION_DAYS,
+  WON_COMPANY_RETENTION_DAYS,
   type Actor,
   type CompanyId,
   type CompanyStatus,
@@ -112,9 +113,9 @@ export interface CompanyQueries {
   /** Deletes every company contact with this email (a person's request); returns how many. */
   forgetEmail(email: string, actor: Actor): Promise<number>;
   /**
-   * Deletes contacts past their retention: not written to for 365 days, or lost for 365 days —
-   * with the texts of their letters; and the texts of cancelled drafts and of letters sent more
-   * than 30 days ago (phase 44 part 2b).
+   * Deletes contacts past their retention: not written to for 365 days, lost for 365 days, or a
+   * client for 1 095 days — with the texts of their letters; and the texts of cancelled drafts and
+   * of letters sent more than 30 days ago (phase 44 part 2b).
    */
   purgeContacts(now: Timestamp, actor: Actor): Promise<number>;
   recordCheck(check: CompanyCheck, actor: Actor): Promise<void>;
@@ -304,12 +305,14 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
           new Date(nowMs - UNCONTACTED_COMPANY_RETENTION_DAYS * DAY_MS),
         );
         const lostBefore = toTimestamp(new Date(nowMs - LOST_COMPANY_RETENTION_DAYS * DAY_MS));
+        const wonBefore = toTimestamp(new Date(nowMs - WON_COMPANY_RETENTION_DAYS * DAY_MS));
         const textsBefore = toTimestamp(new Date(nowMs - LETTER_TEXT_RETENTION_DAYS * DAY_MS));
         const rows = await executor<{ company_id: CompanyId }[]>`
           delete from company_contacts c using companies k
           where k.id = c.company_id
             and ((k.status in ('found', 'checked', 'queued') and c.recorded_at < ${uncontactedBefore})
               or (k.status = 'lost' and k.updated_at < ${lostBefore})
+              or (k.status = 'won' and k.updated_at < ${wonBefore})
               or k.status = 'do_not_contact')
           returning c.company_id
         `;
