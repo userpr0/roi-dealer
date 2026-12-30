@@ -1,50 +1,140 @@
 import type { HealthRegistry, HealthStatus } from '@roi-dealer/observability';
 import type { BotCommandDefinition, CommandContext } from '@roi-dealer/telegram';
 
+/** /help: every command, grouped by what the owner does; a test keeps the list complete. */
+const HELP: readonly (readonly [title: string, commands: readonly string[]])[] = [
+  [
+    '📌 Каждый день',
+    [
+      '/todo — ваши открытые дела',
+      '/decisions — решения, которые ждут вас',
+      '/queue — следующее письмо: проверить и отправить',
+      '/reply — компания ответила: ответ, отказ, сделка',
+      '/digest — дайджест сейчас (сам приходит в 10:00 по Киеву)',
+    ],
+  ],
+  [
+    '✉️ Письма',
+    [
+      '/outreach — письма в цифрах: ответы, сделки, разрезы',
+      '/companies — компании, проверки сайтов, находки',
+      '/edit — изменить текст письма из очереди',
+      '/deal — сделка с компанией по прайсу',
+      '/mailbox — ящики: место на сегодня, добавить, пауза',
+      '/signature — подпись писем',
+    ],
+  ],
+  [
+    '💵 Клиенты и деньги',
+    [
+      '/client — новый клиент',
+      '/clients — клиенты: воронка, оплаты',
+      '/work — работы клиента: цена и статус',
+      '/income — записать доход',
+      '/cost — записать расход',
+      '/economics — месяц: расходы, лимиты, выручка',
+      '/roi — что сколько стоило и что дало',
+    ],
+  ],
+  [
+    '👥 Люди и выплаты',
+    [
+      '/rewards — вклады, начисления, выплаты',
+      '/contribution — записать вклад участника',
+      '/reward — начислить вознаграждение',
+      '/paid — отметить выплату',
+      '/access — доступы и отклонённые попытки',
+    ],
+  ],
+  [
+    '💡 Идеи и тесты',
+    [
+      '/pains — найденные боли',
+      '/opportunities — идеи с оценкой',
+      '/hypotheses — способы проверки',
+      '/experiments — тесты: запуск, итог',
+      '/funnel — внести цифры теста',
+      '/portfolio — идеи в работе',
+      '/allocate — бюджет тестов на месяц',
+      '/watchlist — отсечённое, которое снова растёт',
+      '/seek — тема поиска (английские слова)',
+      '/radar — радар вертикали',
+      '/pulse — праздники и растущие темы',
+      '/stats — статистика',
+      '/review — недельный разбор',
+    ],
+  ],
+  [
+    '📄 Страницы и объекты',
+    [
+      '/leads — заявки со страниц',
+      '/audience — подписчики по темам',
+      '/checkout — ссылка на оплату предзаказа',
+      '/forget — удалить почту по просьбе человека',
+      '/property — добавить объект недвижимости',
+      '/properties — объекты: продажа, сделка, снятие',
+    ],
+  ],
+  [
+    '📚 Память',
+    [
+      '/search — поиск по базе',
+      '/ask — ответ из базы с источником',
+      '/note — записать знание',
+      '/library — вертикаль, проект, тема',
+      '/journal — журнал изменений',
+      '/history — решения и деньги',
+    ],
+  ],
+  [
+    '⚙️ Система',
+    [
+      '/status — состояние',
+      '/stop — стоп-кран: остановить автоматизации',
+      '/resume — возобновить',
+      '/agents — агенты и AI за сутки',
+      '/modules — модули и выключатели',
+      '/models — модели AI и допуск',
+      '/sources — источники данных',
+      '/help — эта подсказка',
+    ],
+  ],
+];
+
+/**
+ * Commands a link of the panel opens: `t.me/<bot>?start=<name>` (D-107). Only lists and cards:
+ * whatever changes something still asks for its own confirmation on a button.
+ */
+export const START_LINKS: readonly string[] = [
+  'todo',
+  'decisions',
+  'queue',
+  'reply',
+  'outreach',
+  'companies',
+  'mailbox',
+  'clients',
+  'economics',
+  'rewards',
+  'access',
+  'experiments',
+  'opportunities',
+  'stats',
+  'agents',
+  'modules',
+  'models',
+  'sources',
+  'status',
+];
+
 /**
  * Owner-facing texts. /status and /help are read-only; the command center commands that change
  * state (decisions, /stop, /resume) always ask for confirmation first.
  */
 export const TEXT = {
   help: [
-    'Команды:',
-    '/decisions — решения, которые ждут вас',
-    '/stop [причина] — стоп-кран: остановить автоматизации',
-    '/resume — возобновить автоматизации',
-    '/journal — журнал изменений за день, неделю, месяц',
-    '/history — история решений и денег',
-    '/digest — дайджест сейчас (каждый день приходит в 10:00 по Киеву)',
-    '/access — доступы агентов и интеграций, отклонённые попытки',
-    '/pains — боли, которые нашла система',
-    '/opportunities — возможности с оценкой',
-    '/search <слова> — поиск по базе',
-    '/ask <вопрос> — ответ из базы с источником',
-    '/note <текст> — записать знание',
-    '/hypotheses — гипотезы проверки одобренных возможностей',
-    '/experiments — тесты: чек-лист честной проверки, запуск, итог',
-    '/funnel — внести цифры теста: воронка, траты, выручка, возвраты',
-    '/economics — экономика месяца: расходы против лимитов, выручка, ROI',
-    '/cost — записать расход вне тестов (например, счёт Hetzner)',
-    '/portfolio — возможности в работе: пауза, продолжить, закрыть',
-    '/stats — статистика цикла и метрики системы',
-    '/review — недельный разбор сейчас (по понедельникам приходит сам)',
-    '/agents — агенты: доступ, работа, AI за сутки',
-    '/sources — источники данных: разрешены, ждут проверки, отклонены',
-    '/pulse — пульс на 6 недель: праздники рынков и растущие темы',
-    '/roi — ROI процессов за месяц; /roi прошлый — за прошлый',
-    '/allocate — портфель тестов: бюджет месяца и рекомендация, что получит деньги',
-    '/models — модели AI: паспорт, допуск, претенденты по эталонам',
-    '/watchlist — лист наблюдения: отсечённое, которое снова растёт',
-    '/seek <слова> — тема поиска для агента исследований (английские слова)',
-    '/audience — своя аудитория: подписчики по темам',
-    '/rewards — вклады и вознаграждения: проверка, начисления, выплаты',
-    '/contribution — записать вклад участника',
-    '/reward — начислить вознаграждение за подтверждённые вклады',
-    '/paid — отметить выплату вознаграждения',
-    '/status — состояние системы',
-    '/help — список команд',
-    '',
-    'Одобрение, стоп-кран и изменение доступов — только после подтверждения кнопкой.',
+    ...HELP.map(([title, commands]) => [title, ...commands, ''].join('\n')),
+    'Одобрение, стоп-кран и доступы — только после подтверждения кнопкой.',
     'Кнопка «Пульт» открывает панель управления.',
   ].join('\n'),
   unknownButton: 'Кнопка устарела. Повторите команду.',
@@ -107,11 +197,19 @@ export function createBotCommands(deps: BotCommandsDeps): BotCommandDefinition[]
     }
   }
 
-  return [
+  const commands: BotCommandDefinition[] = [
     {
       name: 'start',
       description: 'Начало работы с пультом',
-      handler: (context) => context.reply(`👋 ROI Dealer — пульт владельца.\n\n${TEXT.help}`),
+      handler: (context) => {
+        const link = context.args.trim();
+        const opened = START_LINKS.includes(link)
+          ? commands.find((command) => command.name === link)
+          : undefined;
+        return opened === undefined
+          ? context.reply(`👋 ROI Dealer — пульт владельца.\n\n${TEXT.help}`)
+          : opened.handler({ ...context, args: '' });
+      },
     },
     ...(deps.panel ?? []),
     {
@@ -139,4 +237,5 @@ export function createBotCommands(deps: BotCommandsDeps): BotCommandDefinition[]
       handler: (context) => context.reply(TEXT.help),
     },
   ];
+  return commands;
 }

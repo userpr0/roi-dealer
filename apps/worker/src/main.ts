@@ -4,6 +4,8 @@ import {
   createAgentScheduler,
   hypothesisDesignerAgent,
   landingWriterAgent,
+  letterAsked,
+  letterVariantsAgent,
   librarianAgent,
   marketAnalystAgent,
   opportunityAnalystAgent,
@@ -213,6 +215,24 @@ function main(): void {
             { agent: outreachWriterAgent(), intervalMs: config.OUTREACH_WRITER_INTERVAL_MS },
           ],
   });
+  // «Спросить другую AI» (D-109): a person waits in the bot, so its own scheduler looks for presses
+  // every few seconds and never stands behind a long run of the others.
+  const answers = createAgentScheduler({
+    database,
+    logger,
+    runtime: ai,
+    ensureAccess: ensureAccessRequest,
+    agents:
+      providers.length === 0
+        ? []
+        : [
+            {
+              agent: letterVariantsAgent(),
+              intervalMs: config.LETTER_ASKS_INTERVAL_MS,
+              due: letterAsked,
+            },
+          ],
+  });
   // The spend guard (PHASE 16) pauses automation when it spends twice its usual (D-014 п.10).
   const spendGuard = createSpendGuard({
     database,
@@ -271,6 +291,7 @@ function main(): void {
   evidence.start();
   pulse.start();
   agents.start();
+  answers.start();
   spendGuard.start();
   retention.start();
   companies.start();
@@ -280,6 +301,7 @@ function main(): void {
   shutdown.register('evidence-collection', () => evidence.stop());
   shutdown.register('pulse-collection', () => pulse.stop());
   shutdown.register('agents', () => agents.stop());
+  shutdown.register('letter-variants', () => answers.stop());
   shutdown.register('spend-guard', () => spendGuard.stop());
   shutdown.register('lead-retention', () => retention.stop());
   shutdown.register('company-collection', () => companies.stop());

@@ -87,7 +87,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'cloudflare-claude',
     short: 'Cloudflare к Claude',
     title:
-      'Подключить Cloudflare к Claude: claude.ai/customize/connectors (docs/deploy/aizone-site.md)',
+      'Cloudflare к Claude: подключён, но без права на домены — переподключить с правами Zone, DNS, Pages и Redirect: claude.ai/customize/connectors (docs/deploy/aizone-site.md)',
     blocks: 'записи почты и домен сайта — руками',
     since: '2026-12-29',
   },
@@ -104,7 +104,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'mail-records',
     short: 'Записи почты',
     title:
-      'Записи почты: ставит Claude через Cloudflare или вы файлами docs/deploy/dns; через 1–3 дня DKIM; потом Postmaster Tools',
+      'Записи почты: DKIM для aizonehq.com — имя записи ровно google._domainkey, потом Start authentication в Google; остальные домены — Claude через Cloudflare или файлы docs/deploy/dns; потом Postmaster Tools',
     blocks: 'письма уйдут в спам',
     since: '2026-12-21',
     check: 'mail_records',
@@ -119,6 +119,14 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     since: '2026-12-22',
     check: 'letters_setup',
     after: ['workspace'],
+  },
+  {
+    key: 'backups',
+    short: 'Копии базы',
+    title:
+      'Railway → Postgres → Backups → включить Daily: копия базы раз в сутки, 1 минута (docs/deploy/START.md, шаг 3)',
+    blocks: 'сбой сотрёт клиентов, письма и деньги',
+    since: '2026-12-30',
   },
   {
     key: 'upwork',
@@ -171,8 +179,8 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'answers',
     short: 'Ответы Claude',
     title:
-      'Ответить Claude: «да пульт» (ADR-0033), «да видео» (ADR-0032), «да соцсети» (D-099); картинки подарка — рисунки или фото, до 4 января (docs/sales/gift.md)',
-    blocks: 'команды в пульте, ролики, AI-персонаж',
+      'Ответить Claude: «одна цена» — первая работа $149 всем (docs/SYSTEM_REVIEW.md); «да ключи» — ключи из пульта (ADR-0034); «да соцсети» — 5 соцсетей персонажа (D-099)',
+    blocks: 'цена в ответах клиентам, ключи из пульта, AI-персонаж',
     since: '2026-12-29',
   },
   {

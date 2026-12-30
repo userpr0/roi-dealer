@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { createCommandCenter } from '@roi-dealer/command-center';
 import { createHealthRegistry } from '@roi-dealer/observability';
 import {
   createBotCommands,
   formatDuration,
+  START_LINKS,
   startedText,
   TEXT,
 } from '../../../apps/bot/src/commands.js';
@@ -107,6 +109,64 @@ describe('bot commands', () => {
     expect(await run('help')).toEqual([TEXT.help]);
   });
 
+  it('/help names every command of the bot once and fits into one message', () => {
+    const { logger } = createCapturingLogger('bot');
+    const names = createBotCommands({
+      health: createHealthRegistry({ service: 'bot' }),
+      version: 'v',
+      environment: 'test',
+      startedAt: 0,
+      panel: createCommandCenter({
+        database: undefined,
+        logger,
+        deliverDigest: () => Promise.resolve(),
+      }).commands,
+    }).map((command) => command.name);
+    const listed = [...TEXT.help.matchAll(/^\/([a-z]+) — /gm)].map((match) => match[1]);
+    // /start is the greeting itself.
+    expect([...listed].sort()).toEqual(names.filter((name) => name !== 'start').sort());
+    expect(`👋 ROI Dealer — пульт владельца.\n\n${TEXT.help}`.length).toBeLessThan(4_096);
+    for (const link of START_LINKS) expect(names).toContain(link);
+  });
+
+  it('/start with a link of the panel opens its command, and nothing else', async () => {
+    const opened: { readonly name: string; readonly args: string }[] = [];
+    const greetings: string[] = [];
+    const command = (name: string) => ({
+      name,
+      description: name,
+      handler: ({ args }: { readonly args: string }) => {
+        opened.push({ name, args });
+        return Promise.resolve();
+      },
+    });
+    const start = createBotCommands({
+      health: createHealthRegistry({ service: 'bot' }),
+      version: 'v',
+      environment: 'test',
+      startedAt: 0,
+      panel: [command('reply'), command('stop')],
+    }).find((item) => item.name === 'start');
+    const { logger } = createCapturingLogger('bot');
+    for (const args of ['reply', 'stop', 'decisions', 'reply yes', '']) {
+      await start?.handler({
+        chatId: 1,
+        userId: 1,
+        updateId: 1,
+        args,
+        logger,
+        reply: (text) => {
+          greetings.push(text);
+          return Promise.resolve();
+        },
+      });
+    }
+    // `stop` changes the system, so it is no link; `decisions` is unknown to this bot.
+    expect(opened).toEqual([{ name: 'reply', args: '' }]);
+    expect(greetings).toHaveLength(4);
+    for (const text of greetings) expect(text).toContain('👋 ROI Dealer');
+  });
+
   it('formats the startup notification', () => {
     expect(startedText({ version: 'abc', environment: 'production' })).toBe(
       '🟢 ROI Dealer bot запущен\nВерсия: abc\nОкружение: production',
@@ -160,6 +220,17 @@ describe('bot config', () => {
       text: 'Пульт',
       web_app: {
         url: 'https://userpr0.github.io/roi-dealer/?api=https%3A%2F%2Fapi.example.test',
+      },
+    });
+    // With the bot's own name the panel can open a command in the chat.
+    expect(
+      panelMenuButton(
+        loadBotConfig({ ...base, PUBLIC_API_URL: 'https://api.example.test/' }),
+        'roi_dealer_bot',
+      ),
+    ).toMatchObject({
+      web_app: {
+        url: 'https://userpr0.github.io/roi-dealer/?api=https%3A%2F%2Fapi.example.test&bot=roi_dealer_bot',
       },
     });
     expect(() => loadBotConfig({ ...base, MINIAPP_URL: 'http://example.test/' })).toThrow(

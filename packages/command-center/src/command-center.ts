@@ -43,6 +43,7 @@ import { createSeekFlow, SEEK_PREFIX } from './seek.js';
 import { createModulesFlow, MODULES_PREFIX } from './modules.js';
 import { createTodoFlow, OFFLINE_TODO_PROBES, TODO_PREFIX, type TodoProbes } from './todo.js';
 import { radarText } from './radar.js';
+import { createLetterAnswers } from './letter-variants.js';
 import { createLibraryFlow, LIBRARY_PREFIX } from './library.js';
 import { createPropertyFlow, PROPERTY_PREFIX } from './properties.js';
 import { audienceText } from './audience.js';
@@ -60,7 +61,11 @@ import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
 import { createOutreachOutcomesFlow, OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
-import { createOutreachQueueFlow, OUTREACH_QUEUE_PREFIX } from './outreach-queue.js';
+import {
+  createOutreachQueueFlow,
+  openLetterButton,
+  OUTREACH_QUEUE_PREFIX,
+} from './outreach-queue.js';
 import { outreachText } from './outreach-report.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
@@ -147,7 +152,10 @@ export interface CommandCenter {
   /** Starts the daily digest at 10:00 Kyiv (no-op without a database). */
   startDigest(): void;
   stopDigest(): Promise<void>;
-  /** Sends the cards of opportunities under review as they arrive (no-op without a database). */
+  /**
+   * Sends the cards of opportunities under review and the answers of «Спросить другую AI» as they
+   * arrive (no-op without a database).
+   */
   startCards(): void;
   stopCards(): Promise<void>;
   /** Watches the worker and the api and tells the owner about incidents (13c). */
@@ -422,6 +430,18 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           intervalMs: options.cardIntervalMs,
           publicApiUrl: options.publicApiUrl,
         });
+  // «Спросить другую AI» (D-109): the finished variant comes to the person who asked.
+  const answers =
+    deliverCard === undefined
+      ? undefined
+      : createLetterAnswers({
+          database,
+          logger,
+          letterCard: letterQueue.letterCard,
+          openButton: openLetterButton,
+          deliver: deliverCard,
+          now: nowMs,
+        });
   const setup = { publicApiUrl: options.publicApiUrl !== undefined, hosting: options.hosting };
   const watchdog =
     options.watchdog === undefined
@@ -621,8 +641,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     refused: (attempt) => audit.refused(attempt),
     startDigest: () => scheduler.start(),
     stopDigest: () => scheduler.stop(),
-    startCards: () => cards?.start(),
-    stopCards: () => cards?.stop() ?? Promise.resolve(),
+    startCards: () => {
+      cards?.start();
+      answers?.start();
+    },
+    stopCards: async () => {
+      await Promise.all([cards?.stop(), answers?.stop()]);
+    },
     startWatchdog: () => watchdog?.start(),
     stopWatchdog: () => watchdog?.stop() ?? Promise.resolve(),
   };

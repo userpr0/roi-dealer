@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isBusinessDay } from './business-days.js';
 import { DomainError } from './errors.js';
 import { findingWeight } from './offers.js';
 import type { SiteFinding } from './outreach.js';
@@ -42,12 +43,15 @@ export function lettersDay(at: Timestamp): CalendarDay {
   return lettersDayFormat.format(new Date(timestampMs(at)));
 }
 
-/** The day itself on a weekday; Saturday and Sunday move to Monday: businesses read on weekdays. */
+/**
+ * The day itself when the clients work; weekends and US federal holidays move to the next working
+ * day: businesses read on working days.
+ */
 export function nextWeekday(day: CalendarDay): CalendarDay {
-  const weekday = new Date(dayMs(day)).getUTCDay();
-  if (weekday === 6) return addDays(day, 2);
-  if (weekday === 0) return addDays(day, 1);
-  return day;
+  dayMs(day);
+  let next = day;
+  while (!isBusinessDay(next)) next = addDays(next, 1);
+  return next;
 }
 
 /*
@@ -71,7 +75,7 @@ export function mailboxDailyCap(firstSentOn: CalendarDay | undefined, today: Cal
   return Math.min(cap, MAILBOX_DAILY_CAP);
 }
 
-/** The next two letters' days a new draft can go out on: the first is today on a weekday. */
+/** The next two letters' days a new draft can go out on: the first is today on a working day. */
 export function sendingDays(today: CalendarDay): readonly [CalendarDay, CalendarDay] {
   const first = nextWeekday(today);
   return [first, nextWeekday(addDays(first, 1))];
@@ -120,7 +124,7 @@ export const STEP_TWO_AFTER_DAYS = 3;
 export const STEP_THREE_AFTER_FIRST_DAYS = 8;
 export const STEP_THREE_AFTER_SECOND_DAYS = 4;
 
-/** The day the next letter of a chain is due, a weekday. */
+/** The day the next letter of a chain is due, a working day of the clients. */
 export function nextStepDue(
   step: Exclude<ChainStep, 1>,
   sent: { readonly first: CalendarDay; readonly second?: CalendarDay | undefined },

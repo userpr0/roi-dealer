@@ -74,6 +74,12 @@ export interface TaskContext {
    * the text it checks. When no model is left, the task is `unavailable`.
    */
   readonly avoidProviders?: readonly AiProvider[] | undefined;
+  /**
+   * Models that already did this very work (D-109, «Спросить другую AI»): they are not tried again,
+   * and models of the providers that have not done it go first. When no model is left, the task is
+   * `unavailable`.
+   */
+  readonly triedModels?: readonly string[] | undefined;
   /** Learns which model answered, before the output is returned. */
   readonly onServed?: ((served: ServedBy) => void) | undefined;
 }
@@ -112,9 +118,9 @@ export interface AiRuntime {
   /**
    * Runs a task (§2.3: the result is a proposal the caller checks and applies):
    * input schema → kill switch → allowed models in routing order (key, model list, passing
-   * eval), without the providers the context avoids → budget before every attempt → call →
-   * output schema → `ai_calls`. On a failure the next model — of another provider first — is
-   * tried.
+   * eval), without the providers and models the context rules out → budget before every
+   * attempt → call → output schema → `ai_calls`. On a failure the next model — of another
+   * provider first — is tried.
    */
   runTask<Input, Output, Expected>(
     task: AiTask<Input, Output, Expected>,
@@ -198,6 +204,20 @@ export function routingOrder(
     ...rest.slice(other, other + 1),
     ...rest.slice(0, other),
     ...rest.slice(other + 1),
+  ];
+}
+
+/** The route of a repeated question (D-109): the models that have not answered, new providers first. */
+export function routeAfter(
+  route: readonly ModelSpec[],
+  tried: readonly Pick<ModelSpec, 'id' | 'provider'>[],
+): ModelSpec[] {
+  const ids = new Set(tried.map((model) => model.id));
+  const providers = new Set(tried.map((model) => model.provider));
+  const left = route.filter((model) => !ids.has(model.id));
+  return [
+    ...left.filter((model) => !providers.has(model.provider)),
+    ...left.filter((model) => providers.has(model.provider)),
   ];
 }
 
@@ -459,7 +479,10 @@ export function createAiRuntime(options: AiRuntimeOptions): AiRuntime {
       if (!parsed.success) throw new AiTaskError('invalid_input', task.name);
       await assertRunning();
       const avoided = new Set(context.avoidProviders ?? []);
-      const candidates = (await route(task)).filter((model) => !avoided.has(model.provider));
+      const tried = models.filter((model) => context.triedModels?.includes(model.id));
+      const candidates = routeAfter(await route(task), tried).filter(
+        (model) => !avoided.has(model.provider),
+      );
       if (candidates.length === 0) throw new AiTaskError('unavailable', task.name);
 
       const attempts: Attempt[] = [];

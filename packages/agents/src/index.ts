@@ -108,7 +108,8 @@ export {
   OUTREACH_WRITER_ACCESS,
   outreachWriterAgent,
 } from './outreach/writer.js';
-export { failureCode, runAgent, type RunnerDeps, type RunResult } from './runner.js';
+export { letterAsked, letterVariantsAgent } from './outreach/variants.js';
+export { agentMayRun, failureCode, runAgent, type RunnerDeps, type RunResult } from './runner.js';
 export {
   createAgentScheduler,
   type AgentSchedule,

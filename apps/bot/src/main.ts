@@ -122,7 +122,7 @@ async function main(): Promise<void> {
   } catch (error) {
     logger.warn('telegram command menu not updated', { error });
   }
-  const menuButton = panelMenuButton(config);
+  const menuButton = panelMenuButton(config, me.username);
   if (menuButton !== undefined) {
     try {
       // The owner's menu button opens the Mini App connected to the api (ADR-0008).

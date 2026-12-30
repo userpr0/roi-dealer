@@ -4,6 +4,7 @@ import type {
   AgentWorkOutcome,
   AgentWorkResult,
   DraftCandidate,
+  LetterAuthor,
   LetterRepeats,
 } from '@roi-dealer/database';
 import {
@@ -20,6 +21,7 @@ import {
   type CalendarDay,
   type EditReason,
   type NewPrincipal,
+  type OutreachLetterId,
 } from '@roi-dealer/domain';
 import {
   chainsFinishedBefore,
@@ -104,9 +106,25 @@ function clip(text: string, max: number): string {
 
 /** Why the last version of a letter was not kept: the code's rules, a repeat, the second model. */
 type Rejected = 'check' | 'repeat' | 'review';
-type Written =
-  | { readonly letter: OutreachAnswer; readonly attempts: number }
-  | { readonly rejected: Rejected; readonly attempts: number };
+/** The author is the model of the last answer: whose letter was kept, or refused. */
+export type Written =
+  | { readonly letter: OutreachAnswer; readonly author: LetterAuthor; readonly attempts: number }
+  | {
+      readonly rejected: Rejected;
+      readonly author?: LetterAuthor | undefined;
+      readonly attempts: number;
+    };
+
+export interface LetterOrder {
+  readonly material: OutreachMaterial;
+  readonly correlationId: string;
+  /** Why a person sent the company's first version back. */
+  readonly rewriteReason?: EditReason | undefined;
+  /** Another variant of this letter (D-109): its own words are not a repeat. */
+  readonly letterId?: OutreachLetterId | undefined;
+  /** Models that already wrote it: another one writes now. */
+  readonly triedModels?: readonly string[] | undefined;
+}
 
 /**
  * The letter of one company (D-077, D-083): the writer's words, the code's check, no subject or
@@ -114,12 +132,8 @@ type Written =
  * provider; an issue of any of them sends the letter back to the writer. When a person sent the
  * company's first version back, their reason goes with every attempt.
  */
-async function writeLetter(
-  context: AgentContext,
-  material: OutreachMaterial,
-  rewriteReason: EditReason | undefined,
-  correlationId: string,
-): Promise<Written> {
+export async function writeLetter(context: AgentContext, order: LetterOrder): Promise<Written> {
+  const { material, rewriteReason, correlationId } = order;
   const asked =
     rewriteReason === undefined
       ? []
@@ -129,6 +143,7 @@ async function writeLetter(
   const since = toTimestamp(new Date(context.now() - REPEAT_WINDOW_DAYS * DAY_MS));
   let issues = back([]);
   let last: Rejected = 'check';
+  let author: LetterAuthor | undefined;
   for (let attempt = 1; attempt <= OUTREACH_ATTEMPTS; attempt += 1) {
     const served: { by?: ServedBy } = {};
     const answer = await context.runtime.runTask(
@@ -138,11 +153,15 @@ async function writeLetter(
         actor: OUTREACH_WRITER,
         correlationId,
         signal: context.signal,
+        triedModels: order.triedModels,
         onServed: (by) => {
           served.by = by;
         },
       },
     );
+    // Without the writer's provider, no second model can be told apart from it.
+    if (served.by === undefined) throw new AiTaskError('unavailable', reviewOutreachTask.name);
+    author = { ...served.by, taskVersion: writeOutreachTask.version };
     const checked = checkOutreachLetter(material, answer);
     if ('issues' in checked) {
       issues = back(checked.issues);
@@ -151,7 +170,7 @@ async function writeLetter(
     }
     const repeats = await context.database.outreach.letterRepeats(
       checked.letter,
-      { since },
+      { since, except: order.letterId },
       OUTREACH_WRITER,
     );
     if (repeats.subject || repeats.opening) {
@@ -159,8 +178,6 @@ async function writeLetter(
       last = 'repeat';
       continue;
     }
-    // Without the writer's provider, no second model can be told apart from it.
-    if (served.by === undefined) throw new AiTaskError('unavailable', reviewOutreachTask.name);
     const review = await context.runtime.runTask(
       reviewOutreachTask,
       { material, subject: checked.letter.subject, body: checked.letter.body },
@@ -168,15 +185,15 @@ async function writeLetter(
         actor: OUTREACH_WRITER,
         correlationId,
         signal: context.signal,
-        avoidProviders: [served.by.provider],
+        avoidProviders: [author.provider],
       },
     );
     const kept = toReview(checked.letter, review);
-    if (kept.passed) return { letter: checked.letter, attempts: attempt };
+    if (kept.passed) return { letter: checked.letter, author, attempts: attempt };
     issues = back([reviewIssues(kept)]);
     last = 'review';
   }
-  return { rejected: last, attempts: OUTREACH_ATTEMPTS };
+  return { rejected: last, author, attempts: OUTREACH_ATTEMPTS };
 }
 
 /** The facts of the letter, or `undefined` when its niche, area or name is not usable. */
@@ -227,7 +244,11 @@ async function draftFor(
   }
   let written: Written;
   try {
-    written = await writeLetter(context, material, candidate.rewriteReason, correlationId);
+    written = await writeLetter(context, {
+      material,
+      correlationId,
+      rewriteReason: candidate.rewriteReason,
+    });
   } catch (error) {
     if (!(error instanceof AiTaskError)) throw error;
     if (error.code === 'invalid_input') {
@@ -274,6 +295,7 @@ async function draftFor(
         ),
       );
       await scope.outreach.saveLetterText(id, written.letter, OUTREACH_WRITER, at);
+      await scope.outreachVariants.recordFirst(id, written.author, OUTREACH_WRITER, at);
       // Code queues the company for its seller; the agent only wrote the words.
       await scope.repositories.companies.update(
         moveCompany(company, 'queued', { actor: OUTREACH_PLANNER, at }),

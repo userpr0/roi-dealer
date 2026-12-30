@@ -1,172 +1,826 @@
-/* Telegram passes its theme as --tg-theme-* variables; the fallbacks serve a plain browser. */
+/*
+ * The panel in the classic look of a phone's own apps: a grey page, white grouped lists, thin
+ * lines, one blue accent, the device's font. The theme comes from Telegram (`useTheme`).
+ */
 :root {
-  color-scheme: light dark;
-  --bg: var(--tg-theme-bg-color, Canvas);
-  --text: var(--tg-theme-text-color, CanvasText);
-  --muted: var(--tg-theme-hint-color, #8a8a8a);
-  --card: var(--tg-theme-secondary-bg-color, color-mix(in srgb, CanvasText 6%, Canvas));
-  --accent: var(--tg-theme-button-color, #2481cc);
-  --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  --ok: #3aa55d;
-  --warning: #e0a100;
-  --over: #d64545;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  line-height: 1.45;
+  color-scheme: light;
+  --page: #f2f2f7;
+  --card: #ffffff;
+  --text: #000000;
+  --muted: #65656b;
+  --line: rgb(60 60 67 / 18%);
+  --control: rgb(118 118 128 / 14%);
+  --control-on: #ffffff;
+  --bar: rgb(249 249 249 / 88%);
+  --accent: #0b63ce;
+  --fill: #257de0;
+  --track: rgb(118 118 128 / 16%);
+  --grid: #e7e7e7;
+  --good: #0aac23;
+  --fair: #fbb315;
+  --weak: #f18a59;
+  --bad: #dc3c3d;
+  --none: #8e8e93;
+  --shadow: 0 1px 3px rgb(0 0 0 / 16%);
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+  font-size: 100%;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #000000;
+  --card: #1c1c1e;
+  --text: #ffffff;
+  --muted: #a1a1a8;
+  --line: rgb(84 84 88 / 65%);
+  --control: rgb(118 118 128 / 26%);
+  --control-on: #636366;
+  --bar: rgb(22 22 24 / 88%);
+  --accent: #4da3ff;
+  --fill: #338ced;
+  --track: rgb(118 118 128 / 36%);
+  --grid: #303030;
+  --none: #8e8e93;
+  --shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+
+/* The first moment before the page knows Telegram's theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --page: #000000;
+    --text: #ffffff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--page);
   color: var(--text);
+  overflow-wrap: break-word;
 }
 
-.panel {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 1rem;
-}
-
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-}
-
-h1 {
+h1,
+h2,
+p,
+dl,
+dd {
   margin: 0;
-  font-size: 1.4rem;
 }
 
-h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.05rem;
-}
-
-h3 {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-p {
-  margin: 0.25rem 0;
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
 }
 
 button {
   border: 0;
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.9rem;
-  background: var(--accent);
-  color: var(--accent-text);
-  font: inherit;
+  padding: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:disabled {
-  opacity: 0.6;
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 2px;
 }
 
-.muted {
+#root {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1rem
+    calc(5rem + max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px)));
+}
+
+/* ---------------------------------------------------------------- bars */
+
+.bar-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  background: color-mix(in srgb, var(--page) 88%, transparent);
+  backdrop-filter: blur(20px);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.link {
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: 1.0625rem;
+}
+
+.link:disabled {
   color: var(--muted);
 }
 
-.small {
-  font-size: 0.8rem;
+.tabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding-bottom: max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
+  border-top: 0.5px solid var(--line);
+  background: var(--bar);
+  backdrop-filter: blur(20px);
+}
+
+.tabs button {
+  flex: 1;
+  max-width: 8rem;
+  min-height: 3.125rem;
+  padding: 0.3125rem 0 0.1875rem;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.tabs button[aria-current='page'] {
+  color: var(--accent);
+}
+
+.tabs svg,
+.avatar svg {
+  display: block;
+  width: 1.625rem;
+  height: 1.625rem;
+  margin: 0 auto 0.0625rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------------------------------------------------------------- pages and groups */
+
+.title {
+  padding: 0.25rem 0 0.75rem;
+}
+
+h1 {
+  font-size: 2.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.title p {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.group {
+  margin-bottom: 1.5rem;
+}
+
+.group-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0 0 0.5rem;
+}
+
+.group-note {
+  padding: 0.5rem 1rem 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .card {
-  background: var(--card);
-  border-radius: 0.75rem;
-  padding: 0.85rem 1rem;
-  margin-bottom: 0.75rem;
-}
-
-.status.running {
-  border-left: 4px solid var(--ok);
-}
-
-.status.paused {
-  border-left: 4px solid var(--over);
-}
-
-.meter {
-  margin: 0.5rem 0;
-  font-size: 0.9rem;
-}
-
-.bar {
-  height: 0.5rem;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--muted) 30%, transparent);
   overflow: hidden;
-  margin-top: 0.2rem;
+  border-radius: 0.75rem;
+  background: var(--card);
 }
 
-.bar > span {
-  display: block;
-  height: 100%;
+.stale {
+  opacity: 0.5;
+  transition: opacity 0.15s;
 }
 
-.bar > .ok {
-  background: var(--ok);
-}
-
-.bar > .warning {
-  background: var(--warning);
-}
-
-.bar > .over {
-  background: var(--over);
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  gap: 0.5rem;
-  margin: 0.75rem 0 0;
-}
-
-.facts dt {
+.wait {
+  padding: 2rem 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  text-align: center;
 }
 
-.facts dd {
-  margin: 0;
-  font-weight: 600;
+.notice {
+  padding: 1rem;
 }
 
-.test {
-  border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
-  padding: 0.6rem 0;
+.notice p {
+  margin-top: 0.375rem;
+  color: var(--muted);
 }
 
-.test:first-of-type {
-  border-top: 0;
-}
+/* ---------------------------------------------------------------- rows */
 
-.cycle {
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
+  min-height: 2.75rem;
+  padding: 0.5625rem 1rem;
+  font-size: 1.0625rem;
+  text-align: left;
 }
 
-.cycle th,
-.cycle td {
-  padding: 0.2rem 0;
+.card > * + .row::before,
+.card > * + .meter::before,
+.card > .more + .more::before {
+  position: absolute;
+  inset: 0 0 auto 1rem;
+  height: 0.5px;
+  background: var(--line);
+  content: '';
+}
+
+.press:active,
+.more > summary:active {
+  background: var(--control);
+}
+
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row small,
+.meter small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.row-value {
+  flex-shrink: 0;
+  max-width: 55%;
+  color: var(--muted);
   text-align: right;
 }
 
-.cycle th[scope='row'] {
-  text-align: left;
-  font-weight: normal;
+.row-value.strong {
+  color: var(--text);
+  font-weight: 600;
 }
 
-.notice code {
-  font-size: 0.85rem;
+.chevron {
+  flex-shrink: 0;
+  width: 0.4375rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: var(--none);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign {
+  flex-shrink: 0;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.sign circle {
+  fill: var(--none);
+}
+
+.sign path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign.good circle {
+  fill: var(--good);
+}
+
+.sign.fair circle {
+  fill: var(--fair);
+}
+
+.sign.weak circle {
+  fill: var(--weak);
+}
+
+.sign.bad circle {
+  fill: var(--bad);
+}
+
+/* White on yellow and orange is too faint. */
+.sign.fair path,
+.sign.weak path {
+  stroke: #1c1c1e;
+}
+
+.level {
+  color: var(--text);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+}
+
+.person strong {
+  font-size: 1.25rem;
+}
+
+.person small {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: linear-gradient(#a5a8b2, #83868f);
+  color: #ffffff;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.avatar svg {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- choices */
+
+.segments {
+  display: flex;
+  margin-bottom: 0.75rem;
+  padding: 0.125rem;
+  border-radius: 0.5625rem;
+  background: var(--control);
+}
+
+.segments button {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.125rem;
+  padding: 0 0.25rem;
+  border-radius: 0.4375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.segments button[aria-pressed='true'] {
+  background: var(--control-on);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+
+.filters h2 {
+  padding-bottom: 0.5rem;
+}
+
+.choice .row-text {
+  flex: 0 0 auto;
+}
+
+.choice-value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--accent);
+}
+
+.choice select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.75rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
+.choice option {
+  background: var(--card);
+  color: var(--text);
+}
+
+.choice svg {
+  flex-shrink: 0;
+  width: 0.625rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dates {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.dates label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.dates input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- numbers */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  gap: 0.625rem;
+  margin-bottom: 1.5rem;
+}
+
+.filters + .tiles {
+  margin-bottom: 0;
+}
+
+.tiles + .group-note {
+  margin-bottom: 1.5rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.tile strong,
+.chart-head strong {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.tile-label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.tile-note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.hero {
+  padding: 0.875rem 0 0;
+}
+
+.hero > .tile-label,
+.hero > strong {
+  display: block;
+  padding: 0 1rem;
+}
+
+.hero > strong {
+  font-size: 2.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.meter {
+  position: relative;
+  padding: 0.6875rem 1rem;
+}
+
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 1.0625rem;
+}
+
+.meter-value {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.track {
+  position: relative;
+  height: 0.5rem;
+  margin: 0.4375rem 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--track);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 0.25rem;
+  background: var(--fill);
+}
+
+.fill.ok,
+.fill.good {
+  background: var(--good);
+}
+
+.fill.warning,
+.fill.fair {
+  background: var(--fair);
+}
+
+.fill.weak {
+  background: var(--weak);
+}
+
+.fill.over,
+.fill.bad {
+  background: var(--bad);
+}
+
+/* Where the plan should be by now. */
+.pace {
+  position: absolute;
+  top: -0.1875rem;
+  bottom: -0.1875rem;
+  width: 0.125rem;
+  margin-left: -0.0625rem;
+  border-radius: 0.0625rem;
+  background: var(--text);
+}
+
+/* ---------------------------------------------------------------- the chart */
+
+.chart-box {
+  padding: 0.75rem 1rem 0.25rem;
+}
+
+.chart-head {
+  display: grid;
+  padding-bottom: 0.75rem;
+}
+
+.chart-head .tile-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.chart-head .tile-note {
+  min-height: 1.125rem;
+}
+
+.chart-empty {
+  padding: 1.25rem 0 1.75rem;
+  color: var(--muted);
+}
+
+.chart-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  height: 10rem;
+  border-bottom: 1px solid var(--none);
+  background:
+    linear-gradient(var(--grid), var(--grid)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--grid), var(--grid)) 0 50% / 100% 1px no-repeat;
+  touch-action: pan-y;
+  cursor: default;
+}
+
+.column {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+}
+
+.bar {
+  width: calc(100% - 2px);
+  max-width: 1.5rem;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--fill);
+}
+
+.plot.picked .column:not(.on) .bar {
+  opacity: 0.4;
+}
+
+.plan {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1.5px dashed var(--muted);
+}
+
+.scale {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 11rem;
+  margin: -0.5rem 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks {
+  display: flex;
+  grid-column: 1;
+  height: 1.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.ticks span {
+  position: relative;
+  flex: 1;
+}
+
+.ticks i {
+  position: absolute;
+  top: 0.375rem;
+  left: 50%;
+  font-style: normal;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.chart-key {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-top: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.plan-key {
+  width: 1.25rem;
+  border-top: 1.5px dashed var(--muted);
+}
+
+.table-view summary {
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  line-height: 2.75rem;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- tables and details */
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+th,
+td {
+  padding: 0.5rem 0.3125rem;
+  border-top: 0.5px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+th:first-child {
+  padding-left: 1rem;
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.chart-box th:first-child {
+  padding-left: 0;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 1rem;
+}
+
+.chart-box td:last-child,
+.chart-box th:last-child {
+  padding-right: 0;
+}
+
+thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.more {
+  position: relative;
+}
+
+.more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more > summary .chevron {
+  transition: transform 0.15s;
+}
+
+.more[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+
+.more dl {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.125rem 1rem 0.875rem;
+}
+
+.more dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.more dd {
+  font-size: 0.9375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .fill,
+  .bar,
+  .pace {
+    background: CanvasText;
+  }
 }

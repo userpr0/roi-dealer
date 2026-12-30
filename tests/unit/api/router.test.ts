@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createHealthRegistry } from '@roi-dealer/observability';
 import { loadApiConfig } from '../../../apps/api/src/config.js';
-import { createRouter, PANEL_PATH, type PanelRoute } from '../../../apps/api/src/router.js';
+import {
+  createRouter,
+  PANEL_CARD_PATH,
+  PANEL_PATH,
+  type PanelRoute,
+} from '../../../apps/api/src/router.js';
 
 describe('api router', () => {
   const router = createRouter({ health: createHealthRegistry({ service: 'api' }) });
@@ -53,8 +58,30 @@ describe('the Mini App panel route (PHASE 13, ADR-0008)', () => {
       reads.push(authorization);
       return Promise.resolve({ status: 200, body: { ok: true } });
     },
+    card: (query, authorization) =>
+      Promise.resolve({ status: 200, body: { query, authorization } }),
   };
   const router = createRouter({ health: createHealthRegistry({ service: 'api' }), panel });
+
+  it('hands the card its query, with the same rules of origin and method', async () => {
+    const request = {
+      path: PANEL_CARD_PATH,
+      query: { code: 'owner', period: '7d' },
+      headers: { origin: ORIGIN, authorization: 'tma signed' },
+    };
+    await expect(router({ ...request, method: 'GET' })).resolves.toEqual({
+      status: 200,
+      body: { query: { code: 'owner', period: '7d' }, authorization: 'tma signed' },
+      headers: { 'access-control-allow-origin': ORIGIN, vary: 'origin' },
+    });
+    await expect(router({ ...request, method: 'POST' })).resolves.toMatchObject({ status: 405 });
+    await expect(router({ ...request, method: 'OPTIONS' })).resolves.toMatchObject({ status: 204 });
+    const bare = createRouter({ health: createHealthRegistry({ service: 'api' }) });
+    await expect(bare({ ...request, method: 'GET' })).resolves.toMatchObject({
+      status: 503,
+      body: { error: 'not_configured' },
+    });
+  });
 
   it('lets only the Mini App’s origin read the response', async () => {
     await expect(

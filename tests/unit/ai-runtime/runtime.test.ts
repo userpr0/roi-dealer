@@ -8,11 +8,13 @@ import {
   EVAL_DAILY_SHARE,
   MIN_EVAL_CASES,
   MODEL_REGISTRY,
+  modelName,
   modelTag,
   parseOutput,
   previousUtcDate,
   ProviderFailure,
   redactNamesTask,
+  routeAfter,
   routingOrder,
   scoreRedactNames,
   TASK_TIERS,
@@ -58,6 +60,17 @@ describe('model registry (D-012, ADR-0006)', () => {
   it('turns model ids into knowledge tags', () => {
     expect(modelTag('gpt-5.4-mini')).toBe('model-gpt-5-4-mini');
     expect(modelTag('claude-haiku-5-5')).toBe('model-claude-haiku-5-5');
+  });
+
+  it('names every model for people (D-109)', () => {
+    expect(MODEL_REGISTRY.map((model) => modelName(model.id))).toEqual([
+      'Claude Haiku 5.5',
+      'Gemini 3.1 Flash-Lite',
+      'GPT-5.4 mini',
+      'Claude Opus 5.5',
+      'GPT-5.5',
+      'Gemini 3.1 Pro Preview',
+    ]);
   });
 });
 
@@ -149,6 +162,16 @@ describe('routing by evals (D-021)', () => {
       ]).map((item) => item.id),
     ).toEqual(['claude', 'gpt']);
     expect(routingOrder('bulk', [])).toEqual([]);
+  });
+
+  it('asks another model: never the ones that answered, a new provider first (D-109)', () => {
+    const route = [gemini, claude, claude2, gpt];
+    const next = (...tried: ModelSpec[]) => routeAfter(route, tried).map((item) => item.id);
+    expect(next()).toEqual(['gemini', 'claude', 'claude-2', 'gpt']);
+    expect(next(claude)).toEqual(['gemini', 'gpt', 'claude-2']);
+    expect(next(claude, gemini)).toEqual(['gpt', 'claude-2']);
+    expect(next(claude, gemini, gpt)).toEqual(['claude-2']);
+    expect(next(...route)).toEqual([]);
   });
 });
 

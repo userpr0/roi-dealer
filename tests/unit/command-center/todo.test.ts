@@ -30,6 +30,10 @@ import { SITE_ROBOT } from '@roi-dealer/outreach';
  * failed lookup done; the owner marks the rest. The keys are the same as in docs/OWNER_TODO.md.
  */
 
+/** The place of an item in the list, as the owner sees it. */
+const itemNumber = (key: string): string =>
+  String(OWNER_TODO_ITEMS.findIndex((item) => item.key === key) + 1);
+
 interface World {
   readonly domains: readonly string[];
   readonly mx: readonly string[];
@@ -322,7 +326,7 @@ describe('the list of /todo (D-098)', () => {
     expect(todoDigestLine(lines)).toBe(
       '📌 Ваши дела: открыто 3 · сейчас: 5. Сайт aizone.pro → /todo',
     );
-    expect(todoView(lines).text).toContain('15. ⏳ Проект Google Cloud');
+    expect(todoView(lines).text).toContain(`${itemNumber('google-cloud')}. ⏳ Проект Google Cloud`);
     expect(todoView(lines).text).toContain('ждёт: шаги от Claude к 11 января');
   });
 
@@ -336,7 +340,7 @@ describe('the list of /todo (D-098)', () => {
     expect(todoDigestLine(lines)).toBe('📌 Ваших открытых дел нет.');
     const view = todoView(lines);
     expect(view.text).toContain('📌 Ваши дела: все сделаны.');
-    expect(view.text).toContain('11. Payoneer — отмечено 24.12');
+    expect(view.text).toContain(`${itemNumber('payoneer')}. Payoneer — отмечено 24.12`);
     expect(view.text).toContain('1. Домены писем — проверено ботом');
     expect(view.keyboard.flat().every((button) => button.text.startsWith('↩️'))).toBe(true);
   });

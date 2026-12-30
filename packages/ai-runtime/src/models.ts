@@ -196,6 +196,27 @@ export function callCostMicroUsd(
   );
 }
 
+/**
+ * A model's name for people: `claude-haiku-5-5` → «Claude Haiku 5.5», `gpt-5.4-mini` →
+ * «GPT-5.4 mini», `gemini-3.1-flash-lite` → «Gemini 3.1 Flash-Lite».
+ */
+export function modelName(id: string): string {
+  const [family = '', ...parts] = id.split('-');
+  const words: string[] = [];
+  for (const part of parts) {
+    const last = words.at(-1);
+    // Some ids write a version as two numbers: `5-5`.
+    if (last !== undefined && /^\d+$/.test(last) && /^\d{1,2}$/.test(part)) {
+      words[words.length - 1] = `${last}.${part}`;
+    } else words.push(part);
+  }
+  if (family === 'gpt') return `GPT-${words.join(' ')}`;
+  return [family, ...words]
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+    .replace('Flash Lite', 'Flash-Lite');
+}
+
 /** A model id as a knowledge tag (`gpt-5.4-mini` → `gpt-5-4-mini`). */
 export function modelTag(id: string): string {
   return `model-${id.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`.slice(0, 40);

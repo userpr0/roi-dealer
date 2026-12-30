@@ -133,6 +133,8 @@ const workerConfigSchema = z.object({
     .int()
     .min(100)
     .default(30 * 60_000),
+  /** How often the worker looks for a press of «Спросить другую AI» (D-109). Default: 10 s. */
+  LETTER_ASKS_INTERVAL_MS: z.coerce.number().int().min(100).default(10_000),
   /** How often the spend guard checks automated spend (PHASE 16, D-014 п.10). Default: 15 min. */
   SPEND_GUARD_INTERVAL_MS: z.coerce
     .number()

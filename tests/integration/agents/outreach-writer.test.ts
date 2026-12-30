@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { OUTREACH_WRITER, outreachWriterAgent, runAgent } from '@roi-dealer/agents';
+import {
+  createAgentScheduler,
+  letterAsked,
+  letterVariantsAgent,
+  OUTREACH_WRITER,
+  outreachWriterAgent,
+  runAgent,
+} from '@roi-dealer/agents';
 import {
   createAiRuntime,
   createAnthropicProvider,
@@ -25,9 +32,11 @@ import {
   toTimestamp,
   type Actor,
   type Company,
+  type OutreachLetter,
   type OutreachMailbox,
   type SiteFinding,
 } from '@roi-dealer/domain';
+import { switchModuleIn } from '@roi-dealer/modules';
 import {
   FIRST_LETTER_TEMPLATE,
   reviewOutreachTask,
@@ -104,10 +113,14 @@ function oracle(request: FakeAiRequest) {
   return { text: '{}' };
 }
 
-function aiRuntime(providers: 'both' | 'claude-only' = 'both'): AiRuntime {
+function aiRuntime(
+  providers: 'both' | 'claude-only' = 'both',
+  limits?: { monthlyMicroUsd: number; dailyCapMicroUsd: number },
+): AiRuntime {
   return createAiRuntime({
     database: db,
     logger,
+    ...(limits === undefined ? {} : { limits }),
     providers: [
       createAnthropicProvider({ apiKey: KEYS.anthropic, baseUrl: claude.baseUrl }),
       ...(providers === 'both'
@@ -274,6 +287,22 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
       const calls = await callsOf(`outreach-draft-${company.code}-v${String(company.version)}`);
       expect(calls.map((call) => call.task)).toEqual(['write-outreach', 'review-outreach']);
       expect(calls[1]?.provider).not.toBe(calls[0]?.provider);
+      // The letter remembers its author: the bot shows the model (D-109).
+      expect(await db.outreachVariants.of(letter?.id as never, OWNER)).toEqual({
+        written: [
+          {
+            number: 1,
+            author: {
+              provider: calls[0]?.provider,
+              model: calls[0]?.model,
+              taskVersion: writeOutreachTask.version,
+            },
+          },
+        ],
+        current: 1,
+        waiting: false,
+        asks: 0,
+      });
     }
     expect(
       (await db.agentWork.list({ agent: 'outreach-writer' })).map((work) => work.outcome),
@@ -438,5 +467,166 @@ describe('the letters’ writer (phase 44 part 2b, step 2b-2)', () => {
       expect(prompt?.includes("Google's AI search in the US")).toBe(booking);
       expect(prompt).toContain(`Kind of offer: ${booking ? 'booking' : 'growth'}`);
     }
+  });
+});
+
+describe('«Спросить другую AI» about a letter (D-109)', () => {
+  /** One pass of the answering agent; the scheduler of the worker calls it when somebody asked. */
+  const answer = (ai: AiRuntime = runtime) =>
+    runAgent(letterVariantsAgent(), {
+      database: db,
+      logger,
+      runtime: ai,
+      ensureAccess: ensureAccessRequest,
+      now: () => T0,
+      signal: new AbortController().signal,
+    });
+  const press = async (letter: OutreachLetter) => {
+    expect(await db.outreachVariants.ask(letter.id, OWNER, time(0))).toBe(true);
+  };
+  const variantsOf = (letter: OutreachLetter) => db.outreachVariants.of(letter.id, OWNER);
+  const lastAnswer = async (letter: OutreachLetter) =>
+    (await db.outreachVariants.unshown(50, OWNER))
+      .filter((item) => item.letterId === letter.id)
+      .at(-1);
+  /** Another text about the same company: another subject and first sentence. */
+  const otherLetter = (company: string): WriteOutreachOutput => ({
+    subject: `What visitors of ${company} see first`,
+    body: `Hi there,\n\nOn the ${company} website the first screen says little about your work.\n\nMay I send you a short review of it, and five pictures made for your business?`,
+  });
+
+  async function drafted(record: string): Promise<OutreachLetter> {
+    const company = await checkedCompany(record);
+    await expect(run({ batchSize: 50 })).resolves.toBe('done');
+    const [letter] = await db.repositories.outreachLetters.listByCompany(company.id);
+    if (letter === undefined) throw new Error('no letter');
+    writePrompts = [];
+    reviewPrompts = [];
+    records.length = 0;
+    return letter;
+  }
+
+  it('lets a model of another company write its own variant, then says that none is left', async () => {
+    const letter = await drafted('v-other');
+    const [first] = (await variantsOf(letter)).written;
+    expect(await letterAsked(db)).toBe(false);
+    await press(letter);
+    expect(await letterAsked(db)).toBe(true);
+    letters = [otherLetter('Fixture v-other')];
+    await expect(answer()).resolves.toBe('done');
+
+    const { written, current, asks, waiting } = await variantsOf(letter);
+    expect({ current, asks, waiting }).toEqual({ current: 2, asks: 1, waiting: false });
+    expect(written).toHaveLength(2);
+    expect(written[1]?.author?.provider).not.toBe(first?.author?.provider);
+    expect(await db.outreach.letterText(letter.id, OWNER)).toEqual(otherLetter('Fixture v-other'));
+    expect(await db.outreachVariants.text(letter.id, 1, OWNER)).toEqual(
+      goodLetter('Fixture v-other'),
+    );
+    // The same checks: the reviewer is of another company than the new writer.
+    expect(reviewPrompts).toHaveLength(1);
+    const id = (await lastAnswer(letter))?.id;
+    const calls = await callsOf(`outreach-variant-${String(id)}`);
+    expect(calls.map((call) => call.task)).toEqual(['write-outreach', 'review-outreach']);
+    expect(calls[0]?.model).toBe(written[1]?.author?.model);
+    expect(calls[1]?.provider).not.toBe(calls[0]?.provider);
+    // The writer saw what the first one saw, and nothing of its letter.
+    expect(writePrompts[0]).toContain('Company: Fixture v-other');
+    expect(writePrompts[0]).not.toMatch(/@|\+1813|https?:|Notes about/);
+    expect(JSON.stringify(records)).not.toMatch(/Fixture|website/);
+
+    // Both providers of this test have written it: no other model passed the exam.
+    await press(letter);
+    await expect(answer()).resolves.toBe('done');
+    expect(await lastAnswer(letter)).toMatchObject({ failure: 'no_model' });
+    expect(await variantsOf(letter)).toMatchObject({ current: 2, asks: 1, waiting: false });
+    expect(writePrompts).toHaveLength(1);
+    await expect(answer()).resolves.toBe('idle');
+  });
+
+  it('keeps the letter when the checks refuse the new one, and names the model', async () => {
+    const letter = await drafted('v-refused');
+    const good = otherLetter('Fixture v-refused');
+    letters = [1, 2, 3].map(() => ({ ...good, body: `${good.body} See https://example.com` }));
+    await press(letter);
+    await expect(answer()).resolves.toBe('done');
+    expect(writePrompts).toHaveLength(3);
+    const refused = await lastAnswer(letter);
+    expect(refused).toMatchObject({ failure: 'rejected' });
+    expect(refused?.author?.model).not.toBe((await variantsOf(letter)).written[0]?.author?.model);
+    expect(await variantsOf(letter)).toMatchObject({ current: 1, asks: 1 });
+    expect(await db.outreach.letterText(letter.id, OWNER)).toEqual(goodLetter('Fixture v-refused'));
+  });
+
+  it('spends nothing over the AI limit and nothing on a letter that left', async () => {
+    const letter = await drafted('v-budget');
+    await press(letter);
+    const poor = aiRuntime('both', { monthlyMicroUsd: 1, dailyCapMicroUsd: 1 });
+    await expect(answer(poor)).resolves.toBe('stopped');
+    expect(await lastAnswer(letter)).toMatchObject({ failure: 'budget' });
+    expect(await variantsOf(letter)).toMatchObject({ asks: 0, waiting: false });
+
+    await press(letter);
+    await db.repositories.outreachLetters.update(
+      cancelLetter(letter, { actor: OWNER, at: time(0) }),
+      OWNER,
+    );
+    await expect(answer()).resolves.toBe('done');
+    expect(writePrompts).toEqual([]);
+    expect(await letterAsked(db)).toBe(false);
+    // Nobody waits for it: no message about a letter that left the queue.
+    expect(await lastAnswer(letter)).toBeUndefined();
+  });
+
+  it('waits quietly while the writer is switched off, then answers from the worker’s scheduler', async () => {
+    const letter = await drafted('v-paused');
+    await press(letter);
+    const turn = (on: boolean) =>
+      db.transaction((scope) =>
+        switchModuleIn(scope, {
+          moduleKey: 'agent:outreach-writer',
+          on,
+          actor: OWNER,
+          at: time(0),
+        }),
+      );
+    await turn(false);
+    const scheduler = createAgentScheduler({
+      database: db,
+      logger,
+      runtime,
+      ensureAccess: ensureAccessRequest,
+      now: () => T0,
+      agents: [{ agent: letterVariantsAgent(), intervalMs: 10_000, due: letterAsked }],
+    });
+    const journal = async () =>
+      (await db.sql<{ runs: number }[]>`select count(*)::int as runs from agent_runs`)[0]?.runs;
+    const runs = await journal();
+    await expect(scheduler.runOnce()).resolves.toEqual(new Map());
+    expect(await journal()).toBe(runs);
+    expect((await variantsOf(letter)).waiting).toBe(true);
+
+    await turn(true);
+    letters = [otherLetter('Fixture v-paused')];
+    await expect(scheduler.runOnce()).resolves.toEqual(new Map([['outreach-writer', 'done']]));
+    expect(await variantsOf(letter)).toMatchObject({ current: 2, waiting: false });
+    await expect(scheduler.runOnce()).resolves.toEqual(new Map());
+
+    // A check that fails is a warning, never a run or a crash.
+    const broken = createAgentScheduler({
+      database: db,
+      logger,
+      runtime,
+      ensureAccess: ensureAccessRequest,
+      agents: [
+        {
+          agent: letterVariantsAgent(),
+          intervalMs: 10_000,
+          due: () => Promise.reject(new Error('no connection')),
+        },
+      ],
+    });
+    await expect(broken.runOnce()).resolves.toEqual(new Map());
+    expect(records.some((record) => record.message === 'agent work not checked')).toBe(true);
   });
 });

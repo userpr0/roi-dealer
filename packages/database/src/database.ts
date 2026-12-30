@@ -26,6 +26,8 @@ import { createClientQueries, type ClientQueries } from './clients.js';
 import { createCompanyQueries, type CompanyQueries } from './companies.js';
 import { createOutreachQueries, type OutreachQueries } from './outreach.js';
 import { createOutreachResultQueries, type OutreachResultQueries } from './outreach-results.js';
+import { createOutreachVariantQueries, type OutreachVariantQueries } from './outreach-variants.js';
+import { createWorkStatsQueries, type WorkStatsQueries } from './work-stats.js';
 import { createVerticalQueries, type VerticalQueries } from './verticals.js';
 import { createModuleQueries, type ModuleQueries } from './modules.js';
 import { createServiceWatch, type ServiceWatch } from './services.js';
@@ -104,6 +106,10 @@ export interface TransactionScope {
   readonly outreach: OutreachQueries;
   /** What companies answered to the letters, and the numbers of /outreach (step 2b-3b). */
   readonly outreachResults: OutreachResultQueries;
+  /** Who wrote a letter, its other variants and «Спросить другую AI» (D-109). */
+  readonly outreachVariants: OutreachVariantQueries;
+  /** One participant's work in numbers: the panel's page of the team (D-107). */
+  readonly workStats: WorkStatsQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -189,6 +195,10 @@ export interface Database {
   readonly outreach: OutreachQueries;
   /** What companies answered to the letters, and the numbers of /outreach (step 2b-3b). */
   readonly outreachResults: OutreachResultQueries;
+  /** Who wrote a letter, its other variants and «Спросить другую AI» (D-109). */
+  readonly outreachVariants: OutreachVariantQueries;
+  /** One participant's work in numbers: the panel's page of the team (D-107). */
+  readonly workStats: WorkStatsQueries;
   /** Topics and runs of the vertical scouts, the radar's pains (phase 06b). */
   readonly verticals: VerticalQueries;
   /** The switches of the modules (phase 41, ADR-0023). */
@@ -254,6 +264,8 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     companies: createCompanyQueries(tx),
     outreach: createOutreachQueries(tx),
     outreachResults: createOutreachResultQueries(tx),
+    outreachVariants: createOutreachVariantQueries(tx),
+    workStats: createWorkStatsQueries(tx),
     verticals: createVerticalQueries(tx),
     modules: createModuleQueries(tx),
   };
@@ -335,6 +347,8 @@ export function createDatabase(options: DatabaseOptions): Database {
     companies: createCompanyQueries(sql),
     outreach: createOutreachQueries(sql),
     outreachResults: createOutreachResultQueries(sql),
+    outreachVariants: createOutreachVariantQueries(sql),
+    workStats: createWorkStatsQueries(sql),
     verticals: createVerticalQueries(sql),
     modules: createModuleQueries(sql),
 

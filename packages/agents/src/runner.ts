@@ -1,8 +1,9 @@
-import type { AgentRunOutcome, AgentStop } from '@roi-dealer/database';
+import type { AgentRunOutcome, AgentStop, Database } from '@roi-dealer/database';
 import { DomainError, toTimestamp } from '@roi-dealer/domain';
 import { agentModuleKey, assertModuleOn } from '@roi-dealer/modules';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
+  activePrincipal,
   assertAgentsRunning,
   type AgentContext,
   type AgentDefinition,
@@ -17,7 +18,8 @@ export interface RunnerDeps extends AgentContext {
 /** `paused`: the kill switch or the agent's own switch was off, nothing was done or recorded. */
 export type RunResult = AgentRunOutcome | 'paused';
 
-const isPaused = (error: unknown): boolean =>
+/** The kill switch or a module's own switch stopped the work: nothing failed. */
+export const isPaused = (error: unknown): boolean =>
   error instanceof DomainError &&
   (error.code === 'automation_paused' || error.code === 'module_paused');
 
@@ -30,6 +32,21 @@ export function failureCode(error: unknown): string {
     .replace(/[^a-z0-9_]+/g, '_')
     .slice(0, 64);
   return clean === '' ? 'error' : clean;
+}
+
+/** Whether an agent could work now: the kill switch, its own switch and the owner's grant. */
+export async function agentMayRun(
+  database: Database,
+  agent: Pick<AgentDefinition, 'key' | 'actor'>,
+): Promise<boolean> {
+  try {
+    await assertAgentsRunning(database);
+    await assertModuleOn(database, agentModuleKey(agent.key));
+  } catch (error) {
+    if (isPaused(error)) return false;
+    throw error;
+  }
+  return (await activePrincipal(database, agent.actor)) !== undefined;
 }
 
 /**

@@ -79,13 +79,16 @@ export function loadBotConfig(env: EnvSource): BotConfig {
 
 /**
  * The owner's menu button «Пульт»: the Mini App with the api's address as `?api=`, so the
- * Mini App needs no build-time variable. Without `PUBLIC_API_URL` the menu stays as it is.
+ * Mini App needs no build-time variable, and the bot's name as `?bot=` for the panel's links back
+ * to a command (`START_LINKS`). Without `PUBLIC_API_URL` the menu stays as it is.
  */
 export function panelMenuButton(
   config: Pick<BotConfig, 'MINIAPP_URL' | 'PUBLIC_API_URL'>,
+  username?: string,
 ): MenuButton | undefined {
   if (config.PUBLIC_API_URL === undefined) return undefined;
   const url = new URL(config.MINIAPP_URL);
   url.searchParams.set('api', config.PUBLIC_API_URL.replace(/\/+$/, ''));
+  if (username !== undefined) url.searchParams.set('bot', username);
   return { type: 'web_app', text: 'Пульт', web_app: { url: url.href } };
 }

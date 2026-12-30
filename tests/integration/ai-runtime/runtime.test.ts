@@ -432,6 +432,22 @@ describe('routing (ADR-0006, D-021)', () => {
     expect(served).toHaveLength(3);
   });
 
+  it('asks another model each time until none is left (D-109)', async () => {
+    const ai = runtime();
+    const tried: string[] = [];
+    const ask = () =>
+      ai.runTask(
+        redactNamesTask,
+        { text: SARAH },
+        { ...CONTEXT, triedModels: tried, onServed: (by) => tried.push(by.model) },
+      );
+    for (let press = 0; press < 3; press += 1) {
+      await expect(ask()).resolves.toEqual({ names: ['Sarah Chen'] });
+    }
+    expect(tried).toEqual(['claude-haiku-5-5', 'gemini-3.1-flash-lite', 'gpt-5.4-mini']);
+    await expect(ask()).rejects.toMatchObject({ code: 'unavailable', task: 'redact-names' });
+  });
+
   it.each([
     [
       'an answer that is not JSON',
