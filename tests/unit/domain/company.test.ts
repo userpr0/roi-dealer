@@ -47,16 +47,21 @@ describe('companies of the outreach base (phase 44)', () => {
     ).toThrow();
   });
 
-  it('lets the robot only mark a company checked and the system only queue or refuse', () => {
+  it('lets the robot only mark a company checked and the system never make a deal', () => {
     const found = createCompany(data(), createCtx(companyIdSchema, OPEN_DATA, 0));
     const checked = moveCompany(found, 'checked', ctx(ROBOT, 1));
     expect(checked.status).toBe('checked');
     expect(() => moveCompany(checked, 'queued', ctx(ROBOT, 2))).toThrow(DomainError);
     const queued = moveCompany(checked, 'queued', ctx(SYSTEM, 2));
-    expect(() => moveCompany(queued, 'contacted', ctx(SYSTEM, 3))).toThrow(DomainError);
-    const contacted = moveCompany(queued, 'contacted', ctx(MEMBER, 3));
-    expect(() => moveCompany(contacted, 'won', ctx(AGENT, 4))).toThrow(DomainError);
-    expect(moveCompany(contacted, 'do_not_contact', ctx(SYSTEM, 4)).status).toBe('do_not_contact');
+    expect(() => moveCompany(queued, 'contacted', ctx(AGENT, 3))).toThrow(DomainError);
+    // A connected mailbox sends an approved letter and reads the answer itself (ADR-0031).
+    const contacted = moveCompany(queued, 'contacted', ctx(SYSTEM, 3));
+    const replied = moveCompany(contacted, 'replied', ctx(SYSTEM, 4));
+    for (const actor of [AGENT, SYSTEM]) {
+      expect(() => moveCompany(replied, 'won', ctx(actor, 5))).toThrow(DomainError);
+    }
+    expect(moveCompany(replied, 'won', ctx(MEMBER, 5)).status).toBe('won');
+    expect(moveCompany(contacted, 'do_not_contact', ctx(SYSTEM, 5)).status).toBe('do_not_contact');
   });
 
   it('never moves a company out of do_not_contact', () => {

@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MAILBOX_CALLBACK_PATH, toTimestamp } from '@roi-dealer/domain';
 import { createTestDatabase, type TestDatabase } from '../../support/database.js';
+import { MEMBER, SYSTEM } from '../../support/domain.js';
+import { addMailbox } from '../../support/letters.js';
 import { startService, type ServiceProcess } from '../../support/service-process.js';
 
 describe('api process', () => {
@@ -125,6 +129,50 @@ describe('api process with a database', () => {
         }),
       ]);
     });
+  });
+
+  it('keeps the whole code of a sign-in for the worker, once, and logs none of it', async () => {
+    const db = database.database;
+    const at = toTimestamp(new Date());
+    const mailbox = await addMailbox(db, MEMBER, at);
+    const state = 'the-one-time-state-of-this-link';
+    const code = `4/${'x'.repeat(400)}`;
+    const stateSha256 = createHash('sha256').update(state).digest('hex');
+    await db.mailboxes.askSignIn(mailbox.id, MEMBER, at);
+    await db.mailboxes.linkSignIn(
+      mailbox.id,
+      { url: 'https://google.example', stateSha256 },
+      SYSTEM,
+    );
+    const service = startService('apps/api/src/main.ts', {
+      NODE_ENV: 'test',
+      API_HOST: '127.0.0.1',
+      API_PORT: '0',
+      DATABASE_URL: database.url,
+    });
+    try {
+      const listening = await service.waitForLog((line) => line['message'] === 'api listening');
+      const url = new URL(MAILBOX_CALLBACK_PATH, `http://127.0.0.1:${String(listening['port'])}`);
+      url.search = new URLSearchParams({ state, code, scope: 'x' }).toString();
+      const first = await fetch(url);
+      expect(first.status).toBe(200);
+      expect(first.headers.get('content-security-policy')).toContain("default-src 'none'");
+      const page = await first.text();
+      expect(page).toContain('<html lang="ru">');
+      expect(page).toContain('Готово, вернитесь в бот');
+      expect(await db.mailboxes.signIns(SYSTEM)).toEqual([
+        expect.objectContaining({ status: 'returned', code }),
+      ]);
+      const again = await fetch(url);
+      expect(again.status).toBe(410);
+      expect(await again.text()).toContain('Ссылка больше не действует');
+      await service.waitForLog((line) => line['path'] === MAILBOX_CALLBACK_PATH);
+      const logged = JSON.stringify(service.logs) + service.stderr();
+      expect(logged).not.toContain(state);
+      expect(logged).not.toContain('xxxx');
+    } finally {
+      service.kill();
+    }
   });
 
   it('answers 503 when the database is unreachable', async () => {

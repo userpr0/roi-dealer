@@ -170,7 +170,7 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
       ),
     ).rejects.toThrow();
     const day = await db.outreach.mailboxDay(own.id, TODAY, MEMBER);
-    expect(day).toEqual({ firstSentOn: TODAY, sentToday: 1 });
+    expect(day).toEqual({ firstSentOn: TODAY, sentToday: 1, approved: 0 });
     expect(mailboxDailyCap(day.firstSentOn, TODAY)).toBe(10);
   });
 
@@ -197,9 +197,8 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
     const resumed = resumeMailbox(paused, { actor: OWNER, at: time(0, 32) });
     await db.repositories.outreachMailboxes.update(resumed, OWNER);
     // After the resume, the old returns no longer count.
-    expect(
-      (await db.outreach.mailboxRecent(mailbox.id, resumed.updatedAt, MEMBER)).letters,
-    ).toEqual([]);
+    const { resumedAt = expect.unreachable() } = resumed;
+    expect((await db.outreach.mailboxRecent(mailbox.id, resumedAt, MEMBER)).letters).toEqual([]);
     expect((await db.repositories.outreachMailboxes.getById(mailbox.id))?.status).toBe('active');
   });
 

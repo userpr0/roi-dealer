@@ -5,6 +5,7 @@ import {
   resolveCorrelationId,
   type Logger,
 } from '@roi-dealer/observability';
+import { MAILBOX_CALLBACK_PATH } from '@roi-dealer/domain';
 import { loggedPath, type ApiResponse, type Router } from './router.js';
 
 export interface ApiServerOptions {
@@ -34,6 +35,9 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 const MAX_QUERY_PARAMS = 20;
+const MAX_QUERY_VALUE = 200;
+/** A code of Google's sign-in is up to 256 bytes long today and may grow (ADR-0031). */
+const MAX_CODE_VALUE = 1_000;
 /** The longest body read: a sign-up form (PHASE 20); a payment webhook (PHASE 20b). */
 const MAX_BODY_BYTES = 4_096;
 const MAX_WEBHOOK_BYTES = 65_536;
@@ -56,13 +60,14 @@ const MAX_HEADER_LENGTH = 1_000;
 
 /** The first value of each query parameter, bounded. */
 function queryOf(url: URL): Record<string, string> {
+  const longest = url.pathname === MAILBOX_CALLBACK_PATH ? MAX_CODE_VALUE : MAX_QUERY_VALUE;
   // No prototype: a parameter named like an Object property is just a key.
   const query = Object.create(null) as Record<string, string>;
   let count = 0;
   for (const [key, value] of url.searchParams) {
     if (count >= MAX_QUERY_PARAMS) break;
     if (Object.hasOwn(query, key) || key.length > 50) continue;
-    query[key] = value.slice(0, 200);
+    query[key] = value.slice(0, longest);
     count += 1;
   }
   return query;

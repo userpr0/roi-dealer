@@ -3,8 +3,6 @@ import type { Conversation, Database, LetterVariants, VariantAnswer } from '@roi
 import {
   ASKS_PER_LETTER,
   companyIdSchema,
-  draftLetter,
-  lettersDay,
   outreachLetterIdSchema,
   REPLY_TOPICS,
   timestampMs,
@@ -19,11 +17,10 @@ import {
 import {
   clientText,
   composeAnswer,
+  draftAnswer,
   REPLY_KNOWLEDGE,
-  REPLY_TEMPLATE,
   replyEntry,
 } from '@roi-dealer/outreach';
-import { uuidv7 } from '@roi-dealer/shared';
 import {
   callbackButton,
   copyButtons,
@@ -41,7 +38,7 @@ import {
   variantName,
   type ChatMessage,
 } from './letter-variants.js';
-import { cancelDrafts, companyButton, markButton } from './outreach-marks.js';
+import { companyButton, markButton } from './outreach-marks.js';
 import { shorten } from './texts.js';
 
 /*
@@ -218,25 +215,9 @@ export function createOutreachRepliesFlow(deps: OutreachRepliesDeps): OutreachRe
           seller,
         );
         if (conversation?.status !== 'replied') return 'not_waiting';
-        const { outreachLetters } = scope.repositories;
-        const last = await outreachLetters.getById(conversation.letterId);
+        const last = await scope.repositories.outreachLetters.getById(conversation.letterId);
         if (last === undefined) return 'not_waiting';
-        await cancelDrafts(scope, companyId, { actor: seller, at }, ['answer']);
-        const answer = draftLetter(
-          {
-            companyId,
-            seller: last.seller,
-            kind: 'answer',
-            template: REPLY_TEMPLATE,
-            offerKind: last.offerKind,
-            ...(last.introVariant === undefined ? {} : { introVariant: last.introVariant }),
-            dueOn: lettersDay(at),
-          },
-          { id: outreachLetterIdSchema.parse(uuidv7()), actor: seller, at },
-        );
-        await outreachLetters.insert(answer);
-        await scope.outreachReplies.saveClientText(answer.id, letter.text, seller, at);
-        await scope.outreachVariants.ask(answer.id, seller, at);
+        await draftAnswer(scope, last, letter, { actor: seller, at });
         return 'asked';
       },
     );

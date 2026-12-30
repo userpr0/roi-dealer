@@ -336,7 +336,7 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
             and (l.company_id = any(${companies}::uuid[])
               or l.status = 'cancelled'
               or (l.sent_at is not null and l.sent_at < ${textsBefore})
-              or (l.kind = 'answer' and (l.status <> 'draft' or not exists (
+              or (l.kind = 'answer' and (l.status not in ('draft', 'approved') or not exists (
                 select 1 from outreach_client_texts w
                 where w.letter_id = l.id and w.recorded_at >= ${wordsBefore}
               ))))
@@ -344,8 +344,8 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
         await executor`
           delete from outreach_client_texts t using outreach_letters l
           where l.id = t.letter_id
-            and (l.company_id = any(${companies}::uuid[]) or l.status <> 'draft'
-              or t.recorded_at < ${wordsBefore})
+            and (l.company_id = any(${companies}::uuid[])
+              or l.status not in ('draft', 'approved') or t.recorded_at < ${wordsBefore})
         `;
         return rows.length;
       }),

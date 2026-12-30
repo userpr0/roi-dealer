@@ -52,6 +52,7 @@ export * from './pulse.js';
 export * from './tracking.js';
 export * from './outreach.js';
 export * from './offers.js';
+export * from './mailboxes.js';
 export * from './outreach-chain.js';
 export * from './outreach-results.js';
 export * from './letter-variants.js';

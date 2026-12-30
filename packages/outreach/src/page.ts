@@ -227,6 +227,39 @@ export function siteText(html: string): string {
 }
 
 /** Repeats are bounded by the longest local part and domain an address may have. */
+/** Elements that begin and end a line of a letter. */
+const LINE_ELEMENTS: ReadonlySet<string> = new Set(
+  'address blockquote br div h1 h2 h3 h4 h5 h6 hr li ol p pre table tr ul'.split(' '),
+);
+
+/**
+ * The words of an HTML letter line by line, for a letter without a plain text. The letters quoted
+ * in it are left out: they are ours.
+ */
+export function letterWords(html: string): string {
+  const { tokens } = parsePage(html);
+  const parts: string[] = [];
+  let from = 0;
+  let quotes = 0;
+  const add = (to: number): void => {
+    if (quotes === 0) parts.push(decodeEntities(html.slice(from, to).replace(/\s+/g, ' ')));
+  };
+  for (const token of tokens) {
+    add(token.start);
+    from = token.end;
+    if (token.name === 'blockquote') quotes = Math.max(0, quotes + (token.closing ? -1 : 1));
+    if (LINE_ELEMENTS.has(token.name)) parts.push('\n');
+  }
+  add(html.length);
+  return parts
+    .join('')
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const EMAIL_PATTERN = /(?<![a-z0-9._%+-])[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,24}/gi;
 const HIDDEN_EMAIL_PATTERN =
   /(?<![a-z0-9._%+-])[a-z0-9._%+-]{1,64} ?(?:\[ ?at ?\]|\( ?at ?\)|\{ ?at ?\}| at ) ?[a-z0-9-]{1,63} ?(?:\[ ?dot ?\]|\( ?dot ?\)|\{ ?dot ?\}| dot ) ?[a-z]{2,24}\b/i;

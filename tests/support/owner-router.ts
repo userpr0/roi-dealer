@@ -125,5 +125,8 @@ export function ownerRouter(options: {
     /** What the copy buttons of a message put on the clipboard. */
     copied: (message: RoutedMessage | undefined = messages.at(-1)): string[] =>
       (message?.keyboard ?? []).flat().flatMap((button) => button.copy_text?.text ?? []),
+    /** The pages the link buttons of a message open. */
+    links: (message: RoutedMessage | undefined = messages.at(-1)): string[] =>
+      (message?.keyboard ?? []).flat().flatMap((button) => button.url ?? []),
   };
 }

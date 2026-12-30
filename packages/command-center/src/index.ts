@@ -285,9 +285,7 @@ export {
   type LetterAnswersOptions,
 } from './letter-variants.js';
 export {
-  composedLetter,
   createOutreachQueueFlow,
-  letterMaterial,
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,
   parseEdit,

@@ -1,4 +1,4 @@
-import { SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
+import { MAILBOX_CALLBACK_PATH, SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
 import type { HealthRegistry } from '@roi-dealer/observability';
 import type { LandingStep, PropertyStep, SiteVisit } from '@roi-dealer/site';
 
@@ -71,6 +71,8 @@ export interface SiteRoutes {
   privacy(): SiteResponse;
   /** The page about the site robot its User-Agent links to (phase 44). */
   robot?(): SiteResponse;
+  /** Google sent a person back from the sign-in of their mailbox (ADR-0031); never logged. */
+  mailboxReturn?(state: string | undefined, code: string | undefined): Promise<SiteResponse>;
   /** An own object's page, its lead form and thanks (phase 36); `form` is a posted lead. */
   property?(
     slug: string,
@@ -212,6 +214,15 @@ export function createRouter(deps: RouterDeps): Router {
     if (request.path === SITE_ROBOT_PAGE_PATH && deps.site?.robot !== undefined) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return PAGE_METHOD_NOT_ALLOWED;
       const page = deps.site.robot();
+      return { status: page.status, body: undefined, html: page.html };
+    }
+    if (request.path === MAILBOX_CALLBACK_PATH && deps.site?.mailboxReturn !== undefined) {
+      // A link works once: a program that only looks at the address must not use it up.
+      if (request.method !== 'GET') {
+        return { status: 405, body: { error: 'method_not_allowed' }, headers: { allow: 'GET' } };
+      }
+      const { state, code } = request.query ?? {};
+      const page = await deps.site.mailboxReturn(state, code);
       return { status: page.status, body: undefined, html: page.html };
     }
     if (request.path === '/privacy' && deps.site !== undefined) {

@@ -44,6 +44,9 @@ import {
 import { MEDIA_TASKS } from '@roi-dealer/media';
 import {
   createCompanyCollector,
+  createGmailClient,
+  createKeyBox,
+  createMailDesk,
   createPageFetcher,
   createSiteRobot,
   OUTREACH_TASKS,
@@ -57,7 +60,7 @@ import {
   serviceVersion,
 } from '@roi-dealer/shared';
 import { OPPORTUNITY_TASKS } from '@roi-dealer/opportunities';
-import { SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
+import { MAILBOX_CALLBACK_PATH, SITE_ROBOT_PAGE_PATH } from '@roi-dealer/domain';
 import { SIGNAL_TASKS } from '@roi-dealer/signals';
 import { loadWorkerConfig } from './config.js';
 import { createWorker } from './worker.js';
@@ -281,6 +284,28 @@ function main(): void {
           intervalMs: config.SITE_CHECK_INTERVAL_MS,
         });
   if (robot === undefined) logger.info('site robot waits for PUBLIC_API_URL');
+  // The mail desk (step 2b-4, ADR-0031): sends what people approved from their connected mailboxes
+  // and reads what comes back. Without the application of our Google Cloud project it waits.
+  const { GMAIL_CLIENT_ID: clientId, GMAIL_CLIENT_SECRET: clientSecret } = config;
+  const desk =
+    config.PUBLIC_API_URL === undefined || clientId === undefined || clientSecret === undefined
+      ? undefined
+      : createMailDesk({
+          database,
+          logger,
+          gmail: createGmailClient({ clientId, clientSecret }),
+          box: createKeyBox(clientSecret),
+          redirectUri: new URL(MAILBOX_CALLBACK_PATH, config.PUBLIC_API_URL).toString(),
+          intervalMs: config.MAIL_DESK_INTERVAL_MS,
+          readIntervalMs: config.MAIL_READ_INTERVAL_MS,
+        });
+  if (desk === undefined) {
+    logger.info('mail desk waits for its settings', {
+      client_id: clientId !== undefined,
+      client_secret: clientSecret !== undefined,
+      public_api_url: config.PUBLIC_API_URL !== undefined,
+    });
+  }
   // The bot's watchdog (13c): the worker marks that it runs and which AI providers it has.
   const heartbeat = createServiceHeartbeat({
     watch: database.services,
@@ -290,6 +315,7 @@ function main(): void {
       ai: providers.map((provider) => provider.provider),
       ai_free: freeTier,
       site_robot: robot !== undefined,
+      mailboxes: desk !== undefined,
     },
     logger,
     intervalMs: config.WORKER_HEARTBEAT_INTERVAL_MS,
@@ -304,6 +330,7 @@ function main(): void {
   retention.start();
   companies.start();
   robot?.start();
+  desk?.start();
   // Registered last, so they stop first: work finishes before the database closes.
   shutdown.register('ai-maintenance', () => maintenance.stop());
   shutdown.register('evidence-collection', () => evidence.stop());
@@ -314,6 +341,7 @@ function main(): void {
   shutdown.register('lead-retention', () => retention.stop());
   shutdown.register('company-collection', () => companies.stop());
   if (robot !== undefined) shutdown.register('site-robot', () => robot.stop());
+  if (desk !== undefined) shutdown.register('mail-desk', () => desk.stop());
   shutdown.register('heartbeat', () => heartbeat.stop());
 }
 

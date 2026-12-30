@@ -301,6 +301,16 @@ export {
   type VersionResult,
 } from './outreach-results.js';
 export {
+  createMailboxQueries,
+  type ApprovedLetter,
+  type GmailIds,
+  type MailboxNews,
+  type MailboxQueries,
+  type MailboxSignIn,
+  type NewsReason,
+  type StoredMailboxKey,
+} from './mailboxes.js';
+export {
   createOutreachReplyQueries,
   type OpenReply,
   type OutreachReplyQueries,

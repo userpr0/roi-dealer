@@ -17,6 +17,7 @@ import {
   timestampSchema,
   type Actor,
   type ActorType,
+  type Timestamp,
 } from '../primitives.js';
 import { defineStateMachine } from '../state-machine.js';
 
@@ -25,7 +26,9 @@ import { defineStateMachine } from '../state-machine.js';
  * letters' domain, held by one seller; its address lives apart (`mailbox_contacts`). A letter is
  * one step of a company's chain, or a seller's answer to a client: a code, the company, the step,
  * the template and where it was sent from — never its text, which lives apart and is deleted with
- * the company's contacts. A person sends every letter; AI only drafts.
+ * the company's contacts. AI only drafts; a person sends every letter — by hand, or by approving it
+ * for the system to send from a connected mailbox (step 2b-4, ADR-0031): nothing leaves without the
+ * press of its seller or the owner.
  */
 
 export const outreachMailboxIdSchema = z.uuid().brand<'OutreachMailboxId'>();
@@ -68,6 +71,10 @@ export const mailboxSchema = z
     id: outreachMailboxIdSchema,
     status: z.enum(MAILBOX_STATUSES),
     pauseReason: z.enum(MAILBOX_PAUSE_REASONS).optional(),
+    /** When the owner last lifted a pause: letters that came back before it do not count again. */
+    resumedAt: timestampSchema.optional(),
+    /** Since when the system reads and sends the mail of this mailbox (ADR-0031). */
+    connectedAt: timestampSchema.optional(),
     ...mutableMetaShape,
   })
   .refine(
@@ -131,7 +138,54 @@ export function resumeMailbox(mailbox: OutreachMailbox, context: DomainContext):
     });
   }
   const { pauseReason: _reason, ...rest } = mailbox;
-  return transition(rest as OutreachMailbox, mailboxLifecycle, mailboxSchema, 'active', context);
+  return transition(rest as OutreachMailbox, mailboxLifecycle, mailboxSchema, 'active', context, {
+    resumedAt: context.at,
+  });
+}
+
+/** The mailbox with other facts and the same status: a new version, validated again. */
+function revisedMailbox(
+  mailbox: OutreachMailbox,
+  connectedAt: Timestamp | undefined,
+  context: DomainContext,
+): OutreachMailbox {
+  const { connectedAt: _before, ...rest } = mailbox;
+  return parseEntity(mailboxSchema, 'outreach_mailbox', {
+    ...rest,
+    ...(connectedAt === undefined ? {} : { connectedAt }),
+    updatedAt: context.at,
+    version: mailbox.version + 1,
+  });
+}
+
+/**
+ * A person signed in at Google and the system checked that the address is this mailbox's own
+ * (ADR-0031): from now on the system sends its approved letters and reads its answers.
+ */
+export function connectMailbox(mailbox: OutreachMailbox, context: DomainContext): OutreachMailbox {
+  if (context.actor.type !== 'system') {
+    throw new DomainError('permission_denied', 'The system records the connection of a mailbox', {
+      actor_type: context.actor.type,
+    });
+  }
+  return revisedMailbox(mailbox, context.at, context);
+}
+
+/** The owner takes the mailbox back at once, or Google does and the system records it. */
+export function disconnectMailbox(
+  mailbox: OutreachMailbox,
+  context: DomainContext,
+): OutreachMailbox {
+  const { actor } = context;
+  if (actor.type !== 'owner' && actor.type !== 'system') {
+    throw new DomainError('permission_denied', 'Only the owner disconnects a mailbox', {
+      actor_type: actor.type,
+    });
+  }
+  if (mailbox.connectedAt === undefined) {
+    throw new DomainError('invariant_violation', 'The mailbox is not connected', {});
+  }
+  return revisedMailbox(mailbox, undefined, context);
 }
 
 // Letters.
@@ -139,12 +193,23 @@ export function resumeMailbox(mailbox: OutreachMailbox, context: DomainContext):
 export const LETTER_KINDS = ['chain', 'answer'] as const;
 export type LetterKind = (typeof LETTER_KINDS)[number];
 
-export const LETTER_STATUSES = ['draft', 'sent', 'bounced', 'complained', 'cancelled'] as const;
+export const LETTER_STATUSES = [
+  'draft',
+  'approved',
+  'sent',
+  'bounced',
+  'complained',
+  'cancelled',
+] as const;
 export type LetterStatus = (typeof LETTER_STATUSES)[number];
 
-/** A sent letter came back, or its company complained; a draft is sent or cancelled. */
+/**
+ * A draft is sent by hand, approved for the system to send, or cancelled; an approved letter leaves
+ * or comes back to the drafts. A sent letter came back, or its company complained.
+ */
 export const letterLifecycle = defineStateMachine<LetterStatus>('outreach_letter', {
-  draft: ['sent', 'cancelled'],
+  draft: ['approved', 'sent', 'cancelled'],
+  approved: ['sent', 'draft', 'cancelled'],
   sent: ['bounced', 'complained'],
   bounced: [],
   complained: [],
@@ -190,8 +255,9 @@ export const letterSchema = z
   .refine(
     (letter) =>
       (letter.status === 'draft' || letter.status === 'cancelled') ===
-      (letter.sentAt === undefined && letter.mailboxId === undefined),
-    'a sent letter has its mailbox and time; a draft has neither',
+        (letter.mailboxId === undefined) &&
+      ['draft', 'cancelled', 'approved'].includes(letter.status) === (letter.sentAt === undefined),
+    'a sent letter has its mailbox and time, an approved one its mailbox; a draft has neither',
   );
 export type OutreachLetter = z.infer<typeof letterSchema>;
 
@@ -228,15 +294,13 @@ export function assertSeller(letter: OutreachLetter, actor: Actor): void {
 }
 
 /**
- * The seller sent the letter from one of their mailboxes. A pause protects a mailbox from new cold
+ * A letter leaves only from a mailbox of its own seller. A pause protects a mailbox from new cold
  * letters; an answer to a client who wrote to us goes out from a paused one too.
  */
-export function sendLetter(
-  letter: OutreachLetter,
+function assertMayLeave(
+  letter: Pick<OutreachLetter, 'seller' | 'kind'>,
   mailbox: OutreachMailbox,
-  context: DomainContext,
-): OutreachLetter {
-  assertSeller(letter, context.actor);
+): void {
   if (!sameActor(mailbox.seller, letter.seller)) {
     throw new DomainError('permission_denied', 'The mailbox belongs to another seller', {});
   }
@@ -245,25 +309,112 @@ export function sendLetter(
       reason: mailbox.pauseReason,
     });
   }
+}
+
+/** The letter without its mailbox: it is a draft again, or it will never leave. */
+function withoutMailbox(letter: OutreachLetter): OutreachLetter {
+  const { mailboxId: _mailbox, ...rest } = letter;
+  return rest;
+}
+
+/**
+ * The seller read the letter and pressed «Отправить»: the system sends exactly it, from this
+ * connected mailbox (ADR-0031, option B). Only this press lets a letter out of the system.
+ */
+export function approveLetter(
+  letter: OutreachLetter,
+  mailbox: OutreachMailbox,
+  context: DomainContext,
+): OutreachLetter {
+  assertSeller(letter, context.actor);
+  assertMayLeave(letter, mailbox);
+  if (mailbox.connectedAt === undefined) {
+    throw new DomainError('invariant_violation', 'The mailbox is not connected', {});
+  }
+  return transition(letter, letterLifecycle, letterSchema, 'approved', context, {
+    mailboxId: mailbox.id,
+  });
+}
+
+/** An approved letter is a draft again: its seller took it back, or the system could not send it. */
+export function returnLetter(letter: OutreachLetter, context: DomainContext): OutreachLetter {
+  if (context.actor.type !== 'system') assertSeller(letter, context.actor);
+  return transition(withoutMailbox(letter), letterLifecycle, letterSchema, 'draft', context);
+}
+
+/**
+ * The letter left: a draft was sent by its seller by hand, an approved letter by the system from the
+ * mailbox it was approved for.
+ */
+export function sendLetter(
+  letter: OutreachLetter,
+  mailbox: OutreachMailbox,
+  context: DomainContext,
+): OutreachLetter {
+  if (letter.status === 'approved') {
+    if (context.actor.type !== 'system') {
+      throw new DomainError('permission_denied', 'The system sends an approved letter', {
+        actor_type: context.actor.type,
+      });
+    }
+    // It has already left: a pause that came in the same seconds changes nothing.
+    if (letter.mailboxId !== mailbox.id) {
+      throw new DomainError('invariant_violation', 'Approved for another mailbox', {});
+    }
+  } else {
+    assertSeller(letter, context.actor);
+    assertMayLeave(letter, mailbox);
+  }
   return transition(letter, letterLifecycle, letterSchema, 'sent', context, {
     mailboxId: mailbox.id,
     sentAt: context.at,
   });
 }
 
-/** A draft is cancelled when its chain stops — by code, or by its seller. */
-export function cancelLetter(letter: OutreachLetter, context: DomainContext): OutreachLetter {
-  if (context.actor.type !== 'system') assertSeller(letter, context.actor);
-  return transition(letter, letterLifecycle, letterSchema, 'cancelled', context);
+/**
+ * An answer its seller sent to a client from Gmail itself, seen among the sent mail of a connected
+ * mailbox: a person already sent it, the system only records it.
+ */
+export function recordSentAnswer(
+  data: Omit<NewLetter, 'kind' | 'step' | 'score'>,
+  mailbox: OutreachMailbox,
+  context: CreateContext<OutreachLetterId>,
+): OutreachLetter {
+  if (context.actor.type !== 'system') {
+    throw new DomainError('permission_denied', 'The system records an answer it saw as sent', {
+      actor_type: context.actor.type,
+    });
+  }
+  const parsed = newLetterSchema.parse({ ...data, kind: 'answer' });
+  assertMayLeave(parsed, mailbox);
+  return parseEntity(letterSchema, 'outreach_letter', {
+    ...parsed,
+    id: context.id,
+    status: 'sent',
+    mailboxId: mailbox.id,
+    sentAt: context.at,
+    ...mutableMeta(context),
+  });
 }
 
-/** The seller marks that a sent letter came back, or that the company complained about spam. */
+/** A letter that has not left is cancelled when its chain stops — by code, or by its seller. */
+export function cancelLetter(letter: OutreachLetter, context: DomainContext): OutreachLetter {
+  if (context.actor.type !== 'system') assertSeller(letter, context.actor);
+  return transition(withoutMailbox(letter), letterLifecycle, letterSchema, 'cancelled', context);
+}
+
+/**
+ * A sent letter came back, or the company complained about spam: its seller marks it, or the system
+ * read the return in a connected mailbox. A complaint is always read by a person.
+ */
 export function markLetter(
   letter: OutreachLetter,
   outcome: 'bounced' | 'complained',
   context: DomainContext,
 ): OutreachLetter {
-  assertSeller(letter, context.actor);
+  if (context.actor.type !== 'system' || outcome !== 'bounced') {
+    assertSeller(letter, context.actor);
+  }
   return transition(letter, letterLifecycle, letterSchema, outcome, context);
 }
 

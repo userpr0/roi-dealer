@@ -54,12 +54,17 @@ const PAGE_STYLE =
   '.error{color:#b42318;font-weight:600}.muted{color:#6b7280;font-size:.9rem}a{color:inherit}';
 
 /** A plain page of paragraphs (and trusted HTML built by code), in the style of the landings. */
-function documentPage(status: number, title: string, body: readonly string[]): SitePage {
+function documentPage(
+  status: number,
+  title: string,
+  body: readonly string[],
+  lang: 'en' | 'ru' = 'en',
+): SitePage {
   return {
     status,
     html: [
       '<!doctype html>',
-      '<html lang="en">',
+      `<html lang="${lang}">`,
       '<head>',
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -170,6 +175,36 @@ export function robotPage(contactEmail: string | undefined): SitePage {
           ),
         ]),
   ]);
+}
+
+/** What a person sees after Google sent them back from the sign-in of a mailbox (ADR-0031). */
+const MAILBOX_RETURNS = {
+  returned: {
+    status: 200,
+    title: 'Готово, вернитесь в бот',
+    text: 'Google дал разрешение. Бот проверит его за несколько секунд и напишет, подключён ли ящик. Это окно можно закрыть.',
+  },
+  declined: {
+    status: 200,
+    title: 'Ящик не подключён',
+    text: 'Google не дал разрешения: вход отменили. Если это случайно, попросите в боте новую ссылку: /mailbox.',
+  },
+  unknown: {
+    status: 410,
+    title: 'Ссылка больше не действует',
+    text: 'Она работает один раз и пятнадцать минут. Попросите в боте новую: /mailbox.',
+  },
+  failed: {
+    status: 500,
+    title: 'Не получилось',
+    text: 'Система не смогла принять ответ Google. Попробуйте ещё раз через минуту: /mailbox в боте.',
+  },
+} as const;
+
+/** The page after the sign-in of a mailbox; its reader is our seller, so it is in Russian. */
+export function mailboxReturnPage(result: keyof typeof MAILBOX_RETURNS): SitePage {
+  const { status, title, text } = MAILBOX_RETURNS[result];
+  return documentPage(status, title, [paragraph(text)], 'ru');
 }
 
 /** The steps of a public landing: the page, the button's redirect, the sign-up, the next step. */

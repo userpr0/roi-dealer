@@ -140,6 +140,8 @@ export interface OutreachResultQueries {
   conversations(search: ConversationSearch, limit: number, actor: Actor): Promise<Conversation[]>;
   /** Records what the company of a sent letter answered. */
   recordOutcome(entry: OutcomeEntry, actor: Actor, at: Timestamp): Promise<void>;
+  /** Whether a person has marked an answer of this company since then: they have seen it. */
+  markedSince(companyId: CompanyId, since: Timestamp, actor: Actor): Promise<boolean>;
   /** Records why a person changed a letter. */
   recordEdit(entry: EditEntry, actor: Actor, at: Timestamp): Promise<void>;
   numbers(period: ResultsPeriod, actor: Actor): Promise<OutreachNumbers>;
@@ -237,7 +239,7 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
                         or split_part(lower(c.email), '@', 2) = ${value})`
                     : executor`position(${value} in lower(c.business)) > 0`;
         const own =
-          actor.type === 'owner'
+          actor.type === 'owner' || actor.type === 'system'
             ? executor``
             : executor`and l.seller_type = ${actor.type} and l.seller_id = ${actor.id}`;
         const order =
@@ -299,6 +301,17 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
           values (${letter.companyId}, ${entry.letterId}, ${entry.outcome},
             ${entry.clientId ?? null}, ${at}, ${actor.type}, ${actor.id})
         `;
+      }),
+
+    markedSince: (companyId, since, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor`
+          select 1 from outreach_outcomes
+          where company_id = ${companyId} and recorded_at >= ${since} and actor_type <> 'system'
+          limit 1
+        `;
+        return rows.length > 0;
       }),
 
     recordEdit: (entry, actor, at) =>

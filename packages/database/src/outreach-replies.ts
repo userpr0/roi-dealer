@@ -62,6 +62,12 @@ export interface OutreachReplyQueries {
     actor: Actor,
     at: Timestamp,
   ): Promise<void>;
+  /** What the client wrote and since when it is kept — only for the answer's seller, or the owner. */
+  clientText(
+    letterId: OutreachLetterId,
+    actor: Actor,
+    at: Timestamp,
+  ): Promise<{ readonly text: string; readonly recordedAt: Timestamp } | undefined>;
   /** The presses on answers that wait, the oldest first. */
   asked(limit: number, actor: Actor, at: Timestamp): Promise<ReplyRequest[]>;
   /** The answer a company's seller is preparing — only for that seller, or the owner. */
@@ -100,6 +106,20 @@ export function createOutreachReplyQueries(executor: Executor): OutreachReplyQue
           insert into outreach_client_texts (letter_id, body, recorded_at)
           values (${letterId}, ${text}, ${at})
         `;
+      }),
+
+    clientText: (letterId, actor, at) =>
+      translated(async () => {
+        await authorize(executor, actor, 'company.contacts');
+        await assertOwnAnswer(letterId, actor);
+        const rows = await executor<{ body: string; recorded_at: Date }[]>`
+          select body, recorded_at from outreach_client_texts
+          where letter_id = ${letterId} and recorded_at >= ${clientTextsSince(at)}
+        `;
+        const [row] = rows;
+        return row === undefined
+          ? undefined
+          : { text: row.body, recordedAt: toTimestamp(row.recorded_at) };
       }),
 
     asked: (limit, actor, at) =>

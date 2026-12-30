@@ -58,7 +58,7 @@ export interface LetterVariants {
   /**
    * Presses of «Спросить другую AI» a model answered, with a text, one the checks refused or a
    * refusal it read in the client's letter (`ASKS_PER_LETTER`). The first draft of an answer to a
-   * client is no such press.
+   * client is no such press, nor is one the system asked for when the client wrote again.
    */
   readonly asks: number;
 }
@@ -87,6 +87,7 @@ export interface VariantAnswer {
   /** A first letter, or an answer to a client. */
   readonly kind: LetterKind;
   readonly companyCode: string;
+  /** Who asked; the letter's seller when the system asked for them (step 2b-4). */
   readonly askedBy: Actor;
   /** The new variant; absent when there is none. */
   readonly number?: number | undefined;
@@ -129,6 +130,11 @@ export interface OutreachVariantQueries {
    * a press of this letter already waits, or the letter is not open.
    */
   ask(letterId: OutreachLetterId, actor: Actor, at: Timestamp): Promise<boolean>;
+  /**
+   * Nobody waits for another AI any more: the person wrote the letter's text themselves. A model that
+   * is still writing gives its text to nobody.
+   */
+  stopAsking(letterId: OutreachLetterId, actor: Actor, at: Timestamp): Promise<void>;
   /** Whether any press on a letter of this kind waits for the worker. */
   anyAsked(kind: LetterKind): Promise<boolean>;
   /** The presses on first letters that wait, the oldest first. */
@@ -295,12 +301,13 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           (row) =>
             row.actor_type !== 'agent' &&
             (row.status === 'written' || row.failure === 'rejected' || row.failure === 'refusal'),
-        ).length;
+        );
+        const presses = letter.kind === 'chain' ? answered : answered.slice(1);
         return {
           written: written.sort((left, right) => left.number - right.number),
           ...(letter.variant === null ? {} : { current: letter.variant }),
           waiting: rows.some((row) => row.status === 'asked'),
-          asks: letter.kind === 'chain' ? answered : Math.max(0, answered - 1),
+          asks: presses.filter((row) => row.actor_type !== 'system').length,
         };
       }),
 
@@ -314,6 +321,17 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           on conflict do nothing returning id
         `;
         return rows.length > 0;
+      }),
+
+    stopAsking: (letterId, actor, at) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        if ((await lockedLetter(letterId, at, actor)) === undefined) return;
+        await executor`
+          update outreach_variants
+          set status = 'failed', failure = 'closed', finished_at = ${at}, shown_at = ${at}
+          where letter_id = ${letterId} and status = 'asked'
+        `;
       }),
 
     anyAsked: (kind) =>
@@ -510,8 +528,10 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
             intent: ReplyIntent | null;
           })[]
         >`
-          select v.id::text as id, v.letter_id, l.kind, k.code, v.actor_type, v.actor_id, v.number,
-            v.failure, v.intent, v.provider, v.model, v.task_version
+          select v.id::text as id, v.letter_id, l.kind, k.code,
+            case when v.actor_type = 'system' then l.seller_type else v.actor_type end as actor_type,
+            case when v.actor_type = 'system' then l.seller_id else v.actor_id end as actor_id,
+            v.number, v.failure, v.intent, v.provider, v.model, v.task_version
           from outreach_variants v
           join outreach_letters l on l.id = v.letter_id
           join companies k on k.id = l.company_id

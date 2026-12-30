@@ -163,9 +163,24 @@ const workerConfigSchema = z.object({
     .min(100)
     .default(10 * 60_000),
   /**
+   * The application of our Google Cloud project that connects the letters' mailboxes (ADR-0031):
+   * internal, with the rights to read and to send. Without both values nothing is connected; the
+   * keys of the mailboxes are sealed with the secret. Secrets.
+   */
+  GMAIL_CLIENT_ID: z.string().trim().min(1).optional(),
+  GMAIL_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  /** How often approved letters and sign-ins are looked for. Default: 3 seconds. */
+  MAIL_DESK_INTERVAL_MS: z.coerce.number().int().min(100).default(3_000),
+  /** How often the new mail of a connected mailbox is read (ADR-0031). Default: 5 minutes. */
+  MAIL_READ_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .default(5 * 60_000),
+  /**
    * The public https address of `apps/api`: the robot's User-Agent links to its `/robot` page
-   * there. Without it the site robot does not run; an invalid value counts as not set, so the
-   * rest of the worker keeps running.
+   * there, and Google sends a person back to it after they connect a mailbox. Without it neither
+   * runs; an invalid value counts as not set, so the rest of the worker keeps running.
    */
   PUBLIC_API_URL: z
     .url({ protocol: /^https$/ })

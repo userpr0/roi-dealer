@@ -8,6 +8,7 @@ import {
   createCompany,
   createMailbox,
   draftLetter,
+  lettersDay,
   mailboxCode,
   moveCompany,
   outreachLetterIdSchema,
@@ -25,8 +26,10 @@ import {
   type NewLetter,
   type OutreachLetter,
   type OutreachMailbox,
+  type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
+import { SITE_ROBOT, SITE_ROBOT_VERSION } from '@roi-dealer/outreach';
 import { uuidv7 } from '@roi-dealer/shared';
 import { OWNER, SYSTEM } from './domain.js';
 
@@ -133,6 +136,75 @@ export async function addCompany(
     await database.repositories.companies.update(company, actor);
   }
   return company;
+}
+
+/** What the robot found on the site of every company of `addDrafted`. */
+export const DRAFTED_FINDINGS: readonly SiteFinding[] = [
+  { code: 'not_mobile' },
+  { code: 'no_https' },
+];
+/** The words of its first letter; its offer is the gift (D-105). */
+export const DRAFTED_TEXT = {
+  subject: 'Your site on phones',
+  body: 'Hi there,\n\nI looked at your website: it is not set up for phone screens.\n\nMay I send you a short review with what to change, and five pictures made for your business?',
+} as const;
+
+export interface DraftedOptions {
+  /** Its site is `https://<record>.example/`. */
+  readonly record: string;
+  /** `info@<record>.example` by default; `none` for a company without an address. */
+  readonly email?: string;
+}
+
+/** A company with its contact, whose first letter waits in the seller's queue. */
+export async function addDrafted(
+  database: Database,
+  seller: Actor,
+  at: Timestamp,
+  { record, email = `info@${record}.example` }: DraftedOptions,
+): Promise<{ readonly company: Company; readonly letter: OutreachLetter }> {
+  let company: Company = createCompany(
+    {
+      code: companyCode(await database.repositories.companies.nextNumber()),
+      niche: 'roofing',
+      area: 'tampa-fl',
+      source: 'overture-places',
+      sourceRecord: record,
+    },
+    { id: companyIdSchema.parse(uuidv7()), actor: OPEN_DATA, at },
+  );
+  await database.repositories.companies.insert(company);
+  await database.companies.saveContact(
+    {
+      companyId: company.id,
+      business: `Sunny Roofing ${record}`,
+      site: `https://www.${record}.example/`,
+      ...(email === 'none' ? {} : { email, emailSource: 'site' }),
+    },
+    OWNER,
+    at,
+  );
+  await database.companies.recordCheck(
+    {
+      companyId: company.id,
+      checkedAt: at,
+      robotVersion: SITE_ROBOT_VERSION,
+      pages: 2,
+      findings: [...DRAFTED_FINDINGS],
+    },
+    SITE_ROBOT,
+  );
+  for (const status of ['checked', 'queued'] as const) {
+    company = moveCompany(company, status, { actor: OWNER, at });
+    await database.repositories.companies.update(company, OWNER);
+  }
+  const letter = await addLetter(database, company.id, {
+    seller,
+    draftedAt: at,
+    letter: { dueOn: lettersDay(at), score: 10 },
+    text: DRAFTED_TEXT,
+  });
+  return { company, letter };
 }
 
 /** A company that answered the seller's first letter of yesterday. */

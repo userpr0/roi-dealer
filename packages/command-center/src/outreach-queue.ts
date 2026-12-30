@@ -1,7 +1,6 @@
 import type {
   AddressViewOutcome,
   Database,
-  LetterFacts,
   LetterText,
   LetterVariants,
   TransactionScope,
@@ -12,27 +11,19 @@ import {
   cancelLetter,
   companyCodeSchema,
   createMailbox,
-  draftLetter,
   EDIT_REASONS,
-  giftOfferLine,
-  introOffer,
-  introOfferLine,
   lettersDay,
   mailboxCode,
   mailboxCodeSchema,
   mailboxDailyCap,
   moveCompany,
-  nextStepDue,
-  outreachAreaKey,
   outreachLetterIdSchema,
   outreachMailboxIdSchema,
-  outreachNicheKey,
   outreachSenderSchema,
   pauseMailbox,
   REFUSALS_BEFORE_LOCK,
   REPEAT_WINDOW_DAYS,
   resumeMailbox,
-  sendLetter,
   timestampMs,
   toTimestamp,
   type Actor,
@@ -45,19 +36,16 @@ import {
   type Timestamp,
 } from '@roi-dealer/domain';
 import {
-  CHAIN_TEMPLATE,
+  chainLetterLeft,
   checkFollowUp,
   checkMailDomain,
   checkOutreachLetter,
-  composeFollowUp,
-  composeOutreach,
-  followUpBody,
+  composedLetter,
+  letterMaterial,
   namesGiftPictures,
   OUTREACH_LIMITS,
-  OUTREACH_PLANNER,
   outreachFacts,
-  outreachMaterial,
-  selfCheckLine,
+  type ChainStep,
   type OutreachMaterial,
   type ResolveMx,
 } from '@roi-dealer/outreach';
@@ -212,55 +200,18 @@ export function parseEdit(
   return { text: { body: checked.body } };
 }
 
-/**
- * The facts of a letter as the writer had them; `undefined` when the company's data is not usable.
- * The kind stored with the letter keeps its chain on one reason (D-100).
- */
-export function letterMaterial(
-  facts: LetterFacts,
-  letter: Pick<OutreachLetter, 'offerKind'>,
-): OutreachMaterial | undefined {
-  const niche = outreachNicheKey(facts.niche);
-  const area = outreachAreaKey(facts.area);
-  const company = facts.business?.trim() ?? '';
-  if (niche === undefined || area === undefined || company === '') return undefined;
-  return outreachMaterial({
-    company,
-    niche,
-    area,
-    description: facts.description ?? '',
-    findings: facts.findings,
-    note: '',
-    bookingLead: letter.offerKind === 'booking',
-  });
-}
-
-/**
- * The letter as the company will read it: the words, then code's lines (D-077, D-086, D-095). The
- * lines follow the words: a draft written before the gift (D-105) offers no pictures, so it keeps
- * the offer it was written for.
- */
-export function composedLetter(
-  letter: Pick<OutreachLetter, 'step' | 'offerKind'>,
-  text: LetterText,
-  material: OutreachMaterial | undefined,
-  sender: OutreachSenderProfile,
-  companyCode: string,
-): { readonly subject?: string; readonly text: string } {
-  if (letter.step === 1) {
-    const composed = composeOutreach(
-      { subject: text.subject ?? '', body: text.body },
-      {
-        offerLine: namesGiftPictures(text.body)
-          ? giftOfferLine(letter.offerKind)
-          : introOfferLine(introOffer(companyCode, letter.offerKind)),
-        sender,
-        postscript: selfCheckLine(material?.findings[0]),
-      },
-    );
-    return { subject: composed.subject, text: composed.text };
+/** What the chain does after a letter left, in the seller's words. */
+function chainText(next: ChainStep): string {
+  switch (next.kind) {
+    case 'next':
+      return `Письмо ${String(next.step)} встанет в очередь ${next.dueOn}, если компания не ответит.`;
+    case 'last':
+      return 'Это было последнее письмо цепочки.';
+    case 'answered':
+      return 'Компания уже ответила — следующих писем цепочки не будет.';
+    case 'no_data':
+      return 'Следующее письмо не готовится: у компании нет данных для него.';
   }
-  return { text: composeFollowUp(text.body, { sender }) };
 }
 
 /** The variant a letter reads now; a letter without known authors reads its first text. */
@@ -721,57 +672,12 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
             if (day.sentToday >= mailboxDailyCap(day.firstSentOn, today)) {
               return `⛔ ${mailbox.code} на сегодня заполнен. Выберите другой ящик или отправьте завтра.`;
             }
-            const step = letter.step ?? 1;
             // An answer may have come after the address opened: the letter that left is the shown one.
-            if (step === 1) {
+            if (letter.step === 1) {
               await scope.outreachVariants.choose(letter.id, item.variant, seller, at);
             }
-            await repos.outreachLetters.update(
-              sendLetter(letter, mailbox, { actor: seller, at }),
-              seller,
-            );
-            if (step === 1) {
-              await scope.outreachVariants.take(letter.id, seller, at);
-              const company = await repos.companies.getById(letter.companyId);
-              if (company?.status === 'queued') {
-                await repos.companies.update(
-                  moveCompany(company, 'contacted', { actor: seller, at }),
-                  seller,
-                );
-              }
-            }
-            if (step >= STEP_COUNT) return '✅ Отмечено. Это было последнее письмо цепочки.';
-            const facts = await scope.outreach.letterFacts(letter.id, seller);
-            const material = facts === undefined ? undefined : letterMaterial(facts, letter);
-            if (material === undefined) {
-              return '✅ Отмечено. Следующее письмо не готовится: у компании нет данных для него.';
-            }
-            const letters = await repos.outreachLetters.listByCompany(letter.companyId);
-            const firstSent = letters.find((item) => item.step === 1 && item.sentAt !== undefined);
-            const first = step === 1 ? today : lettersDay(firstSent?.sentAt ?? at);
-            const next = step === 1 ? 2 : 3;
-            const dueOn = nextStepDue(next, { first, second: step === 2 ? today : undefined });
-            const nextLetter = draftLetter(
-              {
-                companyId: letter.companyId,
-                seller: letter.seller,
-                kind: 'chain',
-                step: next,
-                template: CHAIN_TEMPLATE,
-                offerKind: letter.offerKind,
-                ...(letter.introVariant === undefined ? {} : { introVariant: letter.introVariant }),
-                dueOn,
-              },
-              { id: outreachLetterIdSchema.parse(uuidv7()), actor: OUTREACH_PLANNER, at },
-            );
-            await repos.outreachLetters.insert(nextLetter);
-            await scope.outreach.saveLetterText(
-              nextLetter.id,
-              { body: followUpBody(next, material) },
-              OUTREACH_PLANNER,
-              at,
-            );
-            return `✅ Отмечено. Письмо ${String(next)} встанет в очередь ${dueOn}, если компания не ответит.`;
+            const next = await chainLetterLeft(scope, letter, mailbox, { actor: seller, at });
+            return `✅ Отмечено. ${chainText(next)}`;
           }
           case 'edit': {
             const letter = await repos.outreachLetters.getById(

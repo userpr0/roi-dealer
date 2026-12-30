@@ -187,6 +187,16 @@ export const MODULES: readonly ModulePassport[] = [
     uses: ['companies', 'company_checks', 'company_contacts', 'сайты компаний', 'describe-site'],
     dependsOn: ['service:worker'],
   },
+  {
+    key: robotModuleKey('mailbox'),
+    name: 'Ящики писем: отправка одобренного и чтение ответов',
+    kind: 'robot',
+    version: 1,
+    switchable: true,
+    spends: false,
+    uses: ['outreach_mailboxes', 'outreach_letters', 'mailbox_messages', 'Gmail API'],
+    dependsOn: ['service:worker', 'service:api'],
+  },
   loop(
     'ai-maintenance',
     'Обслуживание AI: эталоны и проверка моделей',

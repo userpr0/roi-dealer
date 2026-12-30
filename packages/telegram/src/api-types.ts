@@ -70,6 +70,7 @@ export interface CallbackButton {
   readonly text: string;
   readonly callback_data: string;
   readonly copy_text?: undefined;
+  readonly url?: undefined;
 }
 
 /** A button that copies a short text on the person's device; the bot is not told. */
@@ -77,9 +78,18 @@ export interface CopyButton {
   readonly text: string;
   readonly copy_text: { readonly text: string };
   readonly callback_data?: undefined;
+  readonly url?: undefined;
 }
 
-export type InlineKeyboardButton = CallbackButton | CopyButton;
+/** A button that opens a page; the bot is not told. */
+export interface LinkButton {
+  readonly text: string;
+  readonly url: string;
+  readonly callback_data?: undefined;
+  readonly copy_text?: undefined;
+}
+
+export type InlineKeyboardButton = CallbackButton | CopyButton | LinkButton;
 
 /** Rows of buttons under a message. */
 export type InlineKeyboard = readonly (readonly InlineKeyboardButton[])[];
@@ -90,6 +100,12 @@ export function callbackButton(text: string, data: string): CallbackButton {
     throw new Error(`Invalid callback data format: ${JSON.stringify(data)}`);
   }
   return { text, callback_data: data };
+}
+
+/** A button that opens an https page; throws on any other address. */
+export function linkButton(text: string, url: string): LinkButton {
+  if (!url.startsWith('https://')) throw new Error('A button opens only an https page');
+  return { text, url };
 }
 
 /** The longest text a button can copy (Bot API limit). */

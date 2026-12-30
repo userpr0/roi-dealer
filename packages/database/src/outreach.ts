@@ -59,6 +59,8 @@ export interface MailboxDay {
   /** The letters' day of the mailbox's first letter: its warm-up counts from it. */
   readonly firstSentOn?: CalendarDay | undefined;
   readonly sentToday: number;
+  /** Letters to new companies a person approved that have not left yet (step 2b-4). */
+  readonly approved: number;
 }
 
 export interface MailboxRecent {
@@ -164,7 +166,10 @@ export interface OutreachQueries {
     at: Timestamp,
   ): Promise<void>;
   mailboxAddress(mailboxId: OutreachMailboxId, actor: Actor): Promise<string | undefined>;
-  /** What a mailbox sent: the day of its first letter and its letters of `day` (US Eastern). */
+  /**
+   * What a mailbox sent: the day of its first letter and its letters of `day` (US Eastern); and what
+   * waits in it to leave.
+   */
   mailboxDay(mailboxId: OutreachMailboxId, day: CalendarDay, actor: Actor): Promise<MailboxDay>;
   /** A mailbox's letters and complaints since `since` — its last resume. */
   mailboxRecent(
@@ -189,7 +194,7 @@ export interface OutreachQueries {
    * company's contact (a refusal of its address, `/forget`, the retention) is not a letter any more.
    */
   queue(seller: Actor, day: CalendarDay, limit: number, actor: Actor): Promise<QueueItem[]>;
-  /** How many of a seller's drafts of chains are due by `day`. */
+  /** How many letters of a seller's chains are due by `day` and have not left, approved or not. */
   waitingDrafts(seller: Actor, day: CalendarDay, actor: Actor): Promise<number>;
   /**
    * Companies for a first letter: checked, with a business address that is not in
@@ -239,12 +244,15 @@ export async function authorize(
   }
 }
 
-/** A seller works only with their own letters and signature; the owner with every one (D-068). */
+/**
+ * A seller works only with their own letters and signature; the owner with every one (D-068), and
+ * the system does for all of them what each has approved (ADR-0031).
+ */
 export function assertOwnWork(
   actor: Actor,
   seller: { readonly type: string; readonly id: string },
 ): void {
-  if (actor.type === 'owner') return;
+  if (actor.type === 'owner' || actor.type === 'system') return;
   if (actor.type === seller.type && actor.id === seller.id) return;
   throw new DomainError('permission_denied', 'A seller works only with their own letters', {
     actor_type: actor.type,
@@ -378,12 +386,15 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
     mailboxDay: (mailboxId, day, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
-        const rows = await executor<{ first: Date | string | null; today: string }[]>`
+        const rows = await executor<
+          { first: Date | string | null; today: string; approved: string }[]
+        >`
           select min((sent_at at time zone ${LETTERS_TIME_ZONE})::date) as first,
             count(*) filter (
               where (sent_at at time zone ${LETTERS_TIME_ZONE})::date = ${day}::date
-            )::text as today
-          from outreach_letters where mailbox_id = ${mailboxId} and sent_at is not null
+            )::text as today,
+            count(*) filter (where status = 'approved' and kind = 'chain')::text as approved
+          from outreach_letters where mailbox_id = ${mailboxId}
         `;
         const [row] = rows;
         return {
@@ -391,6 +402,7 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             ? {}
             : { firstSentOn: calendarDay(row.first) }),
           sentToday: Number(row?.today ?? 0),
+          approved: Number(row?.approved ?? 0),
         };
       }),
 
@@ -474,7 +486,8 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const rows = await executor<{ count: string }[]>`
           select count(*)::text as count from outreach_letters l
           where l.seller_type = ${seller.type} and l.seller_id = ${seller.id}
-            and l.kind = 'chain' and l.status = 'draft' and l.due_on <= ${day}::date
+            and l.kind = 'chain' and l.status in ('draft', 'approved')
+            and l.due_on <= ${day}::date
             and exists (select 1 from outreach_letter_texts t where t.letter_id = l.id)
         `;
         return Number(rows[0]?.count ?? 0);

@@ -134,6 +134,9 @@ importers:
       '@roi-dealer/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@roi-dealer/outreach':
+        specifier: workspace:*
+        version: link:../../packages/outreach
       '@roi-dealer/payments':
         specifier: workspace:*
         version: link:../../packages/payments

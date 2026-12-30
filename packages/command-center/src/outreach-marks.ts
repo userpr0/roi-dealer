@@ -1,13 +1,8 @@
-import type { TransactionScope } from '@roi-dealer/database';
 import {
-  cancelLetter,
   EDIT_REASONS,
-  type Actor,
   type CompanyId,
   type CompanyStatus,
   type EditReason,
-  type LetterKind,
-  type Timestamp,
 } from '@roi-dealer/domain';
 import { callbackButton, type CallbackButton, type InlineKeyboard } from '@roi-dealer/telegram';
 
@@ -82,6 +77,10 @@ export function waitText(minutes: number): string {
   return rest === 0 ? `${String(hours)} ч` : `${String(hours)} ч ${String(rest)} мин`;
 }
 
+/** A mailbox code paused because letters come back. */
+export const bouncesPauseText = (code: string): string =>
+  `⛔ ${code} на паузе: вернулось больше 2 % последних писем. Не отправляйте с него ничего и напишите Claude — разберём базу. Снимает паузу владелец: /mailbox resume ${code}.`;
+
 /** How long a client waits, at a glance: `replyWait` of the domain sets the levels. */
 export const WAIT_MARKS = { ok: '💬', nudge: '⏰', escalate: '🔴' } as const;
 
@@ -109,22 +108,4 @@ export function editReasonRows(
     rows.push(buttons.slice(index, index + 2));
   }
   return [...rows, [callbackButton('Отмена', cancel)]];
-}
-
-/**
- * Cancels the drafts for a company: letters of the chain, answers, or both. The draft of an answer
- * takes the client's words with it — nobody needs them any more.
- */
-export async function cancelDrafts(
-  scope: Pick<TransactionScope, 'repositories' | 'outreachReplies'>,
-  companyId: CompanyId,
-  { actor, at }: { readonly actor: Actor; readonly at: Timestamp },
-  kinds: readonly LetterKind[] = ['chain', 'answer'],
-): Promise<void> {
-  const letters = await scope.repositories.outreachLetters.listByCompany(companyId);
-  for (const letter of letters) {
-    if (letter.status !== 'draft' || !kinds.includes(letter.kind)) continue;
-    await scope.repositories.outreachLetters.update(cancelLetter(letter, { actor, at }), actor);
-    if (letter.kind === 'answer') await scope.outreachReplies.forgetTexts(letter.id, actor);
-  }
 }

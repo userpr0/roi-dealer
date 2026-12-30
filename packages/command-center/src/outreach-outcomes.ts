@@ -7,7 +7,6 @@ import type {
 import {
   clientCode,
   clientIdSchema,
-  COMPANY_AFTER_OUTCOME,
   companyCode,
   companyIdSchema,
   createClient,
@@ -18,26 +17,26 @@ import {
   introOffer,
   introOfferLine,
   lettersDay,
-  mailboxPauseReason,
-  markLetter,
   moveClient,
   moveCompany,
   outreachLetterIdSchema,
-  pauseMailbox,
   replyWait,
   sendLetter,
   timestampMs,
   type Actor,
-  type Company,
   type CompanyId,
   type CompanyStatus,
   type EditReason,
-  type OutreachLetter,
   type OutreachLetterId,
-  type OutreachMailbox,
   type Timestamp,
 } from '@roi-dealer/domain';
-import { KNOWN_MAIL_DOMAINS, OUTREACH_GUARD } from '@roi-dealer/outreach';
+import {
+  cancelOpenLetters,
+  KNOWN_MAIL_DOMAINS,
+  markCompany,
+  openConversation,
+  type OpenConversation,
+} from '@roi-dealer/outreach';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
   callbackButton,
@@ -61,7 +60,7 @@ import {
   type DealWork,
 } from './outreach-deals.js';
 import {
-  cancelDrafts,
+  bouncesPauseText,
   companyButton,
   dealButton,
   editReasonRows,
@@ -171,29 +170,6 @@ export interface OutreachOutcomesFlow {
   readonly handleButton: (context: CallbackContext) => Promise<void>;
   /** The card of a company that waits for an answer; none once it does not wait (/day). */
   readonly waitingCard: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage | undefined>;
-}
-
-/** What a confirmed mark works on, read again inside its transaction. */
-interface Marked {
-  readonly company: Company;
-  readonly conversation: Conversation;
-  readonly letter: OutreachLetter;
-  readonly mailbox: OutreachMailbox;
-}
-
-/** The company said no: its address goes to «do not write», every contact with it is deleted. */
-async function forgetAddress(
-  scope: TransactionScope,
-  { company, letter }: Marked,
-  actor: Actor,
-  at: Timestamp,
-): Promise<void> {
-  const address = await scope.outreach.letterAddress(letter.id, actor);
-  if (address?.email !== undefined) {
-    await scope.clients.refuse(address.email, actor, at);
-    await scope.companies.forgetEmail(address.email, actor);
-  }
-  await scope.companies.eraseContact(company.id, actor);
 }
 
 export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): OutreachOutcomesFlow {
@@ -454,7 +430,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
    */
   async function applyAnswered(
     scope: TransactionScope,
-    { company, conversation, letter, mailbox }: Marked,
+    { company, conversation, letter, mailbox }: OpenConversation,
     sent: SentAnswer,
     actor: Actor,
     at: Timestamp,
@@ -467,7 +443,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         ? await outreachLetters.getById(sent.draft.letterId)
         : undefined;
     if (sent === 'own' || draft === undefined) {
-      await cancelDrafts(scope, company.id, { actor, at }, ['answer']);
+      await cancelOpenLetters(scope, company.id, { actor, at }, ['answer']);
       const answer = draftLetter(
         {
           companyId: company.id,
@@ -505,79 +481,44 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   /** What the confirmed mark changes; returns the words for the seller. */
   async function applyMark(
     scope: TransactionScope,
-    marked: Marked,
+    marked: OpenConversation,
     mark: Exclude<Mark, 'answered'>,
     actor: Actor,
     at: Timestamp,
   ): Promise<string> {
-    const { company, letter, mailbox } = marked;
-    const { companies, outreachLetters, outreachMailboxes } = scope.repositories;
+    const { company, mailbox } = marked;
     const code = company.code;
-    const move = (status: CompanyStatus) =>
-      companies.update(moveCompany(company, status, { actor, at }), actor);
-    const record = (outcome: 'replied' | 'not_interested' | 'stop' | 'complaint') =>
-      scope.outreachResults.recordOutcome({ letterId: letter.id, outcome }, actor, at);
-    const pause = async (reason: 'bounces' | 'complaint'): Promise<boolean> => {
-      if (mailbox.status !== 'active') return false;
-      await outreachMailboxes.update(
-        pauseMailbox(mailbox, reason, { actor: OUTREACH_GUARD, at }),
-        OUTREACH_GUARD,
-      );
-      return true;
-    };
-
-    await cancelDrafts(scope, company.id, { actor, at });
-    if (mark === 'bounced') {
-      await outreachLetters.update(markLetter(letter, 'bounced', { actor, at }), actor);
-      await move('lost');
-      const recent = await scope.outreach.mailboxRecent(mailbox.id, mailbox.updatedAt, actor);
-      const reason = mailboxPauseReason(recent.letters, recent.complaints);
-      const paused = reason !== undefined && (await pause(reason));
-      return [
-        `↩️ ${code}: письмо вернулось, этот адрес больше не берём.`,
-        ...(paused
-          ? [
-              `⛔ ${mailbox.code} на паузе: вернулось больше 2 % последних писем. Не отправляйте с него ничего и напишите Claude — разберём базу. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
-            ]
-          : []),
-      ].join('\n');
+    const { paused } = await markCompany(scope, marked, mark, { actor, at });
+    switch (mark) {
+      case 'bounced':
+        return [
+          `↩️ ${code}: письмо вернулось, этот адрес больше не берём.`,
+          ...(paused ? [bouncesPauseText(mailbox.code)] : []),
+        ].join('\n');
+      case 'replied':
+        return `💬 ${code}: ответили. Других писем цепочки не будет.`;
+      case 'not_interested':
+        return `🙅 ${code}: не интересно. Больше не пишем.`;
+      case 'stop':
+        return `🚫 ${code}: адрес удалён и в списке «не писать» навсегда.`;
+      case 'complaint':
+        return [
+          `⚠️ ${code}: жалоба записана, адрес удалён и в списке «не писать» навсегда.`,
+          `⛔ ${mailbox.code} на паузе: не отправляйте с него новых писем. Напишите Claude — разберём, что пошло не так. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
+        ].join('\n');
     }
-    if (mark === 'replied') {
-      await record('replied');
-      await move(COMPANY_AFTER_OUTCOME.replied);
-      return `💬 ${code}: ответили. Других писем цепочки не будет.`;
-    }
-    if (mark === 'not_interested') {
-      await record('not_interested');
-      await move(COMPANY_AFTER_OUTCOME.not_interested);
-      return `🙅 ${code}: не интересно. Больше не пишем.`;
-    }
-    if (mark === 'complaint' && letter.status === 'sent') {
-      await outreachLetters.update(markLetter(letter, 'complained', { actor, at }), actor);
-    }
-    await forgetAddress(scope, marked, actor, at);
-    await record(mark);
-    await move(COMPANY_AFTER_OUTCOME[mark]);
-    if (mark === 'stop') {
-      return `🚫 ${code}: адрес удалён и в списке «не писать» навсегда.`;
-    }
-    await pause('complaint');
-    return [
-      `⚠️ ${code}: жалоба записана, адрес удалён и в списке «не писать» навсегда.`,
-      `⛔ ${mailbox.code} на паузе: не отправляйте с него новых писем. Напишите Claude — разберём, что пошло не так. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
-    ].join('\n');
   }
 
   /** The company became a client: the client with its contact, the works and the journal's line. */
   async function applyDeal(
     scope: TransactionScope,
-    { company, letter }: Marked,
+    { company, letter }: OpenConversation,
     { works, gift }: { readonly works: readonly DealWork[]; readonly gift: boolean },
     actor: Actor,
     at: Timestamp,
   ): Promise<string> {
     const repos = scope.repositories;
-    await cancelDrafts(scope, company.id, { actor, at });
+    await cancelOpenLetters(scope, company.id, { actor, at });
     let current = company;
     for (const status of ['replied', 'won'] as const) {
       if (current.status === status) continue;
@@ -661,19 +602,9 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       async (scope) => {
         const at = deps.now();
         const companyId = companyIdSchema.parse(item.companyId);
-        const [conversation] = await scope.outreachResults.conversations(
-          { by: 'company', companyId },
-          1,
-          seller,
-        );
-        if (conversation === undefined || conversation.version !== item.version) return STALE;
-        const [company, letter, mailbox] = [
-          await scope.repositories.companies.getById(companyId),
-          await scope.repositories.outreachLetters.getById(conversation.letterId),
-          await scope.repositories.outreachMailboxes.getById(conversation.mailboxId),
-        ];
-        if (company === undefined || letter === undefined || mailbox === undefined) return STALE;
-        const marked: Marked = { company, conversation, letter, mailbox };
+        const marked = await openConversation(scope, companyId, seller);
+        if (marked?.company.version !== item.version) return STALE;
+        const { company } = marked;
         if (item.kind === 'deal') {
           return DEAL_FROM.includes(company.status)
             ? applyDeal(scope, marked, item, seller, at)

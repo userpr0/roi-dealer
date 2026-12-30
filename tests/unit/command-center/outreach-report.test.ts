@@ -87,7 +87,7 @@ const database = {
   },
   outreach: {
     mailboxDay: (): Promise<MailboxDay> =>
-      Promise.resolve({ firstSentOn: '2027-01-05' as never, sentToday: 30 }),
+      Promise.resolve({ firstSentOn: '2027-01-05' as never, sentToday: 30, approved: 0 }),
     replyStats: () =>
       Promise.resolve(
         KEYS.niche.slice(0, 3).flatMap((niche) =>

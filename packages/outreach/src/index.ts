@@ -97,6 +97,31 @@ export {
 } from './replies.js';
 export type { CheckedReply, ReplyAnswer, ReplyContext, ReplyDraft, ReplyEntry } from './replies.js';
 export { CHAIN_TEMPLATE, findingNote, followUpBody, selfCheckLine } from './follow-ups.js';
+export { composedLetter, letterMaterial } from './letter-text.js';
+export {
+  answerLeft,
+  cancelOpenLetters,
+  chainLetterLeft,
+  draftAnswer,
+  markCompany,
+  NO_WORDS,
+  openConversation,
+  returnApproved,
+  stopWaiting,
+} from './progress.js';
+export type { ChainStep, CompanyMark, Doing, OpenConversation } from './progress.js';
+export { createGmailClient, GMAIL_SCOPES, GmailError } from './mailboxes/gmail.js';
+export type { GmailClient, GmailMessage, GmailPart, GmailSettings } from './mailboxes/gmail.js';
+export { createKeyBox } from './mailboxes/key-box.js';
+export type { KeyBox } from './mailboxes/key-box.js';
+export { rawMessage } from './mailboxes/message.js';
+export type { OutgoingMessage } from './mailboxes/message.js';
+export { addressesIn, plainOptOut, readIncoming } from './mailboxes/incoming.js';
+export type { IncomingMail, OptOut } from './mailboxes/incoming.js';
+export { OUTREACH_MAILER, returnFromGoogle } from './mailboxes/sign-in.js';
+export type { GoogleReturn } from './mailboxes/sign-in.js';
+export { createMailDesk, MAILBOX_MODULE_KEY } from './mailboxes/desk.js';
+export type { MailDesk, MailDeskOptions } from './mailboxes/desk.js';
 export {
   chainsFinishedBefore,
   draftPlan,
