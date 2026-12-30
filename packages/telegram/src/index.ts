@@ -31,6 +31,8 @@ export {
 } from './config.js';
 export {
   createTelegramClient,
+  MAX_MESSAGE_LENGTH,
+  messageParts,
   redactSecret,
   TelegramApiError,
   TelegramRequestError,

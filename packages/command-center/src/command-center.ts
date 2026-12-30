@@ -453,14 +453,12 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     send: async (date) => {
       // D-014 п.12: on Monday the weekly review replaces the daily digest.
       const outcome = isReviewDay(date)
-        ? await sendWeeklyReview(
-            database,
-            date,
-            nowMs(),
-            options.deliverDigest,
-            options.deliverCard,
-            await todoLine(),
-          )
+        ? await sendWeeklyReview(database, date, nowMs(), {
+            deliver: options.deliverDigest,
+            deliverCard: options.deliverCard,
+            logger,
+            todo: await todoLine(),
+          })
         : await sendDailyDigest(database, date, nowMs(), options.deliverDigest, await todoLine());
       logger.info('daily digest', { date, outcome, correlation_id: `digest-${date}` });
     },

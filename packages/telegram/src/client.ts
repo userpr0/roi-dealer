@@ -59,7 +59,10 @@ export interface GetUpdatesParams {
 export interface TelegramClient {
   getMe(): Promise<TelegramUser>;
   getUpdates(params: GetUpdatesParams, signal?: AbortSignal): Promise<TelegramUpdate[]>;
-  /** Sends plain text (no parse mode, so user-provided text cannot inject markup). */
+  /**
+   * Sends plain text (no parse mode, so user-provided text cannot inject markup). A text longer
+   * than one message goes as several, with the buttons under the last.
+   */
   sendMessage(params: {
     readonly chatId: number;
     readonly text: string;
@@ -102,6 +105,24 @@ export interface TelegramClient {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+
+/** Telegram's limit for one message. */
+export const MAX_MESSAGE_LENGTH = 4_096;
+
+/** A text too long for one message, cut at its line breaks; a longer line is cut where it must. */
+export function messageParts(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > MAX_MESSAGE_LENGTH) {
+    const lineBreak = rest.lastIndexOf('\n', MAX_MESSAGE_LENGTH);
+    let end = lineBreak > 0 ? lineBreak : MAX_MESSAGE_LENGTH;
+    // Never between the two halves of an emoji.
+    if (/[\uD800-\uDBFF]/.test(rest.charAt(end - 1))) end -= 1;
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(lineBreak > 0 ? end + 1 : end);
+  }
+  return [...parts, rest];
+}
 
 /** Removes every occurrence of `secret` from `text`. */
 export function redactSecret(text: string, secret: string): string {
@@ -201,7 +222,14 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramCl
     },
 
     async sendMessage({ chatId, text, keyboard }) {
-      await call('sendMessage', { chat_id: chatId, text, ...replyMarkup(keyboard) });
+      const parts = messageParts(text);
+      for (const [index, part] of parts.entries()) {
+        await call('sendMessage', {
+          chat_id: chatId,
+          text: part,
+          ...replyMarkup(index === parts.length - 1 ? keyboard : undefined),
+        });
+      }
     },
 
     async editMessageText({ chatId, messageId, text, keyboard }) {

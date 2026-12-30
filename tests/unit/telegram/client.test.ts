@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTelegramClient,
+  MAX_MESSAGE_LENGTH,
+  messageParts,
   redactSecret,
   TelegramApiError,
   TelegramRequestError,
@@ -28,6 +30,16 @@ function requestOf(fetchMock: ReturnType<typeof fakeFetch>) {
   }
   return { url, body: JSON.parse(init.body) as Record<string, unknown> };
 }
+
+describe('messageParts', () => {
+  it('leaves a text that fits alone and cuts a longer line only between characters', () => {
+    expect(messageParts('коротко')).toEqual(['коротко']);
+    expect(messageParts('')).toEqual(['']);
+    const line = `${'x'.repeat(MAX_MESSAGE_LENGTH - 1)}😀${'y'.repeat(10)}`;
+    const parts = messageParts(line);
+    expect(parts).toEqual(['x'.repeat(MAX_MESSAGE_LENGTH - 1), `😀${'y'.repeat(10)}`]);
+  });
+});
 
 describe('createTelegramClient', () => {
   it('posts JSON to /bot<token>/<method> and returns the parsed result', async () => {
@@ -147,6 +159,32 @@ describe('createTelegramClient', () => {
       ['answerCallbackQuery', { callback_query_id: 'q1', text: 'Готово' }],
       ['setChatMenuButton', { chat_id: 1, menu_button: menuButton }],
     ]);
+  });
+
+  it('sends a text longer than one message as several, the buttons under the last', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(JSON.stringify({ ok: true, result: true }))),
+    );
+    const client = createTelegramClient({ token: TOKEN, fetch: fetchMock });
+    const lines = Array.from({ length: 100 }, (_, index) => `${String(index)} ${'а'.repeat(80)}`);
+    const keyboard = [[{ text: 'Открыть', callback_data: 'dy:n' }]];
+
+    await client.sendMessage({ chatId: 1, text: lines.join('\n'), keyboard });
+
+    const bodies = fetchMock.mock.calls.map(
+      ([, init]) =>
+        JSON.parse(typeof init?.body === 'string' ? init.body : '') as {
+          text: string;
+          reply_markup?: unknown;
+        },
+    );
+    expect(bodies.length).toBeGreaterThan(1);
+    expect(bodies.every(({ text }) => text.length <= MAX_MESSAGE_LENGTH)).toBe(true);
+    // Nothing is lost and no line is torn.
+    expect(bodies.flatMap(({ text }) => text.split('\n'))).toEqual(lines);
+    expect(bodies.map((body) => body.reply_markup !== undefined)).toEqual(
+      bodies.map((_, index) => index === bodies.length - 1),
+    );
   });
 
   it('treats an edit to the same content as done', async () => {

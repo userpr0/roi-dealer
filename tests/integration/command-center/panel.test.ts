@@ -192,10 +192,10 @@ describe('alerts and the weekly review (PHASE 13, D-014 п.12)', () => {
       return Promise.resolve();
     };
     await expect(
-      sendWeeklyReview(db, '2026-10-19', Date.now(), deliver, deliverCard),
+      sendWeeklyReview(db, '2026-10-19', Date.now(), { deliver, deliverCard, logger }),
     ).resolves.toBe('sent');
     await expect(
-      sendWeeklyReview(db, '2026-10-19', Date.now(), deliver, deliverCard),
+      sendWeeklyReview(db, '2026-10-19', Date.now(), { deliver, deliverCard, logger }),
     ).resolves.toBe('already_sent');
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('🗓 Недельный разбор');
@@ -234,7 +234,9 @@ describe('alerts and the weekly review (PHASE 13, D-014 п.12)', () => {
       sent.push(text);
       return Promise.resolve();
     };
-    await expect(sendWeeklyReview(db, '2026-10-26', Date.now(), deliver)).resolves.toBe('sent');
+    await expect(sendWeeklyReview(db, '2026-10-26', Date.now(), { deliver, logger })).resolves.toBe(
+      'sent',
+    );
     expect(sent).toHaveLength(2);
     expect(sent[0]).toContain('🗓 Недельный разбор');
     expect(sent[1]).toContain('📡 Радар недели · US');

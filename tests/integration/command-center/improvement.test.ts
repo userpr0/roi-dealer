@@ -123,10 +123,11 @@ describe('the weekly improvement on a real database', () => {
   it('comes as its own message after Monday’s review and on /review', async () => {
     const block = (await weeklyImprovement(db, MONDAY)) ?? expect.unreachable();
     const sent: string[] = [];
-    await sendWeeklyReview(db, '2027-02-08', MONDAY, (text) => {
+    const deliver = (text: string) => {
       sent.push(text);
       return Promise.resolve();
-    });
+    };
+    await sendWeeklyReview(db, '2027-02-08', MONDAY, { deliver, logger });
     expect(sent).toHaveLength(2);
     expect(sent[0]).toContain('🗓 Недельный разбор');
     expect(sent[0]).toContain('✉️ Письма недели: отправлено 13');
@@ -144,5 +145,36 @@ describe('the weekly improvement on a real database', () => {
       expect.stringContaining('🗓 Недельный разбор') as string,
       '🔧 Что улучшить',
     ]);
+  });
+
+  it('neither stops nor repeats Monday’s review when it cannot be counted', async () => {
+    const { logger: capturing, records } = createCapturingLogger('bot');
+    const broken: Database = {
+      ...db,
+      outreachResults: {
+        ...db.outreachResults,
+        editStats: () => Promise.reject(new Error('column does not exist')),
+      },
+    };
+    const sent: string[] = [];
+    const deliver = (text: string) => {
+      sent.push(text);
+      return Promise.resolve();
+    };
+    const send = () =>
+      sendWeeklyReview(broken, '2027-02-15', MONDAY + 7 * DAY_MS, { deliver, logger: capturing });
+    await expect(send()).resolves.toBe('sent');
+    await expect(send()).resolves.toBe('already_sent');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('🗓 Недельный разбор');
+    expect(sent[0]).toContain('⚠️ Не посчиталось: «Что улучшить». Остальное верно');
+    expect(sent[0]).toContain('📰 Дайджест');
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        message: 'a part of the weekly review failed',
+        part: '«Что улучшить»',
+      }),
+    );
   });
 });

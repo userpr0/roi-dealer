@@ -95,6 +95,7 @@ export {
   weeklyProposals,
   weeklyReviewText,
   type ReviewProposal,
+  type WeeklyReviewDelivery,
 } from './stats.js';
 export {
   answerText,
