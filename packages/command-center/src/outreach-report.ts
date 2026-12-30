@@ -28,8 +28,7 @@ import {
 import { chainsFinishedBefore, OUTREACH_GUARD } from '@roi-dealer/outreach';
 import { areaLabel, COMPANY_STATUS_LABELS, nicheLabel } from './companies.js';
 import { formatKyivDate } from './kyiv-time.js';
-import { waitText } from './outreach-outcomes.js';
-import { EDIT_REASON_LABELS } from './outreach-queue.js';
+import { EDIT_REASON_LABELS, waitText } from './outreach-marks.js';
 
 /*
  * The letters in numbers (phase 44 part 2b, step 2b-3b; D-073, D-086, D-100): /outreach for the
@@ -370,7 +369,7 @@ export async function outreachWeekLines(database: Database, nowMs: number): Prom
   const period = { from: iso(nowMs - WEEK_DAYS * DAY_MS), to: iso(nowMs + 1) };
   const [week, edits] = await Promise.all([
     database.outreachResults.numbers(period, OUTREACH_GUARD),
-    database.outreachResults.editStats(period, OUTREACH_GUARD),
+    database.outreachResults.editStats('chain', period, OUTREACH_GUARD),
   ]);
   const [top] = edits.reasons;
   return [

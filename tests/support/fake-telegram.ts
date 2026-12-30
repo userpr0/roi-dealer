@@ -43,7 +43,7 @@ export interface FakeTelegram {
 function buttonsOf(params: Record<string, unknown>): string[] | undefined {
   const markup = params['reply_markup'] as
     { inline_keyboard?: { callback_data?: string }[][] } | undefined;
-  return markup?.inline_keyboard?.flat().map((button) => String(button.callback_data));
+  return markup?.inline_keyboard?.flat().flatMap((button) => button.callback_data ?? []);
 }
 
 function waitFor<T>(

@@ -74,23 +74,43 @@ export function giftIssues(body: string): string[] {
     : ['body: end by offering to send the review and "five pictures", the number as a word'];
 }
 
-/** The rules every text of a letter follows: subject, body and the code's own lines. */
-function textIssues(field: string, value: string, allowed: ReadonlySet<string>): string[] {
+/** How the model hears of the rules that depend on what it writes. */
+export interface TextRuleWords {
+  readonly contacts: string;
+  readonly money: string;
+  readonly numbers: string;
+  /** What the client wrote: an answer may repeat their own hard word («our site was hacked»). */
+  readonly heard?: string | undefined;
+}
+
+const LETTER_WORDS: TextRuleWords = {
+  contacts: 'no links, emails or phone numbers in the first letter',
+  money: 'no money amounts (the offer line is added by code)',
+  numbers: 'no numbers the findings do not give',
+};
+
+/** The rules every text of a letter or an answer follows, whoever writes it. */
+export function textIssues(
+  field: string,
+  value: string,
+  allowed: ReadonlySet<string>,
+  words: TextRuleWords = LETTER_WORDS,
+): string[] {
   const issues: string[] = [];
   if (NON_LATIN.test(value)) issues.push(`${field}: write in English`);
-  if (LINK.test(value) || containsContactData(value)) {
-    issues.push(`${field}: no links, emails or phone numbers in the first letter`);
+  if (LINK.test(value) || containsContactData(value)) issues.push(`${field}: ${words.contacts}`);
+  if (MONEY.test(value)) issues.push(`${field}: ${words.money}`);
+  const heard = words.heard ?? '';
+  if (INTIMIDATION.test(value) && !INTIMIDATION.test(heard)) {
+    issues.push(`${field}: no threats or intimidation`);
   }
-  if (MONEY.test(value))
-    issues.push(`${field}: no money amounts (the offer line is added by code)`);
-  if (INTIMIDATION.test(value)) issues.push(`${field}: no threats or intimidation`);
-  if (URGENCY.test(value)) issues.push(`${field}: no false urgency`);
+  if (URGENCY.test(value) && !URGENCY.test(heard)) issues.push(`${field}: no false urgency`);
   for (const [pattern, what] of FABRICATION) {
     if (pattern.test(value)) issues.push(`${field}: no ${what}`);
   }
   for (const number of numbersOf(value)) {
     if (!allowed.has(number)) {
-      issues.push(`${field}: no numbers the findings do not give`);
+      issues.push(`${field}: ${words.numbers}`);
       break;
     }
   }
@@ -198,4 +218,12 @@ export function composeFollowUp(
     signature(parts.sender, true),
     optOutLine(parts.sender.company),
   ].join('\n\n');
+}
+
+/**
+ * An answer to a client who wrote to us, in the same thread: our letter with the way to stop
+ * letters stands below it, so the answer does not repeat it.
+ */
+export function composeAnswer(body: string, sender: OutreachSender): string {
+  return [body.trim(), signature(sender, true)].join('\n\n');
 }

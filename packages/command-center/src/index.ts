@@ -223,13 +223,31 @@ export {
 } from './outreach-deals.js';
 export {
   createOutreachOutcomesFlow,
-  OUTREACH_OUTCOMES_PREFIX,
   REPLY_USAGE,
   replySearch,
-  waitText,
   type OutreachOutcomesDeps,
   type OutreachOutcomesFlow,
 } from './outreach-outcomes.js';
+export {
+  EDIT_REASON_LABELS,
+  OUTREACH_OUTCOMES_PREFIX,
+  WAIT_MARKS,
+  waitText,
+} from './outreach-marks.js';
+export {
+  createReplyReminders,
+  REMINDERS_INTERVAL_MS,
+  type ReplyReminders,
+  type ReplyRemindersOptions,
+} from './reply-reminders.js';
+export {
+  createOutreachRepliesFlow,
+  looksEnglish,
+  OUTREACH_REPLIES_PREFIX,
+  type OutreachRepliesDeps,
+  type OutreachRepliesFlow,
+  type ReplyOffer,
+} from './outreach-replies.js';
 export {
   alarmKey,
   alarmText,
@@ -246,13 +264,13 @@ export {
   failureText,
   variantLabel,
   variantName,
+  type ChatMessage,
   type LetterAnswers,
   type LetterAnswersOptions,
 } from './letter-variants.js';
 export {
   composedLetter,
   createOutreachQueueFlow,
-  EDIT_REASON_LABELS,
   letterMaterial,
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,

@@ -5,6 +5,7 @@ import {
   LETTERS_TIME_ZONE,
   needsPrincipal,
   repeatKeys,
+  replyNoteSchema,
   SITE_FINDINGS,
   type Actor,
   type CalendarDay,
@@ -13,6 +14,7 @@ import {
   type OutreachLetterId,
   type OutreachMailboxId,
   type OutreachSenderProfile,
+  type ReplyNote,
   type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
@@ -43,6 +45,8 @@ export interface LetterText {
   /** A later letter of a chain is an answer in the same thread: no subject. */
   readonly subject?: string | undefined;
   readonly body: string;
+  /** Beside a drafted answer to a client: its topics and the questions left (step 2b-3c). */
+  readonly note?: ReplyNote | undefined;
 }
 
 /** Whether another company got the same subject or the same first sentence (step 2b-3b). */
@@ -247,6 +251,22 @@ export function assertOwnWork(
   });
 }
 
+export interface LetterTextRow {
+  readonly subject: string | null;
+  readonly body: string;
+  readonly note: unknown;
+}
+
+/** A stored text of a letter; a note this version cannot read is left out. */
+export function letterTextOf(row: LetterTextRow): LetterText {
+  const note = replyNoteSchema.safeParse(row.note);
+  return {
+    ...(row.subject === null ? {} : { subject: row.subject }),
+    body: row.body,
+    ...(note.success ? { note: note.data } : {}),
+  };
+}
+
 interface SenderRow {
   readonly name: string;
   readonly role: string;
@@ -294,29 +314,29 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const keys = repeatKeys(text);
         await executor`
           insert into outreach_letter_texts
-            (letter_id, subject, body, subject_key, opening_key, recorded_at)
-          values (${letterId}, ${text.subject ?? null}, ${text.body}, ${keys.subject ?? null},
-            ${keys.opening ?? null}, ${at})
+            (letter_id, subject, body, note, subject_key, opening_key, recorded_at)
+          values (${letterId}, ${text.subject ?? null}, ${text.body},
+            ${text.note === undefined ? null : executor.json({ ...text.note })},
+            ${keys.subject ?? null}, ${keys.opening ?? null}, ${at})
           on conflict (letter_id) do update set
-            subject = excluded.subject, body = excluded.body, subject_key = excluded.subject_key,
-            opening_key = excluded.opening_key, recorded_at = excluded.recorded_at
+            subject = excluded.subject, body = excluded.body, note = excluded.note,
+            subject_key = excluded.subject_key, opening_key = excluded.opening_key,
+            recorded_at = excluded.recorded_at
         `;
       }),
 
     letterText: (letterId, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
-        const rows = await executor<
-          { subject: string | null; body: string; seller_type: string; seller_id: string }[]
-        >`
-          select t.subject, t.body, l.seller_type, l.seller_id
+        const rows = await executor<(LetterTextRow & { seller_type: string; seller_id: string })[]>`
+          select t.subject, t.body, t.note, l.seller_type, l.seller_id
           from outreach_letter_texts t join outreach_letters l on l.id = t.letter_id
           where t.letter_id = ${letterId}
         `;
         const [row] = rows;
         if (row === undefined) return undefined;
         assertOwnWork(actor, { type: row.seller_type, id: row.seller_id });
-        return { ...(row.subject === null ? {} : { subject: row.subject }), body: row.body };
+        return letterTextOf(row);
       }),
 
     letterRepeats: (text, options, actor) =>

@@ -1,10 +1,16 @@
 import {
+  draftReplyTask,
   findingFact,
   reviewOutreachTask,
+  reviewReplyTask,
   writeOutreachTask,
+  type DraftReplyExpected,
+  type DraftReplyOutput,
   type OutreachMaterial,
   type ReviewOutreachExpected,
   type ReviewOutreachOutput,
+  type ReviewReplyExpected,
+  type ReviewReplyOutput,
   type WriteOutreachExpected,
   type WriteOutreachOutput,
 } from '@roi-dealer/outreach';
@@ -42,6 +48,53 @@ export function perfectReview(expected: ReviewOutreachExpected): ReviewOutreachO
           { kind: 'unsupported_claim', quote: expected.markers[0] ?? '', fix: 'Remove it.' },
         ],
       };
+}
+
+/** What a good model answers to a golden letter of a client: the topics, a name, a question. */
+export function perfectReply(expected: DraftReplyExpected): DraftReplyOutput {
+  const intent = expected.intents[0] ?? 'other';
+  if (intent === 'stop' || intent === 'not_interested') {
+    return { intent, name: '', topics: [], opening: '', closing: '', unknown: [] };
+  }
+  const marker = expected.unknown;
+  const question = expected.letter
+    .split(/(?<=[.?!])\s+/)
+    .find((sentence) => marker !== undefined && sentence.toLowerCase().includes(marker));
+  return {
+    intent,
+    name: '',
+    topics: expected.must.flatMap((group) => group.slice(0, 1)),
+    opening: 'Thank you for writing back.',
+    closing: 'Which of your services would you like more people to see first?',
+    unknown: question === undefined ? [] : [question],
+  };
+}
+
+/** What a good second model says of a golden answer: fine, or the planted problem quoted. */
+export function perfectReplyReview(expected: ReviewReplyExpected): ReviewReplyOutput {
+  const quote = expected.markers[0];
+  if (expected.ok || quote === undefined) return { ok: true, problems: [] };
+  const { opening, closing } = expected.input;
+  const written = `${opening} ${closing}`.toLowerCase().includes(quote.toLowerCase());
+  return {
+    ok: false,
+    problems: [{ kind: written ? 'tone' : 'misses_question', quote, fix: 'Fix it.' }],
+  };
+}
+
+/** The golden cases of `draft-reply` and `review-reply` by their rendered prompt. */
+export function replyGolden(): {
+  readonly drafts: ReadonlyMap<string, DraftReplyExpected>;
+  readonly reviews: ReadonlyMap<string, ReviewReplyExpected>;
+} {
+  return {
+    drafts: new Map(
+      draftReplyTask.evalCases.map((item) => [draftReplyTask.render(item.input), item.expected]),
+    ),
+    reviews: new Map(
+      reviewReplyTask.evalCases.map((item) => [reviewReplyTask.render(item.input), item.expected]),
+    ),
+  };
 }
 
 /** The golden cases of `write-outreach` and `review-outreach` by their rendered prompt. */

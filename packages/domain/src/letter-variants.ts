@@ -15,6 +15,8 @@ export const VARIANT_FAILURES = [
   'budget',
   /** A model wrote a letter, and the checks refused it. */
   'rejected',
+  /** The model read the client's letter as a no: there is nothing to answer (step 2b-3c). */
+  'refusal',
   /** No model answered. */
   'failed',
   /** The letter was sent or cancelled before the answer: nobody waits for it. */

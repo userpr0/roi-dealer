@@ -65,20 +65,44 @@ export const telegramUpdateSchema = z.object({
 });
 export type TelegramUpdate = z.infer<typeof telegramUpdateSchema>;
 
-export interface InlineKeyboardButton {
+/** A button that calls the bot back with its data. */
+export interface CallbackButton {
   readonly text: string;
   readonly callback_data: string;
+  readonly copy_text?: undefined;
 }
+
+/** A button that copies a short text on the person's device; the bot is not told. */
+export interface CopyButton {
+  readonly text: string;
+  readonly copy_text: { readonly text: string };
+  readonly callback_data?: undefined;
+}
+
+export type InlineKeyboardButton = CallbackButton | CopyButton;
 
 /** Rows of buttons under a message. */
 export type InlineKeyboard = readonly (readonly InlineKeyboardButton[])[];
 
 /** A button whose data is checked against `CALLBACK_DATA_PATTERN`; throws on invalid data. */
-export function callbackButton(text: string, data: string): InlineKeyboardButton {
+export function callbackButton(text: string, data: string): CallbackButton {
   if (!CALLBACK_DATA_PATTERN.test(data)) {
     throw new Error(`Invalid callback data format: ${JSON.stringify(data)}`);
   }
   return { text, callback_data: data };
+}
+
+/** The longest text a button can copy (Bot API limit). */
+export const MAX_COPY_TEXT = 256;
+
+/**
+ * The button that copies `copied` in one tap; nothing when the text is empty or too long for a
+ * button — the person copies it from the message then.
+ */
+export function copyButtons(text: string, copied: string | undefined): readonly CopyButton[] {
+  return copied === undefined || copied.trim() === '' || copied.length > MAX_COPY_TEXT
+    ? []
+    : [{ text, copy_text: { text: copied } }];
 }
 
 export interface BotCommand {

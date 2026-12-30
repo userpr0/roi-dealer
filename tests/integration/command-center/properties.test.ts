@@ -219,7 +219,7 @@ describe('leads of an object page in the bot (phase 36, ADR-0016 §12)', () => {
     expect(notice?.text).toContain('📥 Заявка на «Тетіїв, Соборна, 42 м², оренда»');
     expect(notice?.text).toContain('Канал: OLX · материал tet01-obh-01 · удобно: Viber');
     expect(notice?.text).not.toContain('671234567');
-    const buttons = (notice?.keyboard ?? []).flat().map((button) => button.callback_data);
+    const buttons = (notice?.keyboard ?? []).flat().flatMap((button) => button.callback_data ?? []);
     expect(buttons[0]).toMatch(/^pr:c:\d+$/);
     leadId = Number(buttons[0]?.split(':')[2]);
     expect(buttons.slice(1)).toEqual([

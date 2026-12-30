@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import type {
   AddressViewOutcome,
   Database,
@@ -54,6 +53,7 @@ import {
   composeOutreach,
   followUpBody,
   namesGiftPictures,
+  OUTREACH_LIMITS,
   OUTREACH_PLANNER,
   outreachFacts,
   outreachMaterial,
@@ -61,19 +61,19 @@ import {
   type OutreachMaterial,
   type ResolveMx,
 } from '@roi-dealer/outreach';
-import { agentModuleKey, moduleStateOf } from '@roi-dealer/modules';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
   callbackButton,
+  copyButtons,
   type CallbackContext,
   type CommandContext,
   type InlineKeyboard,
   type InlineKeyboardButton,
 } from '@roi-dealer/telegram';
 import { areaLabel, FINDING_LABELS, nicheLabel } from './companies.js';
-import { CONFIRMATION_TTL_MS, loadAutomationControl } from './kill-switch.js';
-import { authorsLine, variantLabel, variantName } from './letter-variants.js';
-import { OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
+import { createConfirmations } from './confirmations.js';
+import { agentStopped, authorsLine, variantLabel, variantName } from './letter-variants.js';
+import { companyButton, EDIT_REASON_LABELS, editReasonRows } from './outreach-marks.js';
 
 /*
  * The seller's queue of letters in the bot (phase 44 part 2b, step 2b-3; D-068, D-086, D-093):
@@ -93,26 +93,14 @@ import { OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
 export const OUTREACH_QUEUE_PREFIX = 'oq';
 /** How many due letters a seller's queue reads at once. */
 const QUEUE_LIMIT = 20;
-const MAX_PENDING = 30;
 
 const STEP_COUNT = 3;
 const DAY_MS = 86_400_000;
 const STALE = '⌛ Подтверждение устарело. Откройте /queue снова.';
-/** The switch of the agent that writes the letters. */
-const WRITER_MODULE = agentModuleKey('outreach-writer');
+/** The agent that writes the letters. */
+const WRITER = 'outreach-writer';
 const OTHER_AI_WRITES = '⏳ Другая AI уже пишет свой вариант — пришлю его сюда.';
 const ASKS_SPENT = `Другие AI уже ответили ${String(ASKS_PER_LETTER)} раза. Дело не в модели: нажмите «🔄 Переписать» и назовите причину.`;
-
-/** Why a person changed a letter: the buttons of /edit and «Переписать», the weekly review. */
-export const EDIT_REASON_LABELS: Readonly<Record<EditReason, string>> = {
-  facts: 'неверные факты',
-  tone: 'не тот тон',
-  language: 'язык, ошибки',
-  generic: 'слишком общее',
-  offer: 'предложение',
-  length: 'длина',
-  other: 'просто хочу иначе',
-};
 
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   name: 'Name — имя',
@@ -315,12 +303,6 @@ type Pending =
       readonly variant: number;
     };
 
-interface Remembered {
-  readonly item: Pending;
-  readonly seller: string;
-  readonly expiresAtMs: number;
-}
-
 export interface OutreachQueueDeps {
   readonly database: Database;
   readonly now: () => Timestamp;
@@ -347,34 +329,15 @@ export interface OutreachQueueFlow {
 export const openLetterButton = (letterId: OutreachLetterId): string =>
   `${OUTREACH_QUEUE_PREFIX}:l:${letterId}`;
 
-const actorKey = (actor: Actor): string => `${actor.type}:${actor.id}`;
-
 export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueFlow {
   const { database } = deps;
-  const pending = new Map<string, Remembered>();
   const nowMs = (): number => timestampMs(deps.now());
+  const pending = createConfirmations<Pending>(nowMs);
 
-  function remember(item: Pending, seller: Actor): string {
-    const current = nowMs();
-    for (const [nonce, entry] of pending) if (entry.expiresAtMs <= current) pending.delete(nonce);
-    while (pending.size >= MAX_PENDING) {
-      const oldest = pending.keys().next().value;
-      if (oldest === undefined) break;
-      pending.delete(oldest);
-    }
-    const nonce = randomBytes(8).toString('hex');
-    pending.set(nonce, {
-      item,
-      seller: actorKey(seller),
-      expiresAtMs: current + CONFIRMATION_TTL_MS,
-    });
-    return nonce;
-  }
-
-  const confirm = (nonce: string, yes: string): InlineKeyboard => [
+  const confirm = (key: string, yes: string): InlineKeyboard => [
     [
-      callbackButton(yes, `${OUTREACH_QUEUE_PREFIX}:y:${nonce}`),
-      callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${nonce}`),
+      callbackButton(yes, `${OUTREACH_QUEUE_PREFIX}:y:${key}`),
+      callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${key}`),
     ],
   ];
 
@@ -385,19 +348,14 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     item: Pending,
     question: string,
   ): Promise<void> {
-    const nonce = remember(item, seller);
-    const buttons = EDIT_REASONS.map((reason) =>
-      callbackButton(
-        EDIT_REASON_LABELS[reason],
-        `${OUTREACH_QUEUE_PREFIX}:r:${nonce}:${String(reason)}`,
+    const key = pending.remember(item, seller);
+    return context.reply(
+      `${question}\n\nПодтверждение действует 10 минут.`,
+      editReasonRows(
+        (reason) => `${OUTREACH_QUEUE_PREFIX}:r:${key}:${reason}`,
+        `${OUTREACH_QUEUE_PREFIX}:c:${key}`,
       ),
     );
-    const rows: InlineKeyboardButton[][] = [];
-    for (let index = 0; index < buttons.length; index += 2) {
-      rows.push(buttons.slice(index, index + 2));
-    }
-    rows.push([callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${nonce}`)]);
-    return context.reply(`${question}\n\nПодтверждение действует 10 минут.`, rows);
   }
 
   async function rooms(seller: Actor, today: CalendarDay): Promise<MailboxRoom[]> {
@@ -410,26 +368,37 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     return result;
   }
 
+  /** A letter as the company will read it; `undefined` without its text, facts or a signature. */
+  async function composedOf(seller: Actor, letter: OutreachLetter) {
+    const [sender, text, facts] = await Promise.all([
+      database.outreach.sender(seller, seller),
+      database.outreach.letterText(letter.id, seller),
+      database.outreach.letterFacts(letter.id, seller),
+    ]);
+    if (sender === undefined || text === undefined || facts === undefined) return undefined;
+    const material = letterMaterial(facts, letter);
+    return {
+      text,
+      facts,
+      composed: composedLetter(letter, text, material, sender, facts.companyCode),
+    };
+  }
+
   async function card(
     seller: Actor,
     letterId: OutreachLetterId,
     position?: { readonly index: number; readonly total: number },
   ): Promise<{ text: string; keyboard: InlineKeyboard }> {
-    const sender = await database.outreach.sender(seller, seller);
     const letter = await database.repositories.outreachLetters.getById(letterId);
     if (letter !== undefined && letter.status !== 'draft') {
       return { text: 'Это письмо уже отмечено. Следующее — /queue.', keyboard: [] };
     }
-    const [text, facts, variants] = await Promise.all([
-      database.outreach.letterText(letterId, seller),
-      database.outreach.letterFacts(letterId, seller),
-      database.outreachVariants.of(letterId, seller),
-    ]);
-    if (sender === undefined || letter === undefined || text === undefined || facts === undefined) {
+    const found = letter === undefined ? undefined : await composedOf(seller, letter);
+    if (letter === undefined || found === undefined) {
       return { text: 'Письмо не найдено. Откройте /queue снова.', keyboard: [] };
     }
-    const material = letterMaterial(facts, letter);
-    const composed = composedLetter(letter, text, material, sender, facts.companyCode);
+    const { text, facts, composed } = found;
+    const variants = await database.outreachVariants.of(letterId, seller);
     const step = letter.step ?? 1;
     const beforeGift = step === 1 && !namesGiftPictures(text.body);
     const findings =
@@ -494,16 +463,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         ),
       ],
       // A later letter goes only to a company that kept silent: its answer is marked right here.
-      ...(step === 1
-        ? []
-        : [
-            [
-              callbackButton(
-                '💬 Компания уже ответила',
-                `${OUTREACH_OUTCOMES_PREFIX}:v:${String(letter.companyId)}`,
-              ),
-            ],
-          ]),
+      ...(step === 1 ? [] : [[companyButton('💬 Компания уже ответила', letter.companyId)]]),
     ];
     return { text: lines.join('\n'), keyboard };
   }
@@ -625,32 +585,42 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       await context.answer('Нет почтового сервера');
       return;
     }
+    const composed = (await composedOf(seller, letter))?.composed;
+    if (composed === undefined) {
+      await context.answer('Письма нет — откройте /queue');
+      return;
+    }
     await record('shown');
-    const step = letter.step ?? 1;
+    // The letter alone: copying the message takes exactly what the company will read.
+    await context.reply(composed.text);
     await context.reply(
       [
         `📮 ${address.email}`,
-        step === 1
-          ? 'Отправьте письмо выше с одного из ящиков и нажмите кнопку под ним.'
-          : 'Отправьте его ответом в той же переписке, что и первое письмо, и нажмите кнопку.',
+        ...(composed.subject === undefined ? [] : [`Тема: ${composed.subject}`]),
+        (letter.step ?? 1) === 1
+          ? 'Скопируйте письмо из сообщения выше, отправьте с одного из ящиков и нажмите кнопку под ним.'
+          : 'Скопируйте письмо из сообщения выше, отправьте ответом в той же переписке, что и первое, и нажмите кнопку.',
         `Открыто адресов сегодня: ${String(views.shown + 1)} из ${String(ADDRESS_VIEWS_PER_DAY)}.`,
       ].join('\n'),
-      open.map((room) => [
-        callbackButton(
-          `✅ Отправил с ${room.mailbox.code} (осталось ${String(left(room))})`,
-          // Telegram keeps at most 64 bytes of a button: the letter and the mailbox wait by a key.
-          `${OUTREACH_QUEUE_PREFIX}:s:${remember(
-            {
-              kind: 'sent',
-              letterId: String(letter.id),
-              version: letter.version,
-              mailboxId: String(room.mailbox.id),
-              variant: shown,
-            },
-            seller,
-          )}`,
-        ),
-      ]),
+      [
+        [...copyButtons('📋 Адрес', address.email), ...copyButtons('📋 Тема', composed.subject)],
+        ...open.map((room) => [
+          callbackButton(
+            `✅ Отправил с ${room.mailbox.code} (осталось ${String(left(room))})`,
+            // Telegram keeps at most 64 bytes of a button: the letter and the mailbox wait by a key.
+            `${OUTREACH_QUEUE_PREFIX}:s:${pending.remember(
+              {
+                kind: 'sent',
+                letterId: String(letter.id),
+                version: letter.version,
+                mailboxId: String(room.mailbox.id),
+                variant: shown,
+              },
+              seller,
+            )}`,
+          ),
+        ]),
+      ],
     );
     await context.answer('Адрес');
   }
@@ -857,8 +827,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     question: string,
     yes: string,
   ): Promise<void> {
-    const nonce = remember(item, seller);
-    await context.reply(`${question}\n\nПодтверждение действует 10 минут.`, confirm(nonce, yes));
+    const key = pending.remember(item, seller);
+    await context.reply(`${question}\n\nПодтверждение действует 10 минут.`, confirm(key, yes));
   }
 
   /** What a text shares with another company's first letter of the last 30 days (26.12). */
@@ -876,17 +846,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     ];
   }
 
-  /** Why no AI would answer now, before anybody waits for it. */
-  async function writerStopped(): Promise<string | undefined> {
-    if ((await loadAutomationControl(database.repositories)).status === 'paused') {
-      return '⏸ Автоматика на паузе, AI сейчас не пишет. Включить — /resume.';
-    }
-    const control = await database.modules.control(WRITER_MODULE);
-    return moduleStateOf(control) === 'on'
-      ? undefined
-      : '⏸ Агент «Черновики писем компаниям» выключен. Включить — /modules.';
-  }
-
   /** «Спросить другую AI»: which model wrote the letter now, and what the press brings. */
   async function askModelView(
     context: CallbackContext,
@@ -897,7 +856,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     const [facts, variants, stopped] = await Promise.all([
       database.outreach.letterFacts(letterId, seller),
       database.outreachVariants.of(letterId, seller),
-      writerStopped(),
+      agentStopped(database, WRITER),
     ]);
     const refusal =
       facts === undefined
@@ -1079,6 +1038,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       const letter = letters.find(
         (item) =>
           item.status === 'draft' &&
+          // The draft of an answer to a client is corrected in Gmail, not here.
+          item.kind === 'chain' &&
           (seller.type === 'owner' ||
             (item.seller.type === seller.type && item.seller.id === seller.id)),
       );
@@ -1131,13 +1092,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       const seller = deps.seller(context.userId);
       const [action = '', first = '', second = ''] = context.data.split(':');
       if (action === 'y' || action === 'c') {
-        const entry = pending.get(first);
-        pending.delete(first);
-        if (
-          entry === undefined ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.take(first, seller);
+        if (item === undefined) {
           await context.edit(STALE);
           return;
         }
@@ -1145,28 +1101,21 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           await context.edit('Отменено.');
           return;
         }
-        await context.edit(await runConfirmed(context, seller, entry.item));
-        if (entry.item.kind === 'choose') {
-          const view = await card(seller, outreachLetterIdSchema.parse(entry.item.letterId));
+        await context.edit(await runConfirmed(context, seller, item));
+        if (item.kind === 'choose') {
+          const view = await card(seller, outreachLetterIdSchema.parse(item.letterId));
           await context.reply(view.text, view.keyboard);
         }
         return;
       }
       if (action === 'r') {
-        const entry = pending.get(first);
-        pending.delete(first);
-        const reason = EDIT_REASONS.find((item) => item === second);
-        if (
-          entry === undefined ||
-          reason === undefined ||
-          (entry.item.kind !== 'edit' && entry.item.kind !== 'rewrite') ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.take(first, seller);
+        const reason = EDIT_REASONS.find((value) => value === second);
+        if (reason === undefined || (item?.kind !== 'edit' && item?.kind !== 'rewrite')) {
           await context.edit(STALE);
           return;
         }
-        await context.edit(await runConfirmed(context, seller, entry.item, reason));
+        await context.edit(await runConfirmed(context, seller, item, reason));
         return;
       }
       if (action === 'n') {
@@ -1176,17 +1125,11 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         return;
       }
       if (action === 's') {
-        const entry = pending.get(first);
-        if (
-          entry === undefined ||
-          entry.item.kind !== 'sent' ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.peek(first, seller);
+        if (item?.kind !== 'sent') {
           await context.answer('Кнопка устарела — откройте адрес снова');
           return;
         }
-        const item = entry.item;
         const mailbox = await database.repositories.outreachMailboxes.getById(
           outreachMailboxIdSchema.parse(item.mailboxId),
         );
@@ -1233,7 +1176,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           return;
         }
         await context.reply(
-          'Скопируйте сообщение ниже, поправьте текст и пришлите. Подпись, строку с ценой, P.S. и отписку бот добавит сам. Код проверит: английский, до 120 слов, без ссылок и чисел, которых нет в находках.',
+          `Скопируйте сообщение ниже, поправьте текст и пришлите. Подпись, строку с ценой, P.S. и отписку бот добавит сам. Код проверит: английский, до ${String(OUTREACH_LIMITS.bodyWords)} слов, без ссылок и чисел, которых нет в находках.`,
         );
         await context.reply(
           [

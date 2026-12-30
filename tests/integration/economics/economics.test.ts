@@ -113,10 +113,12 @@ async function confirmed(
   args: string,
 ): Promise<{ question: string; result: string }> {
   const [question] = await run(name, args);
-  const yes = (question?.keyboard ?? []).flat().find((item) => item.callback_data.includes(':y:'));
+  const yes = (question?.keyboard ?? [])
+    .flat()
+    .find((item) => item.callback_data?.includes(':y:'))?.callback_data;
   return {
     question: question?.text ?? '',
-    result: yes === undefined ? '' : await press(yes.callback_data),
+    result: yes === undefined ? '' : await press(yes),
   };
 }
 

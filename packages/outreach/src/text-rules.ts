@@ -6,7 +6,8 @@
 /** Letters of scripts other than Latin: the letters and descriptions are in English. */
 export const NON_LATIN =
   /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
-export const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|io|ai|net|org|co|app|dev|us|biz)\b/i;
+export const LINK =
+  /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|io|ai|net|org|co|app|dev|us|biz|pro|info)\b/i;
 export const MONEY = /\$\s?\d|\b\d[\d,]*(\.\d+)?\s?(usd|dollars?|bucks)\b/i;
 const NUMBER = /\d+(?:[.,]\d+)?/g;
 /** "24/7" is a way of speaking, not a claim. */

@@ -13,6 +13,7 @@ import {
   type MailboxLoad,
   type Timestamp,
 } from '@roi-dealer/domain';
+import { draftReplyTask } from './tasks/draft-reply.js';
 import { writeOutreachTask } from './tasks/write-outreach.js';
 
 /*
@@ -29,6 +30,9 @@ export const OUTREACH_GUARD: Actor = { type: 'system', id: 'outreach-guard' };
 
 /** The template of a first letter: the writing task and its version, compared by replies. */
 export const FIRST_LETTER_TEMPLATE = `${writeOutreachTask.name}@${String(writeOutreachTask.version)}`;
+
+/** The template of an answer to a client drafted by AI; one a person typed is `reply`. */
+export const REPLY_TEMPLATE = `${draftReplyTask.name}@${String(draftReplyTask.version)}`;
 
 const DAY_MS = 86_400_000;
 

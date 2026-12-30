@@ -34,19 +34,27 @@ export function failureCode(error: unknown): string {
   return clean === '' ? 'error' : clean;
 }
 
+/** Whether the kill switch and an agent's own switch let it run. */
+export async function agentSwitchedOn(database: Database, key: string): Promise<boolean> {
+  try {
+    await assertAgentsRunning(database);
+    await assertModuleOn(database, agentModuleKey(key));
+  } catch (error) {
+    if (isPaused(error)) return false;
+    throw error;
+  }
+  return true;
+}
+
 /** Whether an agent could work now: the kill switch, its own switch and the owner's grant. */
 export async function agentMayRun(
   database: Database,
   agent: Pick<AgentDefinition, 'key' | 'actor'>,
 ): Promise<boolean> {
-  try {
-    await assertAgentsRunning(database);
-    await assertModuleOn(database, agentModuleKey(agent.key));
-  } catch (error) {
-    if (isPaused(error)) return false;
-    throw error;
-  }
-  return (await activePrincipal(database, agent.actor)) !== undefined;
+  return (
+    (await agentSwitchedOn(database, agent.key)) &&
+    (await activePrincipal(database, agent.actor)) !== undefined
+  );
 }
 
 /**

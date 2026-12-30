@@ -24,7 +24,7 @@ import {
 } from './experiments.js';
 import { loadAutomationControl } from './kill-switch.js';
 import { reviewCount } from './opportunity-cards.js';
-import { waitText } from './outreach-outcomes.js';
+import { waitText } from './outreach-marks.js';
 import {
   alarmName,
   bookingLines,

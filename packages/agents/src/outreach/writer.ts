@@ -47,6 +47,7 @@ import {
   type AgentDefinition,
   type AgentReport,
 } from '../agent.js';
+import { joinIssues } from './presses.js';
 
 /** The agent identity first letters are drafted as (phase 44 part 2b): granted in /decisions. */
 export const OUTREACH_WRITER: Actor = { type: 'agent', id: 'outreach-writer' };
@@ -67,7 +68,6 @@ export const OUTREACH_ATTEMPTS = 3;
 const DEFAULT_BATCH = 10;
 /** Companies of each niche ranked in one run, the heaviest findings first; the best get drafts. */
 const CANDIDATES_PER_NICHE = 50;
-const MAX_ISSUES = 1_500;
 const DAY_MS = 86_400_000;
 
 /** The reason button of «Переписать» in the writer's words (step 2b-3b): code, never a person's text. */
@@ -97,11 +97,6 @@ function repeatIssues(repeats: LetterRepeats): string {
         ]
       : []),
   ].join('; ');
-}
-
-function clip(text: string, max: number): string {
-  const trimmed = text.trim().replace(/\s+/g, ' ');
-  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1).trimEnd()}…`;
 }
 
 /** Why the last version of a letter was not kept: the code's rules, a repeat, the second model. */
@@ -138,8 +133,7 @@ export async function writeLetter(context: AgentContext, order: LetterOrder): Pr
     rewriteReason === undefined
       ? []
       : [`a person read it and sent it back: ${REWRITE_ISSUES[rewriteReason]}`];
-  const back = (issues: readonly string[]): string =>
-    clip([...asked, ...issues].join('; '), MAX_ISSUES);
+  const back = (issues: readonly string[]): string => joinIssues([...asked, ...issues]);
   const since = toTimestamp(new Date(context.now() - REPEAT_WINDOW_DAYS * DAY_MS));
   let issues = back([]);
   let last: Rejected = 'check';

@@ -97,7 +97,7 @@ async function press(data: string, queryId = `q-${String((update += 1))}`) {
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 const experimentOf = async (hypothesis: Hypothesis): Promise<Experiment> => {
   const [row] = await db.sql<{ id: string }[]>`

@@ -48,7 +48,7 @@ import {
   type WorkStep,
 } from '@roi-dealer/domain';
 import { chainsFinishedBefore } from '@roi-dealer/outreach';
-import { waitText } from './outreach-outcomes.js';
+import { waitText } from './outreach-marks.js';
 import { sharePercent } from './outreach-report.js';
 import { shorten } from './texts.js';
 

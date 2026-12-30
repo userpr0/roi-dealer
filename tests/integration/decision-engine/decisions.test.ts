@@ -191,7 +191,7 @@ const recordedDecisions = async () => {
 };
 
 const buttonData = (keyboard: InlineKeyboard | undefined) =>
-  (keyboard ?? []).flat().map((item) => item.callback_data);
+  (keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 async function setKillSwitch(paused: boolean): Promise<void> {
   const control = (await db.repositories.systemControls.getById(

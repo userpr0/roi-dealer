@@ -103,7 +103,7 @@ async function command(name: string, args = ''): Promise<Message[]> {
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 const visit = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
   fetch(`${api}${path}`, {

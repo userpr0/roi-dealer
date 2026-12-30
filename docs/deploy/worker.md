@@ -220,7 +220,7 @@ Worker почти всё время ждёт: обычно $1–3 в месяц.
 
 Сильные модели — Claude Opus 5.5, GPT-5.5, Gemini 3.1 Pro. Судьи работают с ключом любого из трёх провайдеров.
 
-Интервалы меняются переменными `SPEND_GUARD_INTERVAL_MS` (проверка трат, 15 минут, PHASE 16), `LANDING_INTERVAL_MS` (лендинги, 15 минут, PHASE 19a), `LIBRARY_INTERVAL_MS` (библиотекарь, 30 минут, фаза 35), `OUTREACH_WRITER_INTERVAL_MS` (черновики писем компаниям, 30 минут, фаза 44), `LETTER_ASKS_INTERVAL_MS` (как часто worker смотрит, не нажали ли «Спросить другую AI», 10 секунд, D-109), `LEAD_RETENTION_INTERVAL_MS` (удаление почты заявок через 180 дней после теста, 6 часов, PHASE 20), `HYPOTHESES_INTERVAL_MS` (1 час), `JUDGES_INTERVAL_MS` (3 часа), `RESEARCH_INTERVAL_MS` и `MARKET_INTERVAL_MS` (по умолчанию 6 часов); `SIGNALS_INTERVAL_MS` — 15 минут, `OPPORTUNITIES_INTERVAL_MS` — час.
+Интервалы меняются переменными `SPEND_GUARD_INTERVAL_MS` (проверка трат, 15 минут, PHASE 16), `LANDING_INTERVAL_MS` (лендинги, 15 минут, PHASE 19a), `LIBRARY_INTERVAL_MS` (библиотекарь, 30 минут, фаза 35), `OUTREACH_WRITER_INTERVAL_MS` (черновики писем компаниям, 30 минут, фаза 44), `LETTER_ASKS_INTERVAL_MS` (как часто worker смотрит, не ждёт ли кто-то AI — «Спросить другую AI» и черновик ответа клиенту, 10 секунд, D-086 и D-109), `LEAD_RETENTION_INTERVAL_MS` (удаление почты заявок через 180 дней после теста, 6 часов, PHASE 20), `HYPOTHESES_INTERVAL_MS` (1 час), `JUDGES_INTERVAL_MS` (3 часа), `RESEARCH_INTERVAL_MS` и `MARKET_INTERVAL_MS` (по умолчанию 6 часов); `SIGNALS_INTERVAL_MS` — 15 минут, `OPPORTUNITIES_INTERVAL_MS` — час.
 
 ### Если что-то не так
 

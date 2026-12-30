@@ -153,6 +153,14 @@ export const MODULES: readonly ModulePassport[] = [
     // 2: answers «Спросить другую AI» with another model (D-109).
     version: 2,
   },
+  agent('reply-writer', 'Черновики ответов клиентам', [
+    'outreach_letters',
+    'outreach_client_texts',
+    'outreach_letter_texts',
+    'outreach_variants',
+    'draft-reply',
+    'review-reply',
+  ]),
   source('hacker-news', 'Hacker News'),
   source('lemmy-world', 'Lemmy'),
   pulse('uk-bank-holidays', 'Праздники UK'),

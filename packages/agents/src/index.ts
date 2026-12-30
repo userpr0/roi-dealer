@@ -5,7 +5,7 @@
  * work → a row in `agent_runs`; one scheduler runs them one at a time. Agents only propose:
  * candidates, drafts and knowledge through the domain — never decisions, money or access.
  * Agents: pain analyst (PHASE 06), opportunity analyst (PHASE 07), research and market context,
- * hypotheses, landings, the librarian and the letters' writer (phase 44).
+ * hypotheses, landings, the librarian, the writers of letters and of answers to clients (phase 44).
  */
 import type { AnyAiTask } from '@roi-dealer/ai-runtime';
 import { designHypothesesTask } from './hypotheses/design-hypotheses.js';
@@ -108,8 +108,22 @@ export {
   OUTREACH_WRITER_ACCESS,
   outreachWriterAgent,
 } from './outreach/writer.js';
+export {
+  REPLY_ATTEMPTS,
+  REPLY_WRITER,
+  REPLY_WRITER_ACCESS,
+  replyAsked,
+  replyWriterAgent,
+} from './outreach/replies.js';
 export { letterAsked, letterVariantsAgent } from './outreach/variants.js';
-export { agentMayRun, failureCode, runAgent, type RunnerDeps, type RunResult } from './runner.js';
+export {
+  agentMayRun,
+  agentSwitchedOn,
+  failureCode,
+  runAgent,
+  type RunnerDeps,
+  type RunResult,
+} from './runner.js';
 export {
   createAgentScheduler,
   type AgentSchedule,

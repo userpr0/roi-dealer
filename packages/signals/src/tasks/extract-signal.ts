@@ -213,9 +213,9 @@ export const extractSignalTask: AiTask<
   maxOutputTokens: 1_024,
   // Worst case: ~2 400 input and 1 024 output tokens on the dearest bulk model.
   maxCostMicroUsd: 10_000,
-  // ~$0.0002 a post on the cheapest model; up to 800 posts a day fit into 10% of $1.6 (5 % went
-  // to the letters of phase 44).
-  dailyShare: 0.1,
+  // ~$0.0002 a post on the cheapest model; up to 640 posts a day fit into 8% of $1.6 (7 % went
+  // to the letters of phase 44 and the answers to clients).
+  dailyShare: 0.08,
   evalCases: cases,
   score: scoreExtractSignal,
 };

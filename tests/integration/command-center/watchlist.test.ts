@@ -112,7 +112,7 @@ describe('the watchlist (phase 27)', () => {
     });
     const back = (view.keyboard ?? [])
       .flat()
-      .find((button) => button.callback_data.startsWith('wl:r:'));
+      .find((button) => button.callback_data?.startsWith('wl:r:'));
     await chat.press(back?.callback_data ?? expect.unreachable());
     expect(chat.last()?.text).toContain('↩️ Вернуть на рассмотрение');
     const yes = chat.buttons().find((data) => data.startsWith('wl:y:'));

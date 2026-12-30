@@ -360,7 +360,7 @@ describe('the list of /todo (D-098)', () => {
       OWNER_TODO_ITEMS.filter((item) => item.check === undefined).map((item) => `✅ ${item.short}`),
     );
     for (const button of buttons) {
-      const data = 'callback_data' in button ? button.callback_data : '';
+      const data = button.callback_data ?? '';
       expect(data.startsWith(`${TODO_PREFIX}:d:`)).toBe(true);
       expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
     }

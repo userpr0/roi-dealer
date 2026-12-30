@@ -1,6 +1,8 @@
 export {
   CALLBACK_DATA_PATTERN,
   callbackButton,
+  copyButtons,
+  MAX_COPY_TEXT,
   telegramCallbackQuerySchema,
   telegramChatSchema,
   telegramMessageSchema,
@@ -9,6 +11,8 @@ export {
   telegramUserSchema,
   type BotCommand,
   type BotCommandScope,
+  type CallbackButton,
+  type CopyButton,
   type InlineKeyboard,
   type InlineKeyboardButton,
   type MenuButton,
@@ -48,6 +52,8 @@ export {
   type PhotoContext,
   type PhotoHandlerDefinition,
   type RejectedAttempt,
+  type TextContext,
+  type TextHandlerDefinition,
 } from './commands.js';
 export { createOwnerNotifier, type OwnerNotifier, type OwnerNotifierOptions } from './notifier.js';
 export {

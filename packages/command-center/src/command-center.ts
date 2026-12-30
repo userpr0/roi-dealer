@@ -8,6 +8,7 @@ import type {
   CommandContext,
   InlineKeyboard,
   PhotoHandlerDefinition,
+  TextHandlerDefinition,
 } from '@roi-dealer/telegram';
 import type { Permission } from '@roi-dealer/policies';
 import { systemResolveMx, type ResolveMx } from '@roi-dealer/outreach';
@@ -60,12 +61,15 @@ import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
-import { createOutreachOutcomesFlow, OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
+import { OUTREACH_OUTCOMES_PREFIX } from './outreach-marks.js';
+import { createOutreachOutcomesFlow } from './outreach-outcomes.js';
 import {
   createOutreachQueueFlow,
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,
 } from './outreach-queue.js';
+import { createOutreachRepliesFlow, OUTREACH_REPLIES_PREFIX } from './outreach-replies.js';
+import { createReplyReminders } from './reply-reminders.js';
 import { outreachText } from './outreach-report.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
@@ -142,6 +146,8 @@ export interface CommandCenter {
   readonly callbacks: readonly CallbackHandlerDefinition[];
   /** Photos of own objects the owner sends (phase 36); absent without a database. */
   readonly photo?: PhotoHandlerDefinition | undefined;
+  /** Letters of clients the owner pastes (step 2b-3c); absent without a database. */
+  readonly text?: TextHandlerDefinition | undefined;
   /**
    * Lines for /status: the kill switch, or that the database is not connected.
    * With the request, the view is recorded in the access log.
@@ -153,8 +159,8 @@ export interface CommandCenter {
   startDigest(): void;
   stopDigest(): Promise<void>;
   /**
-   * Sends the cards of opportunities under review and the answers of «Спросить другую AI» as they
-   * arrive (no-op without a database).
+   * Sends the cards of opportunities under review, the drafts and answers of AI as they arrive and
+   * the reminders of clients who wait (no-op without a database).
    */
   startCards(): void;
   stopCards(): Promise<void>;
@@ -268,6 +274,7 @@ function withoutDatabase(): Pick<
       COMPANIES_PREFIX,
       OUTREACH_QUEUE_PREFIX,
       OUTREACH_OUTCOMES_PREFIX,
+      OUTREACH_REPLIES_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -330,7 +337,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     seller: ownerActor,
     resolveMx: options.resolveMx ?? systemResolveMx(),
   });
-  const letterOutcomes = createOutreachOutcomesFlow({ database, now, seller: ownerActor });
+  const letterReplies = createOutreachRepliesFlow({ database, now, seller: ownerActor });
+  const letterOutcomes = createOutreachOutcomesFlow({
+    database,
+    now,
+    seller: ownerActor,
+    replies: letterReplies,
+  });
   const todo = createTodoFlow({
     database,
     now,
@@ -439,7 +452,20 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           logger,
           letterCard: letterQueue.letterCard,
           openButton: openLetterButton,
+          answerMessages: letterReplies.answerMessages,
           deliver: deliverCard,
+          now: nowMs,
+        });
+  // Clients who wait, and a look into the mailbox (step 2b-3c).
+  const reminders =
+    deliverCard === undefined
+      ? undefined
+      : createReplyReminders({
+          database,
+          logger,
+          deliver: deliverCard,
+          offer: async (companyId, seller) =>
+            (await letterReplies.offer({ companyId, status: 'replied' }, seller)).buttons,
           now: nowMs,
         });
   const setup = { publicApiUrl: options.publicApiUrl !== undefined, hosting: options.hosting };
@@ -465,6 +491,12 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         } else {
           await context.reply(NO_PERMISSION_TEXT);
         }
+      },
+    },
+    text: {
+      handler: async (context) => {
+        if (!(await audit.allow(context.userId, context.updateId, 'outreach.work'))) return false;
+        return letterReplies.text(context);
       },
     },
     commands: [
@@ -621,6 +653,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
       button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
       button(OUTREACH_OUTCOMES_PREFIX, 'outreach.work', letterOutcomes.handleButton),
+      button(OUTREACH_REPLIES_PREFIX, 'outreach.work', letterReplies.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),
@@ -644,9 +677,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     startCards: () => {
       cards?.start();
       answers?.start();
+      reminders?.start();
     },
     stopCards: async () => {
-      await Promise.all([cards?.stop(), answers?.stop()]);
+      await Promise.all([cards?.stop(), answers?.stop(), reminders?.stop()]);
     },
     startWatchdog: () => watchdog?.start(),
     stopWatchdog: () => watchdog?.stop() ?? Promise.resolve(),

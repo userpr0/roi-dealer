@@ -85,7 +85,7 @@ async function press(data: string): Promise<Message> {
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 beforeAll(async () => {
   test = await createTestDatabase();

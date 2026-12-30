@@ -79,12 +79,12 @@ describe('the variants of a letter (migration 0042)', () => {
       waiting: false,
       asks: 0,
     });
-    expect(await db.outreachVariants.anyAsked()).toBe(false);
+    expect(await db.outreachVariants.anyAsked('chain')).toBe(false);
 
     expect(await db.outreachVariants.ask(letter.id, OWNER, time(1))).toBe(true);
     // A second press waits for the first answer.
     expect(await db.outreachVariants.ask(letter.id, OWNER, time(1))).toBe(false);
-    expect(await db.outreachVariants.anyAsked()).toBe(true);
+    expect(await db.outreachVariants.anyAsked('chain')).toBe(true);
     expect((await db.outreachVariants.of(letter.id, OWNER)).waiting).toBe(true);
     const [request] = await db.outreachVariants.asked(5, AGENT);
     expect(request).toMatchObject({
@@ -169,7 +169,12 @@ describe('the variants of a letter (migration 0042)', () => {
     const letter = await draft();
     await db.outreachVariants.ask(letter.id, OWNER, time(1));
     const [first] = await db.outreachVariants.asked(5, AGENT);
-    await db.outreachVariants.failed(first?.id ?? -1, 'rejected', GPT, AGENT, time(2));
+    await db.outreachVariants.failed(
+      first?.id ?? -1,
+      { failure: 'rejected', author: GPT },
+      AGENT,
+      time(2),
+    );
     // A refused letter is a press, and its model is not asked again.
     expect(await db.outreachVariants.of(letter.id, OWNER)).toMatchObject({
       current: 1,
@@ -179,7 +184,7 @@ describe('the variants of a letter (migration 0042)', () => {
     await db.outreachVariants.ask(letter.id, OWNER, time(3));
     const [again] = await db.outreachVariants.asked(5, AGENT);
     expect(again?.tried).toEqual(['claude-haiku-5-5', 'gpt-5.4-mini']);
-    await db.outreachVariants.failed(again?.id ?? -1, 'no_model', undefined, AGENT, time(4));
+    await db.outreachVariants.failed(again?.id ?? -1, { failure: 'no_model' }, AGENT, time(4));
     expect((await db.outreachVariants.of(letter.id, OWNER)).asks).toBe(1);
 
     const answers = (await db.outreachVariants.unshown(50, SYSTEM)).filter(
@@ -212,7 +217,7 @@ describe('the variants of a letter (migration 0042)', () => {
     expect(number).toBeUndefined();
     expect(await textOf(letter)).toEqual(FIRST);
     // Nobody waits for that answer: it is closed and not shown.
-    expect(await db.outreachVariants.anyAsked()).toBe(false);
+    expect(await db.outreachVariants.anyAsked('chain')).toBe(false);
     const left = await db.outreachVariants.unshown(50, SYSTEM);
     expect(left.filter((answer) => answer.letterId === letter.id)).toEqual([]);
   });
@@ -273,7 +278,13 @@ describe('letters drafted before migration 0042', () => {
         const letter = await addLetter(old.database, company.id, {
           seller: OWNER,
           draftedAt: time(),
+          text: 'none',
         });
+        // The text as that version stored it: later columns do not exist yet.
+        await old.database.sql`
+          insert into outreach_letter_texts (letter_id, subject, body, recorded_at)
+          values (${letter.id}, ${FIRST.subject}, ${FIRST.body}, ${time()})
+        `;
         if (correlationId === undefined) return letter;
         const call = {
           task: 'write-outreach',

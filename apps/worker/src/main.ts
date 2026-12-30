@@ -11,6 +11,8 @@ import {
   opportunityAnalystAgent,
   outreachWriterAgent,
   painAnalystAgent,
+  replyAsked,
+  replyWriterAgent,
   researcherAgent,
 } from '@roi-dealer/agents';
 import {
@@ -215,8 +217,9 @@ function main(): void {
             { agent: outreachWriterAgent(), intervalMs: config.OUTREACH_WRITER_INTERVAL_MS },
           ],
   });
-  // «Спросить другую AI» (D-109): a person waits in the bot, so its own scheduler looks for presses
-  // every few seconds and never stands behind a long run of the others.
+  // A person waits in the bot for a draft of an answer to a client (step 2b-3c) or for another
+  // AI's letter (D-109), so their own scheduler looks for presses every few seconds and never
+  // stands behind a long run of the others. The client comes first.
   const answers = createAgentScheduler({
     database,
     logger,
@@ -226,6 +229,11 @@ function main(): void {
       providers.length === 0
         ? []
         : [
+            {
+              agent: replyWriterAgent(),
+              intervalMs: config.LETTER_ASKS_INTERVAL_MS,
+              due: replyAsked,
+            },
             {
               agent: letterVariantsAgent(),
               intervalMs: config.LETTER_ASKS_INTERVAL_MS,

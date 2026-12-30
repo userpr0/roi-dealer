@@ -108,7 +108,7 @@ async function command(name: string, args = ''): Promise<Message[]> {
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 /** Delivers a webhook as Lemon Squeezy does; `signature` overrides the right one. */
 function deliver(order: FakeOrder, signature?: string): Promise<Response> {

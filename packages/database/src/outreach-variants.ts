@@ -1,12 +1,15 @@
-import type {
-  Actor,
-  ActorType,
-  LetterStatus,
-  OfferKind,
-  OutreachLetterId,
-  SiteFinding,
-  Timestamp,
-  VariantFailure,
+import {
+  clientTextsSince,
+  type Actor,
+  type ActorType,
+  type LetterKind,
+  type LetterStatus,
+  type OfferKind,
+  type OutreachLetterId,
+  type ReplyIntent,
+  type SiteFinding,
+  type Timestamp,
+  type VariantFailure,
 } from '@roi-dealer/domain';
 import type { AiProvider } from './ai-calls.js';
 import { translated } from './errors.js';
@@ -15,8 +18,10 @@ import {
   assertOwnWork,
   authorize,
   createOutreachQueries,
+  letterTextOf,
   readFindings,
   type LetterText,
+  type LetterTextRow,
 } from './outreach.js';
 
 /*
@@ -24,6 +29,10 @@ import {
  * each text of a first letter, the presses that wait for the worker, and which variant went out —
  * codes only. The text the letter reads now is in `outreach_letter_texts`; the other variants' texts
  * wait beside it and are deleted with it, or when the letter is sent.
+ *
+ * The answer to a client (step 2b-3c, migration 0043) uses the same journal: its letter starts
+ * without a text, the seller's paste is the first press, and it is open while the client's words
+ * are kept (`outreach-replies.ts`).
  */
 
 /** The model that wrote a text and the version of its instructions. */
@@ -46,11 +55,15 @@ export interface LetterVariants {
   readonly current?: number | undefined;
   /** A person pressed the button and the answer has not come yet. */
   readonly waiting: boolean;
-  /** Presses a model answered, with a letter or one the checks refused (`ASKS_PER_LETTER`). */
+  /**
+   * Presses of «Спросить другую AI» a model answered, with a text, one the checks refused or a
+   * refusal it read in the client's letter (`ASKS_PER_LETTER`). The first draft of an answer to a
+   * client is no such press.
+   */
   readonly asks: number;
 }
 
-/** A press the worker answers: what the letter is written from, never an address or a site. */
+/** A press on a first letter: what it is written from, never an address or a site. */
 export interface VariantRequest {
   readonly id: number;
   readonly letterId: OutreachLetterId;
@@ -71,13 +84,34 @@ export interface VariantRequest {
 export interface VariantAnswer {
   readonly id: number;
   readonly letterId: OutreachLetterId;
+  /** A first letter, or an answer to a client. */
+  readonly kind: LetterKind;
   readonly companyCode: string;
   readonly askedBy: Actor;
   /** The new variant; absent when there is none. */
   readonly number?: number | undefined;
   readonly failure?: VariantFailure | undefined;
+  /** What the client wants, with an answer to a client: a refusal names which one. */
+  readonly intent?: ReplyIntent | undefined;
   /** Who wrote the variant, or the letter the checks refused. */
   readonly author?: LetterAuthor | undefined;
+}
+
+/** One model's texts among the letters that left and had several to choose from. */
+export interface ModelChoice {
+  readonly kind: LetterKind;
+  readonly model: string;
+  /** Letters it wrote a variant of, and those that left with its variant. */
+  readonly offered: number;
+  readonly taken: number;
+}
+
+/** Why a press brought no text; the author is the model whose text or reading ended it. */
+export interface FailedPress {
+  readonly failure: VariantFailure;
+  readonly author?: LetterAuthor | undefined;
+  /** With the failure `refusal`: which no the model read in the client's letter. */
+  readonly intent?: ReplyIntent | undefined;
 }
 
 export interface OutreachVariantQueries {
@@ -90,11 +124,14 @@ export interface OutreachVariantQueries {
   ): Promise<void>;
   /** The variants of a letter — only for its seller, or the owner. */
   of(letterId: OutreachLetterId, actor: Actor): Promise<LetterVariants>;
-  /** A person asks another model; false when a press of this letter already waits. */
+  /**
+   * A person asks for a text: the first draft of an answer, or another model's variant; false when
+   * a press of this letter already waits, or the letter is not open.
+   */
   ask(letterId: OutreachLetterId, actor: Actor, at: Timestamp): Promise<boolean>;
-  /** Whether any press waits for the worker. */
-  anyAsked(): Promise<boolean>;
-  /** The presses that wait, the oldest first. */
+  /** Whether any press on a letter of this kind waits for the worker. */
+  anyAsked(kind: LetterKind): Promise<boolean>;
+  /** The presses on first letters that wait, the oldest first. */
   asked(limit: number, actor: Actor): Promise<VariantRequest[]>;
   /**
    * Stores the answer to a press: the letter reads the new text, the text it had stays as its own
@@ -107,14 +144,8 @@ export interface OutreachVariantQueries {
     actor: Actor,
     at: Timestamp,
   ): Promise<number | undefined>;
-  /** Records why a press brought no letter; the author is the model whose letter was refused. */
-  failed(
-    requestId: number,
-    failure: VariantFailure,
-    author: LetterAuthor | undefined,
-    actor: Actor,
-    at: Timestamp,
-  ): Promise<void>;
+  /** Records why a press brought no text. */
+  failed(requestId: number, result: FailedPress, actor: Actor, at: Timestamp): Promise<void>;
   /** The text of a variant the letter does not read now — only for its seller, or the owner. */
   text(letterId: OutreachLetterId, number: number, actor: Actor): Promise<LetterText | undefined>;
   /**
@@ -124,6 +155,11 @@ export interface OutreachVariantQueries {
   choose(letterId: OutreachLetterId, number: number, actor: Actor, at: Timestamp): Promise<boolean>;
   /** Marks the variant that went out and deletes the texts of the others; with the sending. */
   take(letterId: OutreachLetterId, actor: Actor, at: Timestamp): Promise<void>;
+  /**
+   * Whose variants people send when they have a choice (D-109): letters that left with a known
+   * author and at least two models to choose from; the most offered model first.
+   */
+  choices(actor: Actor): Promise<ModelChoice[]>;
   /** The answers the person who asked has not seen yet, the oldest first. */
   unshown(limit: number, actor: Actor): Promise<VariantAnswer[]>;
   markShown(requestId: number, actor: Actor, at: Timestamp): Promise<void>;
@@ -143,10 +179,16 @@ function authorOf(row: AuthorRow): LetterAuthor | undefined {
 export function createOutreachVariantQueries(executor: Executor): OutreachVariantQueries {
   const letters = createOutreachQueries(executor);
 
-  /** The letter's status and variant, locked against its sending; only for its own seller. */
-  async function lockedLetter(letterId: OutreachLetterId, actor?: Actor) {
-    const rows = await executor<{ status: LetterStatus; seller_type: string; seller_id: string }[]>`
-      select status, seller_type, seller_id from outreach_letters
+  /**
+   * An open letter and the variant it reads, locked against its sending; only for its own seller.
+   * A first letter is open while it is a draft with a text; an answer — while it is a draft and the
+   * client's words are kept, with a text or before its first one.
+   */
+  async function lockedLetter(letterId: OutreachLetterId, at: Timestamp, actor?: Actor) {
+    const rows = await executor<
+      { status: LetterStatus; kind: LetterKind; seller_type: string; seller_id: string }[]
+    >`
+      select status, kind, seller_type, seller_id from outreach_letters
       where id = ${letterId} for update
     `;
     const [letter] = rows;
@@ -158,18 +200,26 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
       select variant from outreach_letter_texts where letter_id = ${letterId}
     `;
     const [text] = texts;
-    if (letter.status !== 'draft' || text === undefined) return undefined;
-    return { variant: text.variant ?? undefined };
+    if (letter.status !== 'draft') return undefined;
+    if (letter.kind === 'chain') {
+      return text === undefined ? undefined : { written: true, variant: text.variant ?? undefined };
+    }
+    const words = await executor`
+      select 1 from outreach_client_texts
+      where letter_id = ${letterId} and recorded_at >= ${clientTextsSince(at)}
+    `;
+    if (words.length === 0) return undefined;
+    return { written: text !== undefined, variant: text?.variant ?? undefined };
   }
 
   /** Keeps the text the letter reads now as its own variant, a person's edits included. */
   async function keepCurrent(letterId: OutreachLetterId): Promise<void> {
     await executor`
-      insert into outreach_variant_texts (letter_id, number, subject, body)
-      select letter_id, variant, subject, body from outreach_letter_texts
+      insert into outreach_variant_texts (letter_id, number, subject, body, note)
+      select letter_id, variant, subject, body, note from outreach_letter_texts
       where letter_id = ${letterId} and variant is not null
       on conflict (letter_id, number) do update set
-        subject = excluded.subject, body = excluded.body
+        subject = excluded.subject, body = excluded.body, note = excluded.note
     `;
   }
 
@@ -190,13 +240,12 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
     letterId: OutreachLetterId,
     number: number,
   ): Promise<LetterText | undefined> {
-    const rows = await executor<{ subject: string | null; body: string }[]>`
-      select subject, body from outreach_variant_texts
+    const rows = await executor<LetterTextRow[]>`
+      select subject, body, note from outreach_variant_texts
       where letter_id = ${letterId} and number = ${number}
     `;
     const [row] = rows;
-    if (row === undefined) return undefined;
-    return { ...(row.subject === null ? {} : { subject: row.subject }), body: row.body };
+    return row === undefined ? undefined : letterTextOf(row);
   }
 
   return {
@@ -219,9 +268,9 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
         const found = await executor<
-          { seller_type: string; seller_id: string; variant: number | null }[]
+          { seller_type: string; seller_id: string; kind: LetterKind; variant: number | null }[]
         >`
-          select l.seller_type, l.seller_id, t.variant
+          select l.seller_type, l.seller_id, l.kind, t.variant
           from outreach_letters l left join outreach_letter_texts t on t.letter_id = l.id
           where l.id = ${letterId}
         `;
@@ -242,22 +291,23 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
         const written = rows.flatMap((row) =>
           row.number === null ? [] : [{ number: row.number, author: authorOf(row) }],
         );
+        const answered = rows.filter(
+          (row) =>
+            row.actor_type !== 'agent' &&
+            (row.status === 'written' || row.failure === 'rejected' || row.failure === 'refusal'),
+        ).length;
         return {
           written: written.sort((left, right) => left.number - right.number),
           ...(letter.variant === null ? {} : { current: letter.variant }),
           waiting: rows.some((row) => row.status === 'asked'),
-          asks: rows.filter(
-            (row) =>
-              row.actor_type !== 'agent' &&
-              (row.status === 'written' || row.failure === 'rejected'),
-          ).length,
+          asks: letter.kind === 'chain' ? answered : Math.max(0, answered - 1),
         };
       }),
 
     ask: (letterId, actor, at) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
-        if ((await lockedLetter(letterId, actor)) === undefined) return false;
+        if ((await lockedLetter(letterId, at, actor)) === undefined) return false;
         const rows = await executor`
           insert into outreach_variants (letter_id, status, asked_at, actor_type, actor_id)
           values (${letterId}, 'asked', ${at}, ${actor.type}, ${actor.id})
@@ -266,10 +316,13 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
         return rows.length > 0;
       }),
 
-    anyAsked: () =>
+    anyAsked: (kind) =>
       translated(async () => {
         const rows = await executor<{ waits: boolean }[]>`
-          select exists (select 1 from outreach_variants where status = 'asked') as waits
+          select exists (
+            select 1 from outreach_variants v join outreach_letters l on l.id = v.letter_id
+            where v.status = 'asked' and l.kind = ${kind}
+          ) as waits
         `;
         return rows[0]?.waits ?? false;
       }),
@@ -307,7 +360,7 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           join outreach_letters l on l.id = v.letter_id
           join companies k on k.id = l.company_id
           left join company_contacts c on c.company_id = k.id
-          where v.status = 'asked'
+          where v.status = 'asked' and l.kind = 'chain'
           order by v.id limit ${Math.max(0, Math.min(limit, 50))}
         `;
         return rows.map((row) => ({
@@ -333,7 +386,7 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
         `;
         const letterId = requests[0]?.letter_id;
         if (letterId === undefined) return undefined;
-        const letter = await lockedLetter(letterId);
+        const letter = await lockedLetter(letterId, at);
         if (letter === undefined) {
           await executor`
             update outreach_variants
@@ -342,7 +395,7 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           `;
           return undefined;
         }
-        if (letter.variant === undefined) {
+        if (letter.written && letter.variant === undefined) {
           // Drafted before authors were stored: the text it has is its first variant.
           await executor`
             insert into outreach_variants
@@ -355,27 +408,31 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
         }
         await keepCurrent(letterId);
         const numbers = await executor<{ next: number }[]>`
-          select coalesce(max(number), 1) + 1 as next from outreach_variants
+          select coalesce(max(number), 0) + 1 as next from outreach_variants
           where letter_id = ${letterId}
         `;
-        const number = numbers[0]?.next ?? 2;
+        const number = numbers[0]?.next ?? 1;
         await executor`
           update outreach_variants
           set status = 'written', number = ${number}, provider = ${author.provider},
-            model = ${author.model}, task_version = ${author.taskVersion}, finished_at = ${at}
+            model = ${author.model}, task_version = ${author.taskVersion},
+            intent = ${text.note?.intent ?? null},
+            topics = ${text.note === undefined ? null : [...text.note.topics]}::text[],
+            finished_at = ${at}
           where id = ${requestId} and status = 'asked'
         `;
         await read(letterId, number, text, actor, at);
         return number;
       }),
 
-    failed: (requestId, failure, author, actor, at) =>
+    failed: (requestId, { failure, author, intent }, actor, at) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.draft');
         await executor`
           update outreach_variants
           set status = 'failed', failure = ${failure}, provider = ${author?.provider ?? null},
             model = ${author?.model ?? null}, task_version = ${author?.taskVersion ?? null},
+            intent = ${intent ?? null}, topics = ${intent === undefined ? null : []}::text[],
             finished_at = ${at}, shown_at = ${failure === 'closed' ? at : null}
           where id = ${requestId} and status = 'asked'
         `;
@@ -396,7 +453,7 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
     choose: (letterId, number, actor, at) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
-        const letter = await lockedLetter(letterId, actor);
+        const letter = await lockedLetter(letterId, at, actor);
         if (letter === undefined) return false;
         if (letter.variant === number) return true;
         const text = await textOf(letterId, number);
@@ -418,6 +475,25 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
         await executor`delete from outreach_variant_texts where letter_id = ${letterId}`;
       }),
 
+    choices: (actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.manage');
+        const rows = await executor<
+          { kind: LetterKind; model: string; offered: number; taken: number }[]
+        >`
+          select l.kind, v.model, count(distinct v.letter_id)::int as offered,
+            count(distinct v.letter_id) filter (where v.taken_at is not null)::int as taken
+          from outreach_variants v join outreach_letters l on l.id = v.letter_id
+          where v.status = 'written' and v.model is not null and v.letter_id in (
+            select letter_id from outreach_variants
+            where status = 'written' and model is not null
+            group by letter_id having count(distinct model) > 1 and bool_or(taken_at is not null)
+          )
+          group by l.kind, v.model order by l.kind, 3 desc, v.model
+        `;
+        return rows.map((row) => ({ ...row }));
+      }),
+
     unshown: (limit, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
@@ -425,15 +501,17 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           (AuthorRow & {
             id: string;
             letter_id: OutreachLetterId;
+            kind: LetterKind;
             code: string;
             actor_type: ActorType;
             actor_id: string;
             number: number | null;
             failure: VariantFailure | null;
+            intent: ReplyIntent | null;
           })[]
         >`
-          select v.id::text as id, v.letter_id, k.code, v.actor_type, v.actor_id, v.number,
-            v.failure, v.provider, v.model, v.task_version
+          select v.id::text as id, v.letter_id, l.kind, k.code, v.actor_type, v.actor_id, v.number,
+            v.failure, v.intent, v.provider, v.model, v.task_version
           from outreach_variants v
           join outreach_letters l on l.id = v.letter_id
           join companies k on k.id = l.company_id
@@ -445,10 +523,12 @@ export function createOutreachVariantQueries(executor: Executor): OutreachVarian
           return {
             id: Number(row.id),
             letterId: row.letter_id,
+            kind: row.kind,
             companyCode: row.code,
             askedBy: { type: row.actor_type, id: row.actor_id },
             ...(row.number === null ? {} : { number: row.number }),
             ...(row.failure === null ? {} : { failure: row.failure }),
+            ...(row.intent === null ? {} : { intent: row.intent }),
             ...(author === undefined ? {} : { author }),
           };
         });

@@ -194,7 +194,7 @@ describe('/modules (phase 41)', () => {
     const chat = ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
     await chat.send('/modules');
     const view = chat.last()?.text ?? '';
-    expect(view).toContain('🧩 Модули — 26: с выключателем 16');
+    expect(view).toContain('🧩 Модули — 27: с выключателем 17');
     expect(view).toContain('Агенты');
     // Phase 44: the company base from Overture and the site robot, each with its switch.
     expect(view).toContain('Роботы');

@@ -155,7 +155,7 @@ async function press(data: string): Promise<Message> {
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 /** A selected hypothesis tested with a waitlist page: its plan has the `landing` artifact. */
 async function plannedLandingTest(target: Opportunity): Promise<Experiment> {

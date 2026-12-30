@@ -543,7 +543,9 @@ describe('the numbers of /outreach', () => {
     ] as const) {
       await db.outreachResults.recordEdit({ letterId: letter.id, action, reason }, OWNER, time(-2));
     }
-    expect(await db.outreachResults.editStats({ from: time(-3), to: time(0) }, OWNER)).toEqual({
+    expect(
+      await db.outreachResults.editStats('chain', { from: time(-3), to: time(0) }, OWNER),
+    ).toEqual({
       changed: 2,
       sent: 1,
       reasons: [
@@ -551,7 +553,9 @@ describe('the numbers of /outreach', () => {
         { reason: 'language', count: 1 },
       ],
     });
-    expect(await db.outreachResults.editStats({ from: time(1), to: time(2) }, OWNER)).toEqual({
+    expect(
+      await db.outreachResults.editStats('chain', { from: time(1), to: time(2) }, OWNER),
+    ).toEqual({
       changed: 0,
       sent: 0,
       reasons: [],
