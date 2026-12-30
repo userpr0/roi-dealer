@@ -120,6 +120,7 @@ describe('the plan of letters', () => {
       plan: 10,
       pace: 4,
       room: 6,
+      today: 6,
     });
     // The week: 20 letters against 20 planned by now less four missed on Wednesday.
     expect(planProgress('week', '2027-01-07', days, planOf)).toEqual({
@@ -130,12 +131,16 @@ describe('the plan of letters', () => {
       plan: 40,
       pace: 24,
       room: 16,
+      today: 6,
+      ahead: { days: 1, least: 10, most: 10 },
       level: 'fair',
     });
     const month = planProgress('month', '2027-01-07', days, planOf);
     expect(month).toMatchObject({ from: '2027-01-01', to: '2027-01-31', sent: 20, pace: 24 });
     // 4 working days of 10, 5 of 20 after the first week, 9 of 30 after the second.
     expect(month.plan).toBe(4 * 10 + 1 * 10 + 5 * 20 - 20 + 9 * 30);
+    // Two days of 10 are left, four of 20 and nine of 30: no letters on the holiday of the 18th.
+    expect(month).toMatchObject({ today: 6, ahead: { days: 15, least: 10, most: 30 } });
     expect(planProgress('day', '2027-01-07', [day('2027-01-07', 10)], planOf)).toMatchObject({
       level: 'good',
       room: 0,

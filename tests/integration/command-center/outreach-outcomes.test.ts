@@ -304,7 +304,8 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(await mark(owner, company.code, 'i')).toContain('не интересно. Больше не пишем.');
     expect(await statusOf(company.id)).toBe('lost');
     expect(await letterStatus(second)).toBe('cancelled');
-    expect(owner.buttons()).toEqual([]);
+    // Nothing more about this company: only «Следующее дело».
+    expect(owner.buttons()).toEqual(['dy:n']);
 
     expect(await mark(owner, company.code, 'r')).toContain('ответили');
     expect(await statusOf(company.id)).toBe('replied');

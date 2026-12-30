@@ -25,6 +25,8 @@ import {
   handleApprovalButton,
   sendDecisionCards,
 } from './approvals.js';
+import { createDayFlow } from './day.js';
+import { DAY_PREFIX } from './day-button.js';
 import { buildDigest, createDigestScheduler, sendDailyDigest } from './digest.js';
 import {
   callbackPrefix,
@@ -137,7 +139,7 @@ export interface CommandCenterOptions {
 
 export interface CommandCenter {
   /**
-   * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
+   * /day, /decisions, /todo, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
    * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
    * /stats, /review, /agents, /sources, /companies, /queue, /edit, /reply, /deal, /outreach,
    * /mailbox, /signature
@@ -178,6 +180,7 @@ export function ownerActor(telegramUserId: number): Actor {
 }
 
 const DESCRIPTIONS = {
+  day: 'Мой день: что сделать сейчас, цель недели и месяца',
   decisions: 'Решения, которые ждут вас',
   todo: 'Ваши открытые дела: что сделано, что ждёт',
   stop: 'Стоп-кран: остановить автоматизации',
@@ -249,6 +252,7 @@ function withoutDatabase(): Pick<
       handler: reply,
     })),
     callbacks: [
+      DAY_PREFIX,
       APPROVAL_PREFIX,
       OPPORTUNITY_PREFIX,
       HYPOTHESIS_PREFIX,
@@ -351,6 +355,36 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     probes: options.todoProbes ?? OFFLINE_TODO_PROBES,
   });
   const audit = createAccessAudit({ database, logger, now, owner: ownerActor });
+
+  /** Everything that waits for the owner's decision, each on its own card. */
+  const sendDecisions = async (
+    reply: (text: string, keyboard?: InlineKeyboard) => Promise<void>,
+  ): Promise<void> => {
+    const queue = await reviewQueue(database.repositories);
+    const requests = await decidableRequests(database.repositories, now());
+    if (queue.length === 0 || requests.length > 0) await sendDecisionCards(deps, reply);
+    if (queue.length === 0) return;
+    await reply(
+      `⚖️ Возможностей на решение: ${String(queue.length)}` +
+        (queue.length > MAX_OPPORTUNITY_CARDS
+          ? ` · показаны ${String(MAX_OPPORTUNITY_CARDS)}, старые — первыми`
+          : ''),
+    );
+    await sendOpportunityCards(deps, queue, reply);
+  };
+
+  const myDay = createDayFlow({
+    database,
+    now,
+    person: ownerActor,
+    cards: {
+      client: letterOutcomes.waitingCard,
+      letter: letterQueue.nextLetter,
+      works: clientFlow.openWorks,
+      decisions: sendDecisions,
+    },
+    todo: todo.lines,
+  });
 
   /** The digest's line of the owner's open items (D-098); a failed check never stops the digest. */
   async function todoLine(): Promise<string | undefined> {
@@ -466,6 +500,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           deliver: deliverCard,
           offer: async (companyId, seller) =>
             (await letterReplies.offer({ companyId, status: 'replied' }, seller)).buttons,
+          morning: myDay.lettersMorning,
           now: nowMs,
         });
   const setup = { publicApiUrl: options.publicApiUrl !== undefined, hosting: options.hosting };
@@ -500,24 +535,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       },
     },
     commands: [
-      command('decisions', 'decisions.read', async (context) => {
-        const reply = (text: string, keyboard?: InlineKeyboard) => context.reply(text, keyboard);
-        const queue = await reviewQueue(database.repositories);
-        if (queue.length === 0) {
-          await sendDecisionCards(deps, reply);
-          return;
-        }
-        if ((await decidableRequests(database.repositories, now())).length > 0) {
-          await sendDecisionCards(deps, reply);
-        }
-        await reply(
-          `⚖️ Возможностей на решение: ${String(queue.length)}` +
-            (queue.length > MAX_OPPORTUNITY_CARDS
-              ? ` · показаны ${String(MAX_OPPORTUNITY_CARDS)}, старые — первыми`
-              : ''),
-        );
-        await sendOpportunityCards(deps, queue, reply);
-      }),
+      command('day', 'outreach.work', myDay.day),
+      command('decisions', 'decisions.read', (context) =>
+        sendDecisions((text, keyboard) => context.reply(text, keyboard)),
+      ),
       command('todo', 'todo.manage', todo.todo),
       command('stop', 'system.control', killSwitch.stop),
       command('resume', 'system.control', killSwitch.resume),
@@ -618,6 +639,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('signature', 'outreach.work', letterQueue.signature),
     ],
     callbacks: [
+      button(DAY_PREFIX, 'outreach.work', myDay.handleButton),
       button(APPROVAL_PREFIX, 'approval.update', (context) => handleApprovalButton(deps, context)),
       button(OPPORTUNITY_PREFIX, 'decision.record', (context) =>
         handleOpportunityButton(deps, context),

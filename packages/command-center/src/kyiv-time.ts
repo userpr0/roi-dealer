@@ -104,6 +104,16 @@ export function formatKyivDate(ms: number): string {
   return `${pad(wall.day)}.${pad(wall.month)}.${wall.year}`;
 }
 
+const kyivDayFormat = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: KYIV_TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'long',
+});
+
+/** `вт, 5 января` */
+export const formatKyivDay = (ms: number): string => kyivDayFormat.format(new Date(ms));
+
 /** `25.09 14:05` */
 export function formatKyivDateTime(ms: number): string {
   const wall = kyivWallTime(ms);

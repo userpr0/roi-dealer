@@ -49,7 +49,9 @@ import {
 } from '@roi-dealer/telegram';
 import { areaLabel, COMPANY_STATUS_LABELS, nicheLabel } from './companies.js';
 import { createConfirmations } from './confirmations.js';
+import { nextThingButton } from './day-button.js';
 import { formatKyivDate } from './kyiv-time.js';
+import type { ChatMessage } from './letter-variants.js';
 import {
   bundleHelp,
   firstPrices,
@@ -122,11 +124,6 @@ export function replySearch(text: string): ConversationSearch | undefined {
   return words.length < 3 ? undefined : { by: 'name', value: words };
 }
 
-interface View {
-  readonly text: string;
-  readonly keyboard: InlineKeyboard;
-}
-
 type Pending =
   | {
       readonly kind: 'mark';
@@ -172,6 +169,8 @@ export interface OutreachOutcomesFlow {
   readonly reply: (context: CommandContext) => Promise<void>;
   readonly deal: (context: CommandContext) => Promise<void>;
   readonly handleButton: (context: CallbackContext) => Promise<void>;
+  /** The card of a company that waits for an answer; none once it does not wait (/day). */
+  readonly waitingCard: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage | undefined>;
 }
 
 /** What a confirmed mark works on, read again inside its transaction. */
@@ -299,7 +298,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return `«подарок для ${item.companyCode}, ${site === undefined ? 'сайта нет' : `сайт ${site}`}»`;
   }
 
-  async function card(item: Conversation, seller: Actor): Promise<View> {
+  async function card(item: Conversation, seller: Actor): Promise<ChatMessage> {
     const mailbox = await database.repositories.outreachMailboxes.getById(item.mailboxId);
     const offer = introOffer(item.companyCode, item.offerKind);
     const least = `$${String(offer.priceCents / 100)}`;
@@ -336,7 +335,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return { text: lines.join('\n').trimEnd(), keyboard: buttonsOf(item, answer.buttons) };
   }
 
-  async function waitingView(seller: Actor): Promise<View> {
+  async function waitingView(seller: Actor): Promise<ChatMessage> {
     const waiting = await database.outreachResults.conversations(
       { by: 'waiting' },
       MAX_WAITING,
@@ -387,7 +386,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   /** The prices of the first job, for «Договорились» and a bare /deal. */
-  function dealView(item: Conversation): View {
+  function dealView(item: Conversation): ChatMessage {
     const offer = introOffer(item.companyCode, item.offerKind);
     const target = `${String(item.companyId)}:${String(item.version)}`;
     return {
@@ -691,7 +690,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   /** What stands under the result: the next step with the same company. */
-  async function nextStep(companyId: string, seller: Actor): Promise<View> {
+  async function nextStep(companyId: string, seller: Actor): Promise<ChatMessage> {
     const item = await conversationOf(companyIdSchema.parse(companyId), seller);
     if (item?.status === 'replied') {
       const { buttons } = await replies.offer(item, seller);
@@ -700,10 +699,13 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         keyboard: buttonsOf(item, buttons),
       };
     }
-    if (item?.status !== 'contacted') return { text: '', keyboard: [] };
+    if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
     return {
       text: `\n\n🎁 Обещали разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`,
-      keyboard: [[companyButton(`💬 ${item.companyCode}: написали снова`, item.companyId)]],
+      keyboard: [
+        [companyButton(`💬 ${item.companyCode}: написали снова`, item.companyId)],
+        [nextThingButton()],
+      ],
     };
   }
 
@@ -773,6 +775,11 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   return {
+    async waitingCard(seller, companyId) {
+      const item = await conversationOf(companyId, seller);
+      return item?.status === 'replied' ? card(item, seller) : undefined;
+    },
+
     async reply(context) {
       const seller = deps.seller(context.userId);
       if (context.args.trim() === '') {

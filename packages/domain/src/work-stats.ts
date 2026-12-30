@@ -435,6 +435,11 @@ export interface PlanProgress extends WorkRange {
   readonly pace: number;
   /** Letters that can still go out before its end: the mailboxes' limits let no more. */
   readonly room: number;
+  /** Of them, today. */
+  readonly today: number;
+  /** The working days after today: how many letters each of them takes. */
+  readonly ahead?:
+    { readonly days: number; readonly least: number; readonly most: number } | undefined;
   /** Absent until a day of it is finished, unless the plan is already done. */
   readonly level?: ScoreLevel | undefined;
 }
@@ -452,7 +457,13 @@ export function planProgress(
   const planToday = plan(today);
   const pace = planSoFar(range, today, days, plan);
   const finished = pace - Math.min(sentToday, planToday);
-  const ahead = today === range.to ? 0 : sumPlan({ from: addDays(today, 1), to: range.to }, plan);
+  const next: number[] = [];
+  for (let day = addDays(today, 1); day <= range.to; day = addDays(day, 1)) {
+    const letters = plan(day);
+    if (letters > 0) next.push(letters);
+  }
+  const ahead = next.reduce((sum, letters) => sum + letters, 0);
+  const leftToday = Math.max(0, planToday - sentToday);
   const whole = finished + planToday + ahead;
   const level =
     whole > 0 && sent >= whole * LETTERS_LEVELS[0]
@@ -466,7 +477,11 @@ export function planProgress(
     sent,
     plan: whole,
     pace,
-    room: Math.max(0, planToday - sentToday) + ahead,
+    room: leftToday + ahead,
+    today: leftToday,
+    ...(next.length === 0
+      ? {}
+      : { ahead: { days: next.length, least: Math.min(...next), most: Math.max(...next) } }),
     ...(level === undefined ? {} : { level }),
   };
 }

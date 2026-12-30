@@ -14,6 +14,8 @@ import type { Logger } from '@roi-dealer/observability';
 import type { InlineKeyboard, InlineKeyboardButton } from '@roi-dealer/telegram';
 import { createBotLoop, type BotLoop } from './bot-loop.js';
 import { nicheLabel } from './companies.js';
+import { actorKey } from './confirmations.js';
+import { LETTERS_HOUR } from './day.js';
 import { loadAutomationControl } from './kill-switch.js';
 import { kyivDate, kyivTimeToday } from './kyiv-time.js';
 import type { ChatMessage } from './letter-variants.js';
@@ -21,10 +23,11 @@ import { companyButton, markButton, WAIT_MARKS, waitText } from './outreach-mark
 
 /*
  * What the bot reminds of by itself (phase 44 part 2b, step 2b-3c; D-086): a client who waits an
- * hour — the seller, two hours — the owner; and once an hour of an evening of letters — a look into
- * the mailbox, while the system cannot open it itself (until step 2b-4). Until team members work in
- * the bot (phase 40) the owner is the seller too, so both levels come to one chat. Codes only: no
- * name, address or word of a client. The kill switch stops it like every automation.
+ * hour — the seller, two hours — the owner; «Мой день» when the clients' morning comes and there are
+ * letters to send; and once an hour of an evening of letters — a look into the mailbox, while the
+ * system cannot open it itself (until step 2b-4). Until team members work in the bot (phase 40) the
+ * owner is the seller too, so everything comes to one chat. Codes only: no name, address or word of
+ * a client. The kill switch stops it like every automation.
  */
 
 const REMINDERS: Actor = { type: 'system', id: 'reply-reminders' };
@@ -38,8 +41,8 @@ const DAY_ENDS = 22;
 const MAIL_HOURS = [16, 17, 18, 19, 20, 21] as const;
 /** Answers to a letter come within two weeks. */
 const ANSWERS_COME_DAYS = 14;
-/** A reminder of this hour is not sent after a restart half an hour later. */
-const MAIL_WINDOW_MS = 30 * 60_000;
+/** A reminder of an hour is not sent after a restart half an hour later. */
+const WINDOW_MS = 30 * 60_000;
 const WAITING_LIMIT = 50;
 
 export interface ReplyRemindersOptions {
@@ -49,6 +52,8 @@ export interface ReplyRemindersOptions {
   readonly deliver: (text: string, keyboard?: InlineKeyboard) => Promise<void>;
   /** The first buttons of a waiting company: its draft and the ready lines. */
   readonly offer: (companyId: CompanyId, seller: Actor) => Promise<readonly InlineKeyboardButton[]>;
+  /** «Мой день» of a seller when the clients' morning comes; none without letters to work on. */
+  readonly morning: (seller: Actor) => Promise<ChatMessage | undefined>;
   readonly now?: (() => number) | undefined;
   readonly intervalMs?: number | undefined;
 }
@@ -62,6 +67,8 @@ export function createReplyReminders(options: ReplyRemindersOptions): ReplyRemin
   const { database, logger } = options;
   const nowMs = options.now ?? Date.now;
   const at = (ms = nowMs()): Timestamp => toTimestamp(new Date(ms));
+  /** The day «Мой день» has gone to each seller: not to build it every minute of the half hour. */
+  const shown = new Map<string, string>();
 
   /** Once per key: a failed delivery stores nothing and is tried again. */
   async function sendOnce(key: string, message: () => Promise<ChatMessage>): Promise<number> {
@@ -102,13 +109,36 @@ export function createReplyReminders(options: ReplyRemindersOptions): ReplyRemin
     return { sent, waiting: companies.length };
   }
 
+  /** «Мой день» to every seller with a working mailbox, once on a day the clients work. */
+  async function remindOfLetters(): Promise<number> {
+    const now = nowMs();
+    const due = kyivTimeToday(now, LETTERS_HOUR);
+    if (now < due || now >= due + WINDOW_MS || !isBusinessDay(lettersDay(at(now)))) return 0;
+    const date = kyivDate(now);
+    const mailboxes = await database.repositories.outreachMailboxes.listAll();
+    const sellers = new Map(
+      mailboxes
+        .filter((mailbox) => mailbox.status === 'active')
+        .map(({ seller }) => [actorKey(seller), seller]),
+    );
+    let sent = 0;
+    for (const [key, seller] of sellers) {
+      if (shown.get(key) === date) continue;
+      const morning = await options.morning(seller);
+      if (morning === undefined) continue;
+      sent += await sendOnce(`my-day-${date}-${key}`, () => Promise.resolve(morning));
+      shown.set(key, date);
+    }
+    return sent;
+  }
+
   /** «Проверьте почту»: every hour of an evening of letters when nothing else happens in the bot. */
   async function remindOfMail(): Promise<number> {
     const now = nowMs();
     if (!isBusinessDay(lettersDay(at(now)))) return 0;
     const hour = MAIL_HOURS.find((value) => {
       const due = kyivTimeToday(now, value);
-      return now >= due && now < due + MAIL_WINDOW_MS;
+      return now >= due && now < due + WINDOW_MS;
     });
     if (hour === undefined) return 0;
     const { sent } = await database.outreachResults.numbers(
@@ -141,9 +171,10 @@ export function createReplyReminders(options: ReplyRemindersOptions): ReplyRemin
       throw error;
     }
     const clients = await remindOfClients();
+    const letters = await remindOfLetters();
     // A waiting client is more important than a look into the mailbox.
     const mail = clients.waiting === 0 ? await remindOfMail() : 0;
-    const sent = clients.sent + mail;
+    const sent = clients.sent + letters + mail;
     if (sent > 0) logger.info('reminders sent', { sent });
     return sent;
   }

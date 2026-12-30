@@ -269,6 +269,8 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
 
     const dueOn = nextStepDue(2, { first: TODAY });
     expect(done).toContain(`Письмо 2 встанет в очередь ${dueOn}`);
+    // «Следующее дело» (/day) goes on without a command.
+    expect(owner.buttons()).toEqual(['dy:n']);
     const letters = await db.repositories.outreachLetters.listByCompany(
       sent?.companyId ?? expect.unreachable(),
     );
@@ -322,6 +324,10 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     expect(await pressReason(owner, 'generic')).toContain('✅ Текст сохранён');
     expect(await db.outreach.letterText(outreachLetterIdSchema.parse(id), OWNER)).toEqual({ body });
     expect(await edits()).toEqual([{ reason: 'generic', count: 1 }]);
+    await owner.press(owner.button('Открыть письмо'));
+    expect(owner.last()?.text).toContain(
+      'Just making sure my note about your website reached you.',
+    );
   });
 
   it('stops a letter: «rewrite» returns the company to the writer, «do not write» drops it', async () => {

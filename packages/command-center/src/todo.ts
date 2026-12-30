@@ -9,8 +9,10 @@ import {
   type CommandContext,
   type InlineKeyboardButton,
 } from '@roi-dealer/telegram';
+import { nextThingButton } from './day-button.js';
 import { CONFIRMATION_TTL_MS } from './kill-switch.js';
 import { formatKyivDate } from './kyiv-time.js';
+import type { ChatMessage } from './letter-variants.js';
 
 /*
  * /todo (D-098): the owner's open items — the same list as docs/OWNER_TODO.md, whose keys a test
@@ -279,6 +281,32 @@ export const OFFLINE_TODO_PROBES: TodoProbes = {
   texts: () => Promise.reject(new Error('todo lookups are off')),
   pageStatus: () => Promise.reject(new Error('todo lookups are off')),
 };
+
+const LOOKUPS_FRESH_MS = 5 * 60_000;
+
+/**
+ * The same lookups, each asked anew only after five minutes: /day opens many times an hour. A
+ * failed one is asked again at once.
+ */
+export function recentTodoProbes(probes: TodoProbes, nowMs: () => number): TodoProbes {
+  function remember<T>(lookup: (name: string) => Promise<T>): (name: string) => Promise<T> {
+    const answers = new Map<string, { readonly atMs: number; readonly answer: Promise<T> }>();
+    return (name) => {
+      const known = answers.get(name);
+      if (known !== undefined && nowMs() - known.atMs < LOOKUPS_FRESH_MS) return known.answer;
+      const answer = lookup(name);
+      answers.set(name, { atMs: nowMs(), answer });
+      answer.catch(() => answers.delete(name));
+      return answer;
+    };
+  }
+  return {
+    nameServers: remember(probes.nameServers),
+    mailServers: remember(probes.mailServers),
+    texts: remember(probes.texts),
+    pageStatus: remember(probes.pageStatus),
+  };
+}
 
 const DNS_TIMEOUT_MS = 3_000;
 const PAGE_TIMEOUT_MS = 8_000;
@@ -575,11 +603,31 @@ export function todoView(lines: readonly TodoLine[]): {
   return { text, keyboard };
 }
 
+/** The open items the owner can do right now, in order of importance. */
+export const readyNow = (lines: readonly TodoLine[]): TodoLine[] => lines.filter(ready);
+
+/** One open item, for «Следующее дело» (/day). */
+export function todoCard({ detail, item }: TodoLine): ChatMessage {
+  return {
+    text: [
+      `📌 ${item.title}`,
+      '',
+      ...(detail === undefined ? [] : [`Сейчас: ${detail}`]),
+      `Без этого: ${item.blocks}.`,
+      ...(item.check === undefined ? [] : ['Сделаете — бот увидит сам, отмечать не нужно.']),
+    ].join('\n'),
+    keyboard:
+      item.check === undefined
+        ? [[callbackButton('✅ Сделано', `${TODO_PREFIX}:d:${item.key}`)]]
+        : [],
+  };
+}
+
 /** The digest line: how many items are open and the first three that can be done now. */
 export function todoDigestLine(lines: readonly TodoLine[]): string {
   const open = lines.filter((line) => line.state !== 'done');
   if (open.length === 0) return '📌 Ваших открытых дел нет.';
-  const now = open.filter(ready).slice(0, 3);
+  const now = readyNow(open).slice(0, 3);
   return `📌 Ваши дела: открыто ${String(open.length)}${
     now.length === 0
       ? ''
@@ -599,15 +647,19 @@ export interface TodoFlow {
   readonly handleButton: (context: CallbackContext) => Promise<void>;
   /** The open items now, for the digest; checked outside any transaction. */
   readonly digestLine: () => Promise<string>;
+  /** Every item for /day: what is looked up outside may be five minutes old. */
+  readonly lines: () => Promise<TodoLine[]>;
 }
 
 export function createTodoFlow(deps: TodoFlowDeps): TodoFlow {
   const pending = new Map<string, { key: string; done: boolean; expiresAtMs: number }>();
   const nowMs = (): number => timestampMs(deps.now());
 
-  async function lines(): Promise<TodoLine[]> {
+  const recent = recentTodoProbes(deps.probes, nowMs);
+
+  async function lines(probes: TodoProbes = deps.probes): Promise<TodoLine[]> {
     const [checks, marks] = await Promise.all([
-      runTodoChecks({ database: deps.database, probes: deps.probes }),
+      runTodoChecks({ database: deps.database, probes }),
       deps.database.todo.marks(),
     ]);
     return todoLines(checks, marks);
@@ -622,6 +674,8 @@ export function createTodoFlow(deps: TodoFlowDeps): TodoFlow {
     async digestLine() {
       return todoDigestLine(await lines());
     },
+
+    lines: () => lines(recent),
 
     async handleButton(context) {
       // The router passes the data after `td:`: d|u:<item key> asks, y|n:<nonce> answers.
@@ -693,6 +747,7 @@ export function createTodoFlow(deps: TodoFlowDeps): TodoFlow {
         confirmation.done
           ? `✅ Отмечено сделанным: ${name}. Список — /todo.`
           : `↩️ Снова открыто: ${name}. Список — /todo.`,
+        [[nextThingButton()]],
       );
     },
   };

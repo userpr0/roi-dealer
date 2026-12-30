@@ -91,6 +91,7 @@ export async function buildDigest(
 
   return [
     `📰 Дайджест · ${formatKyivDate(nowMs)}`,
+    '☀️ С чего начать — /day',
     '',
     requests.length === 0
       ? '📥 Решений, которые ждут вас, нет.'

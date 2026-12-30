@@ -131,6 +131,8 @@ const reminders = () =>
     deliver,
     offer: async (companyId, seller) =>
       (await flow().offer({ companyId, status: 'replied' }, seller)).buttons,
+    // «Мой день» of 15:00 has its own test: day.test.ts.
+    morning: () => Promise.resolve(undefined),
     now: () => clockMs,
   });
 

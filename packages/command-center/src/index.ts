@@ -234,6 +234,20 @@ export {
   WAIT_MARKS,
   waitText,
 } from './outreach-marks.js';
+export { DAY_PREFIX, nextThingButton } from './day-button.js';
+export {
+  createDayFlow,
+  dayFacts,
+  dayText,
+  dayThings,
+  goalLine,
+  LETTERS_HOUR,
+  type DayCompany,
+  type DayFacts,
+  type DayFlow,
+  type DayFlowDeps,
+  type DayLetters,
+} from './day.js';
 export {
   createReplyReminders,
   REMINDERS_INTERVAL_MS,
@@ -294,9 +308,12 @@ export {
   REPOSITORY_PAGE,
   runTodoChecks,
   SITE_PAGES,
+  readyNow,
+  recentTodoProbes,
   systemTodoProbes,
   TODO_CHECKS,
   TODO_PREFIX,
+  todoCard,
   todoDigestLine,
   todoLines,
   todoView,

@@ -72,7 +72,14 @@ import {
 } from '@roi-dealer/telegram';
 import { areaLabel, FINDING_LABELS, nicheLabel } from './companies.js';
 import { createConfirmations } from './confirmations.js';
-import { agentStopped, authorsLine, variantLabel, variantName } from './letter-variants.js';
+import { nextThingButton } from './day-button.js';
+import {
+  agentStopped,
+  authorsLine,
+  variantLabel,
+  variantName,
+  type ChatMessage,
+} from './letter-variants.js';
 import { companyButton, EDIT_REASON_LABELS, editReasonRows } from './outreach-marks.js';
 
 /*
@@ -259,10 +266,26 @@ export function composedLetter(
 /** The variant a letter reads now; a letter without known authors reads its first text. */
 const variantOf = ({ current }: LetterVariants): number => current ?? 1;
 
-interface MailboxRoom {
+/** What a mailbox has sent on a letters' day and what it may send at most. */
+export interface MailboxRoom {
   readonly mailbox: OutreachMailbox;
   readonly sent: number;
   readonly cap: number;
+}
+
+/** Every mailbox of a seller with its room on `today`, paused ones too. */
+export async function mailboxRooms(
+  database: Pick<Database, 'repositories' | 'outreach'>,
+  seller: Actor,
+  today: CalendarDay,
+): Promise<MailboxRoom[]> {
+  const mailboxes = await database.repositories.outreachMailboxes.listBySeller(seller);
+  const result: MailboxRoom[] = [];
+  for (const mailbox of mailboxes) {
+    const day = await database.outreach.mailboxDay(mailbox.id, today, seller);
+    result.push({ mailbox, sent: day.sentToday, cap: mailboxDailyCap(day.firstSentOn, today) });
+  }
+  return result;
 }
 
 const left = (room: MailboxRoom): number => Math.max(0, room.cap - room.sent);
@@ -319,15 +342,40 @@ export interface OutreachQueueFlow {
   readonly edit: (context: CommandContext) => Promise<void>;
   readonly handleButton: (context: CallbackContext) => Promise<void>;
   /** A letter that waits in the queue, outside its turn: an answer of another AI (D-109). */
-  readonly letterCard: (
-    seller: Actor,
-    letterId: OutreachLetterId,
-  ) => Promise<{ readonly text: string; readonly keyboard: InlineKeyboard }>;
+  readonly letterCard: (seller: Actor, letterId: OutreachLetterId) => Promise<ChatMessage>;
+  /** The first letter of the queue, or what is missing for it (/day). */
+  readonly nextLetter: (seller: Actor) => Promise<ChatMessage>;
 }
 
 /** The button that opens one letter of the queue. */
 export const openLetterButton = (letterId: OutreachLetterId): string =>
   `${OUTREACH_QUEUE_PREFIX}:l:${letterId}`;
+
+/** What stands under the result of a confirmed change: the way on without a command. */
+function underResult(item: Pending): InlineKeyboard {
+  switch (item.kind) {
+    case 'sent':
+    case 'rewrite':
+    case 'drop':
+    case 'ask_model':
+      return [[nextThingButton()]];
+    case 'edit':
+      return [
+        [
+          callbackButton(
+            '✉️ Открыть письмо',
+            openLetterButton(outreachLetterIdSchema.parse(item.letterId)),
+          ),
+        ],
+      ];
+    case 'choose':
+    case 'mailbox_add':
+    case 'mailbox_pause':
+    case 'mailbox_resume':
+    case 'signature':
+      return [];
+  }
+}
 
 export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueFlow {
   const { database } = deps;
@@ -358,16 +406,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     );
   }
 
-  async function rooms(seller: Actor, today: CalendarDay): Promise<MailboxRoom[]> {
-    const mailboxes = await database.repositories.outreachMailboxes.listBySeller(seller);
-    const result: MailboxRoom[] = [];
-    for (const mailbox of mailboxes) {
-      const day = await database.outreach.mailboxDay(mailbox.id, today, seller);
-      result.push({ mailbox, sent: day.sentToday, cap: mailboxDailyCap(day.firstSentOn, today) });
-    }
-    return result;
-  }
-
   /** A letter as the company will read it; `undefined` without its text, facts or a signature. */
   async function composedOf(seller: Actor, letter: OutreachLetter) {
     const [sender, text, facts] = await Promise.all([
@@ -388,7 +426,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     seller: Actor,
     letterId: OutreachLetterId,
     position?: { readonly index: number; readonly total: number },
-  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
+  ): Promise<ChatMessage> {
     const letter = await database.repositories.outreachLetters.getById(letterId);
     if (letter !== undefined && letter.status !== 'draft') {
       return { text: 'Это письмо уже отмечено. Следующее — /queue.', keyboard: [] };
@@ -458,7 +496,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       [
         callbackButton('🗑 Не писать', `${OUTREACH_QUEUE_PREFIX}:x:${id}:${version}`),
         callbackButton(
-          '⏭ Дальше',
+          '⏭ Другое письмо',
           `${OUTREACH_QUEUE_PREFIX}:n:${String(position === undefined ? 0 : position.index + 1)}`,
         ),
       ],
@@ -468,10 +506,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     return { text: lines.join('\n'), keyboard };
   }
 
-  async function queueView(
-    seller: Actor,
-    index: number,
-  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
+  async function queueView(seller: Actor, index: number): Promise<ChatMessage> {
     const sender = await database.outreach.sender(seller, seller);
     if (sender === undefined) {
       return { text: `Сначала подпись писем.\n\n${SIGNATURE_USAGE}`, keyboard: [] };
@@ -538,7 +573,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       await context.answer('Очередь закрыта');
       return;
     }
-    const open = (await rooms(seller, today)).filter(
+    const open = (await mailboxRooms(database, seller, today)).filter(
       (room) => room.mailbox.status === 'active' && left(room) > 0,
     );
     if (views.shown >= ADDRESS_VIEWS_PER_DAY || open.length === 0) {
@@ -754,7 +789,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
               seller,
               at,
             );
-            return '✅ Текст сохранён. Откройте /queue — письмо уже в новом виде.';
+            return '✅ Текст сохранён, письмо уже в новом виде.';
           }
           case 'ask_model': {
             const letter = await repos.outreachLetters.getById(
@@ -919,6 +954,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
 
   return {
     letterCard: (seller, letterId) => card(seller, letterId),
+    nextLetter: (seller) => queueView(seller, 0),
 
     async signature(context) {
       const seller = deps.seller(context.userId);
@@ -950,7 +986,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       const [action = '', value = ''] = context.args.trim().split(/\s+/);
       if (action === '') {
         const today = lettersDay(deps.now());
-        const list = await rooms(seller, today);
+        const list = await mailboxRooms(database, seller, today);
         if (list.length === 0) {
           await context.reply(`📫 Ящиков для писем нет.\n${MAILBOX_USAGE}`);
           return;
@@ -1101,7 +1137,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           await context.edit('Отменено.');
           return;
         }
-        await context.edit(await runConfirmed(context, seller, item));
+        await context.edit(await runConfirmed(context, seller, item), underResult(item));
         if (item.kind === 'choose') {
           const view = await card(seller, outreachLetterIdSchema.parse(item.letterId));
           await context.reply(view.text, view.keyboard);
@@ -1115,7 +1151,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           await context.edit(STALE);
           return;
         }
-        await context.edit(await runConfirmed(context, seller, item, reason));
+        await context.edit(await runConfirmed(context, seller, item, reason), underResult(item));
         return;
       }
       if (action === 'n') {

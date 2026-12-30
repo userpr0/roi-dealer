@@ -77,6 +77,7 @@ export function Today({ panel }: { readonly panel: Panel }) {
       )}
 
       <Group title="Ждут вас">
+        <BotRow command="day" label="Мой день" note="что сделать сейчас — по одному делу" />
         {letters === undefined ? null : (
           <>
             <BotRow
