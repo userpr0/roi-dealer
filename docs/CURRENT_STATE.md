@@ -2,9 +2,9 @@
 
 ```text
 Current Phase: 44 — Outreach (letters to US local businesses), part 2b; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); step 2b-3c PASS (PR 59, waits for «влей 59»)
-Next: 3a (AI site review) by 2027-01-15; 2b-4 (Gmail API) by 01-18; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
-Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-3c (PASS) — reports in docs/phases/
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (PR 59, waits for «влей 59»; 2b-4 works after the owner's Google Cloud project)
+Next: 3a (AI site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
+Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-4 (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
 Approval mode: D-020 (phases in the order of ROADMAP.md), D-100…D-118 (launch, letters, panel, departments); every merge — the owner's «влей N»
 Playbook: v1.1

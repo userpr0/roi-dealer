@@ -237,3 +237,7 @@ Worker почти всё время ждёт: обычно $1–3 в месяц.
 | `opportunity assessment skipped` с `nothing_new` | Нет болей с 2 сигналами, или все уже оценены. Нужно больше данных                      |
 
 **Выключить AI:** удалить ключ из Variables → **Deploy**. Утечка ключа — по [runbook](../runbooks/secret-leak.md): отозвать ключ в кабинете провайдера и создать новый.
+
+## Ящики писем: Gmail API (фаза 44, шаг 2b-4)
+
+Две переменные `worker` — `GMAIL_CLIENT_ID` и `GMAIL_CLIENT_SECRET` — и `PUBLIC_API_URL` из раздела выше. Где взять, как подключить ящик и что делать при сбое — [gmail-api.md](gmail-api.md). Без них всё работает, но письма вы копируете в Gmail сами.

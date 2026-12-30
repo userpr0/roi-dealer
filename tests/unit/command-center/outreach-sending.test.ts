@@ -40,6 +40,13 @@ describe('when an approved letter leaves, in words', () => {
     ['2027-01-05T15:00:00.000Z', 0, 'уйдёт сейчас'],
     ['2027-01-05T15:00:00.000Z', 1, 'уйдёт примерно через 2 мин: письма идут по одному'],
     ['2027-01-05T15:00:00.000Z', 8, 'уйдёт примерно через 12 мин: письма идут по одному'],
+    // Ten minutes to five in New York: the fifth letter still leaves, the tenth waits for tomorrow.
+    ['2027-01-05T21:50:00.000Z', 4, 'уйдёт примерно через 6 мин: письма идут по одному'],
+    [
+      '2027-01-05T21:50:00.000Z',
+      9,
+      'уйдёт ср, 6 января с 15:00 по Киеву, когда у компаний рабочий день',
+    ],
     // The morning in Kyiv: today at three. Late in the evening: tomorrow. Friday night: Tuesday,
     // because Monday 18 January is a holiday in the US.
     [

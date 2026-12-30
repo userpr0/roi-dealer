@@ -19,14 +19,15 @@
 
 Соберите строки в заметку на телефоне. Никому их не отправляйте, в том числе в чат с Claude.
 
-| Строка                   | Где взять                                                                                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESERVE_DATABASE_URL`   | Railway → проект **bountiful-warmth** → **Postgres** → **Variables** → **DATABASE_PUBLIC_URL** → глазок → скопировать значение. Начинается с `postgresql://`                                                        |
-| `TELEGRAM_BOT_TOKEN`     | Сначала в боте `/stop Переезд на Hetzner` → **Да**. Потом **@BotFather** → `/mybots` → ваш бот → **API Token** → **Revoke current token** → скопируйте новый токен. Бот в Railway перестанет работать — так и нужно |
-| `TELEGRAM_OWNER_USER_ID` | **@userinfobot** → `/start` → число после **Id**                                                                                                                                                                    |
-| `PUBLIC_CONTACT_EMAIL`   | Ваша почта для запросов об удалении данных (видна на странице `/privacy`)                                                                                                                                           |
-| `GEMINIFREE_API_KEY`     | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → ключ проекта **без** оплаты                                                                                                                      |
-| `GEMINI_API_KEY`         | Там же → ключ проекта **с** оплатой                                                                                                                                                                                 |
+| Строка                                   | Где взять                                                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESERVE_DATABASE_URL`                   | Railway → проект **bountiful-warmth** → **Postgres** → **Variables** → **DATABASE_PUBLIC_URL** → глазок → скопировать значение. Начинается с `postgresql://`                                                        |
+| `TELEGRAM_BOT_TOKEN`                     | Сначала в боте `/stop Переезд на Hetzner` → **Да**. Потом **@BotFather** → `/mybots` → ваш бот → **API Token** → **Revoke current token** → скопируйте новый токен. Бот в Railway перестанет работать — так и нужно |
+| `TELEGRAM_OWNER_USER_ID`                 | **@userinfobot** → `/start` → число после **Id**                                                                                                                                                                    |
+| `PUBLIC_CONTACT_EMAIL`                   | Ваша почта для запросов об удалении данных (видна на странице `/privacy`)                                                                                                                                           |
+| `GEMINIFREE_API_KEY`                     | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → ключ проекта **без** оплаты                                                                                                                      |
+| `GEMINI_API_KEY`                         | Там же → ключ проекта **с** оплатой                                                                                                                                                                                 |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Railway → `worker` → **Variables**: те же значения, иначе ящики придётся подключать заново. В Google Cloud добавьте второй адрес возврата — нового сервера ([шаг 4](gmail-api.md))                                  |
 
 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` и `LEMONSQUEEZY_WEBHOOK_SECRET` оставьте пустыми, если этих ключей нет.
 
@@ -66,6 +67,8 @@
          GEMINI_API_KEY=
          OPENAI_API_KEY=
          ANTHROPIC_API_KEY=
+         GMAIL_CLIENT_ID=
+         GMAIL_CLIENT_SECRET=
          LEMONSQUEEZY_WEBHOOK_SECRET=
          RESERVE_DATABASE_URL=
    runcmd:

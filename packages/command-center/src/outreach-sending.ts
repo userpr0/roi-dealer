@@ -15,6 +15,7 @@ import {
   returnLetter,
   sendingSlot,
   timestampMs,
+  toTimestamp,
   type Actor,
   type CompanyId,
   type OutreachLetter,
@@ -159,9 +160,14 @@ export function fullText(code: string, at: Timestamp): string {
 
 /** When a letter approved now leaves, for its seller; `ahead` letters go before it. */
 export function leavesText(at: Timestamp, ahead: number): string {
-  const { day, open } = sendingSlot(at);
+  const waitMs = ahead * LETTER_PACE_SECONDS * 1_000;
+  const now = sendingSlot(at);
+  // The last letters of an evening may not fit before the companies close.
+  const { day, open } = now.open
+    ? sendingSlot(toTimestamp(new Date(timestampMs(at) + waitMs)))
+    : now;
   if (open) {
-    const minutes = Math.ceil((ahead * LETTER_PACE_SECONDS) / 60);
+    const minutes = Math.ceil(waitMs / 60_000);
     return minutes < 2
       ? 'уйдёт сейчас'
       : `уйдёт примерно через ${String(minutes)} мин: письма идут по одному`;
