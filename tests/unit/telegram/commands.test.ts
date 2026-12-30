@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   callbackButton,
   copyButtons,
+  linkButton,
   createOwnerCommandRouter,
   createOwnerNotifier,
   parseCommand,
@@ -435,6 +436,21 @@ describe('copyButtons', () => {
 
   it.each([undefined, '', '  ', 'x'.repeat(257)])('shows no button for %j', (copied) => {
     expect(copyButtons('📋', copied)).toEqual([]);
+  });
+});
+
+describe('linkButton', () => {
+  it('opens a page over https and nothing else', () => {
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?state=x';
+    expect(linkButton('🔗 Войти в Google', url)).toEqual({ text: '🔗 Войти в Google', url });
+    for (const bad of [
+      'http://accounts.google.com/',
+      'tg://user?id=1',
+      'javascript:alert(1)',
+      '',
+    ]) {
+      expect(() => linkButton('x', bad)).toThrow('https');
+    }
   });
 });
 

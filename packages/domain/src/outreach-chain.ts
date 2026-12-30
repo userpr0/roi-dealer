@@ -65,7 +65,10 @@ export const MAILBOX_WARMUP: readonly { readonly fromDay: number; readonly cap: 
 ];
 export const MAILBOX_DAILY_CAP = 30;
 
-/** Letters a mailbox may send on `today`; its warm-up counts from the day of its first letter. */
+/**
+ * Letters to new companies a mailbox may send on `today`; its warm-up counts from the day of its
+ * first letter. Answers to clients are over the limit: they are awaited.
+ */
 export function mailboxDailyCap(firstSentOn: CalendarDay | undefined, today: CalendarDay): number {
   const age = firstSentOn === undefined ? 0 : Math.max(0, daysBetween(firstSentOn, today));
   let cap = MAILBOX_WARMUP[0]?.cap ?? MAILBOX_DAILY_CAP;

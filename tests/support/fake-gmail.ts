@@ -475,7 +475,8 @@ export async function startFakeGmail(now: () => number): Promise<FakeGmail> {
     settings: {
       clientId: CLIENT_ID,
       clientSecret: CLIENT_SECRET,
-      signInUrl: `${base}/o/oauth2/v2/auth`,
+      // Google's own page: a test never opens it, `consent` plays the person there.
+      signInUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenUrl: base,
       apiUrl: base,
       timeoutMs: 5_000,

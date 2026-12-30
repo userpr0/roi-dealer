@@ -70,6 +70,8 @@ import {
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,
 } from './outreach-queue.js';
+import { createOutreachMailboxesFlow, MAILBOXES_PREFIX } from './outreach-mailboxes.js';
+import { createMailboxNews } from './mailbox-news.js';
 import { createOutreachRepliesFlow, OUTREACH_REPLIES_PREFIX } from './outreach-replies.js';
 import { createReplyReminders } from './reply-reminders.js';
 import { outreachText } from './outreach-report.js';
@@ -162,8 +164,8 @@ export interface CommandCenter {
   startDigest(): void;
   stopDigest(): Promise<void>;
   /**
-   * Sends the cards of opportunities under review, the drafts and answers of AI as they arrive and
-   * the reminders of clients who wait (no-op without a database).
+   * Sends the cards of opportunities under review, the drafts and answers of AI, the news of the
+   * connected mailboxes and the reminders of clients who wait (no-op without a database).
    */
   startCards(): void;
   stopCards(): Promise<void>;
@@ -234,7 +236,7 @@ const DESCRIPTIONS = {
   reply: 'Компания ответила: отметить ответ, отказ, сделку',
   deal: 'Сделка с компанией: клиент, работа, цена по прайсу',
   outreach: 'Письма в цифрах: ответы, сделки, ящики, разрезы',
-  mailbox: 'Ящики для писем: место на сегодня, добавить, пауза',
+  mailbox: 'Ящики для писем: место на сегодня, подключить, пауза',
   signature: 'Подпись писем: имя, должность, адрес, сайт',
 } as const;
 
@@ -277,6 +279,7 @@ function withoutDatabase(): Pick<
       FORGET_PREFIX,
       CHECKOUT_PREFIX,
       COMPANIES_PREFIX,
+      MAILBOXES_PREFIX,
       OUTREACH_QUEUE_PREFIX,
       OUTREACH_OUTCOMES_PREFIX,
       OUTREACH_REPLIES_PREFIX,
@@ -342,6 +345,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     seller: ownerActor,
     resolveMx: options.resolveMx ?? systemResolveMx(),
   });
+  const mailboxFlow = createOutreachMailboxesFlow({ database, now, seller: ownerActor });
   const letterReplies = createOutreachRepliesFlow({ database, now, seller: ownerActor });
   const letterOutcomes = createOutreachOutcomesFlow({
     database,
@@ -486,6 +490,18 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           letterCard: letterQueue.letterCard,
           openButton: openLetterButton,
           answerMessages: letterReplies.answerMessages,
+          deliver: deliverCard,
+          now: nowMs,
+        });
+  // What the worker did with the connected mailboxes (step 2b-4).
+  const news =
+    deliverCard === undefined
+      ? undefined
+      : createMailboxNews({
+          database,
+          logger,
+          letterArrived: letterReplies.letterArrived,
+          afterAnswer: letterOutcomes.afterAnswer,
           deliver: deliverCard,
           now: nowMs,
         });
@@ -636,7 +652,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('outreach', 'outreach.manage', async (context) =>
         context.reply(await outreachText(database, ownerActor(context.userId), nowMs())),
       ),
-      command('mailbox', 'outreach.work', letterQueue.mailbox),
+      command('mailbox', 'outreach.work', mailboxFlow.mailbox),
       command('signature', 'outreach.work', letterQueue.signature),
     ],
     callbacks: [
@@ -674,6 +690,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(FORGET_PREFIX, 'lead.manage', forget.handleButton),
       button(CHECKOUT_PREFIX, 'experiment.write', checkouts.handleButton),
       button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
+      button(MAILBOXES_PREFIX, 'outreach.work', mailboxFlow.handleButton),
       button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
       button(OUTREACH_OUTCOMES_PREFIX, 'outreach.work', letterOutcomes.handleButton),
       button(OUTREACH_REPLIES_PREFIX, 'outreach.work', letterReplies.handleButton),
@@ -700,10 +717,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     startCards: () => {
       cards?.start();
       answers?.start();
+      news?.start();
       reminders?.start();
     },
     stopCards: async () => {
-      await Promise.all([cards?.stop(), answers?.stop(), reminders?.stop()]);
+      await Promise.all([cards?.stop(), answers?.stop(), news?.stop(), reminders?.stop()]);
     },
     startWatchdog: () => watchdog?.start(),
     stopWatchdog: () => watchdog?.stop() ?? Promise.resolve(),

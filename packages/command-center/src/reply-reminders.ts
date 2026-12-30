@@ -19,15 +19,16 @@ import { LETTERS_HOUR } from './day.js';
 import { loadAutomationControl } from './kill-switch.js';
 import { kyivDate, kyivTimeToday } from './kyiv-time.js';
 import type { ChatMessage } from './letter-variants.js';
+import { answersUnseen, deskState } from './mail-desk-state.js';
 import { companyButton, markButton, WAIT_MARKS, waitText } from './outreach-marks.js';
 
 /*
  * What the bot reminds of by itself (phase 44 part 2b, step 2b-3c; D-086): a client who waits an
  * hour — the seller, two hours — the owner; «Мой день» when the clients' morning comes and there are
- * letters to send; and once an hour of an evening of letters — a look into the mailbox, while the
- * system cannot open it itself (until step 2b-4). Until team members work in the bot (phase 40) the
- * owner is the seller too, so everything comes to one chat. Codes only: no name, address or word of
- * a client. The kill switch stops it like every automation.
+ * letters to send; and once an hour of an evening of letters — a look into a mailbox the system does
+ * not read itself (step 2b-4). Until team members work in the bot (phase 40) the owner is the seller
+ * too, so everything comes to one chat. Codes only: no name, address or word of a client. The kill
+ * switch stops it like every automation.
  */
 
 const REMINDERS: Actor = { type: 'system', id: 'reply-reminders' };
@@ -146,6 +147,16 @@ export function createReplyReminders(options: ReplyRemindersOptions): ReplyRemin
       REMINDERS,
     );
     if (sent.every((count) => count === 0)) return 0;
+    // The answers of a connected mailbox come to the bot by themselves.
+    const { repositories, outreach } = database;
+    const today = lettersDay(at(now));
+    const mailboxes = await Promise.all(
+      (await repositories.outreachMailboxes.listAll()).map(async (mailbox) => ({
+        mailbox,
+        load: await outreach.mailboxDay(mailbox.id, today, REMINDERS),
+      })),
+    );
+    if (!answersUnseen(mailboxes, await deskState(database))) return 0;
     // Whoever worked in the bot within the hour sees the mailbox anyway.
     const [last] = await database.access.list({
       from: at(now - HOUR_MS),

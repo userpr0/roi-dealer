@@ -58,6 +58,7 @@ export interface LetterRepeats {
 export interface MailboxDay {
   /** The letters' day of the mailbox's first letter: its warm-up counts from it. */
   readonly firstSentOn?: CalendarDay | undefined;
+  /** Letters to new companies: what the day's limit counts. Answers to clients are over it. */
   readonly sentToday: number;
   /** Letters to new companies a person approved that have not left yet (step 2b-4). */
   readonly approved: number;
@@ -167,8 +168,8 @@ export interface OutreachQueries {
   ): Promise<void>;
   mailboxAddress(mailboxId: OutreachMailboxId, actor: Actor): Promise<string | undefined>;
   /**
-   * What a mailbox sent: the day of its first letter and its letters of `day` (US Eastern); and what
-   * waits in it to leave.
+   * What a mailbox sent to new companies: the day of its first letter and its letters of `day` (US
+   * Eastern); and what waits in it to leave. Answers to clients are not counted.
    */
   mailboxDay(mailboxId: OutreachMailboxId, day: CalendarDay, actor: Actor): Promise<MailboxDay>;
   /** A mailbox's letters and complaints since `since` — its last resume. */
@@ -393,8 +394,8 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             count(*) filter (
               where (sent_at at time zone ${LETTERS_TIME_ZONE})::date = ${day}::date
             )::text as today,
-            count(*) filter (where status = 'approved' and kind = 'chain')::text as approved
-          from outreach_letters where mailbox_id = ${mailboxId}
+            count(*) filter (where status = 'approved')::text as approved
+          from outreach_letters where mailbox_id = ${mailboxId} and kind = 'chain'
         `;
         const [row] = rows;
         return {

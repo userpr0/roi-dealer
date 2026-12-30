@@ -219,6 +219,7 @@ export const MODULES: readonly ModulePassport[] = [
     ['service:bot'],
   ),
   loop('letter-answers', 'Ответы «Спросить другую AI»', ['outreach_variants'], ['service:bot']),
+  loop('mailbox-news', 'Новости почты писем', ['mailbox_news'], ['service:bot']),
   loop('watchdog', 'Сторож служб', ['service_heartbeats', 'service_incidents'], ['service:bot']),
 ];
 

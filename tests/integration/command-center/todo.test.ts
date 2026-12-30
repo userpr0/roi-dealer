@@ -154,7 +154,11 @@ describe('/todo through the bot (D-098)', () => {
     await owner.press(owner.buttons()[0] ?? expect.unreachable());
     await owner.send('/mailbox add me@aizonehq.com');
     await owner.press(owner.buttons()[0] ?? expect.unreachable());
-    expect(await db.todo.ownerSetup()).toEqual({ signature: true, activeMailboxes: 1 });
+    expect(await db.todo.ownerSetup()).toEqual({
+      signature: true,
+      activeMailboxes: 1,
+      connectedMailboxes: 0,
+    });
 
     await owner.send('/todo');
     list = owner.last()?.text ?? '';

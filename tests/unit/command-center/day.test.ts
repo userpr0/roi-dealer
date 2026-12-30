@@ -37,8 +37,10 @@ const letters: DayLetters = {
   mailboxes: 1,
   active: 1,
   sent: 3,
+  approved: 0,
   cap: 10,
   left: 7,
+  open: 7,
   ready: 9,
   repeated: 2,
 };
@@ -89,10 +91,11 @@ describe('what to do first', () => {
     expect(kinds()).toEqual(['client', 'mail', 'works', 'letters', 'decisions']);
   });
 
-  it('asks for letters only while clients have their morning and there is room for them', () => {
-    expect(kinds({ lettersTime: false })).not.toContain('letters');
-    expect(kinds({ letters: { ...letters, left: 0 } })).not.toContain('letters');
+  it('asks for letters only while one may get its «Отправить» and there is one ready', () => {
+    expect(kinds({ letters: { ...letters, open: 0 } })).not.toContain('letters');
     expect(kinds({ letters: { ...letters, ready: 0 } })).not.toContain('letters');
+    // A connected mailbox takes an approval before the clients' morning, too (step 2b-4).
+    expect(kinds({ lettersTime: false })).toContain('letters');
     const few = dayThings(facts({ letters: { ...letters, ready: 2 } }));
     expect(few.find((thing) => thing.kind === 'letters')?.title).toBe('письма — ещё 2');
   });
@@ -132,16 +135,36 @@ describe('the message of the day', () => {
   it('says why no letter goes out now', () => {
     expect(lettersLine({ letters: { ...letters, mailboxes: 0, active: 0 } })).toBeUndefined();
     expect(lettersLine({ letters: { ...letters, active: 0 } })).toContain('на паузе → /mailbox');
-    expect(lettersLine({ workingDay: false, lettersTime: false })).toContain('выходной');
-    expect(lettersLine({ letters: { ...letters, sent: 10, left: 0 } })).toBe(
+    const closed = { ...letters, open: 0 };
+    expect(lettersLine({ workingDay: false, lettersTime: false, letters: closed })).toBe(
+      '💤 Письма: у клиентов выходной, сегодня не пишем',
+    );
+    expect(lettersLine({ letters: { ...closed, sent: 10, left: 0 } })).toBe(
       '✅ Письма: 10 из 10, на сегодня всё',
     );
     expect(lettersLine({ letters: { ...letters, ready: 0, repeated: 0 } })).toContain(
       'готовых пока нет',
     );
-    expect(lettersLine({ lettersTime: false, letters: { ...letters, sent: 0 } })).toBe(
+    expect(lettersLine({ lettersTime: false, letters: { ...closed, sent: 0 } })).toBe(
       '✉️ Письма: готово 9, из них повторных 2; отправлять с 15:00, когда у клиентов утро',
     );
+  });
+
+  it('lets a connected mailbox take approvals at any hour: they leave in the clients’ day', () => {
+    const approved = { ...letters, sent: 0, approved: 4, left: 6, open: 6 };
+    expect(lettersLine({ lettersTime: false, letters: approved })).toBe(
+      '✉️ Письма: 0 из 10, ждут отправки 4, готово 9, из них повторных 2 → /queue: одобрите сейчас, уйдут в рабочие часы клиентов',
+    );
+    expect(lettersLine({ workingDay: false, lettersTime: false, letters: approved })).toBe(
+      '✉️ Письма: у клиентов выходной, ждут отправки 4, готово 9, из них повторных 2 → /queue: одобрите сейчас, уйдут в рабочие часы клиентов',
+    );
+    expect(
+      lettersLine({
+        workingDay: false,
+        lettersTime: false,
+        letters: { ...approved, approved: 10, left: 0, open: 0 },
+      }),
+    ).toBe('💤 Письма: у клиентов выходной, сегодня не пишем, ждут отправки 10');
   });
 
   it('promises a plan only after the first letter, and names a paused automation', () => {

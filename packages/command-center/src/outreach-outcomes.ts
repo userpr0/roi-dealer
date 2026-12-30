@@ -73,6 +73,7 @@ import {
   type Mark,
 } from './outreach-marks.js';
 import type { OutreachRepliesFlow } from './outreach-replies.js';
+import { leavingAnswer } from './outreach-sending.js';
 import { shorten } from './texts.js';
 
 /*
@@ -170,6 +171,8 @@ export interface OutreachOutcomesFlow {
   readonly handleButton: (context: CallbackContext) => Promise<void>;
   /** The card of a company that waits for an answer; none once it does not wait (/day). */
   readonly waitingCard: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage | undefined>;
+  /** What to do after an answer left by itself: the gift the client was promised (step 2b-4). */
+  readonly afterAnswer: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage>;
 }
 
 export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): OutreachOutcomesFlow {
@@ -208,6 +211,11 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       companyId: String(item.companyId),
       version: item.version,
     };
+    if ((await leavingAnswer(database, item.companyId)) !== undefined) {
+      const { lines, buttons } = await replies.offer(item, seller);
+      await context.reply(lines.join('\n'), [buttons]);
+      return;
+    }
     const open = await database.outreachReplies.openReply(item.companyId, seller, deps.now());
     if (open?.written !== true) {
       await ask(
@@ -436,6 +444,10 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     at: Timestamp,
   ): Promise<string> {
     const { companies, outreachLetters } = scope.repositories;
+    // An approved answer is on its way: the worker marks it when it leaves.
+    if ((await leavingAnswer(scope, company.id)) !== undefined) {
+      return `📤 ${company.code}: ваш ответ уже уходит сам, отмечать не нужно.`;
+    }
     // A draft whose day is over cannot be chosen any more: the answer counts as the seller's own.
     const draft =
       sent !== 'own' &&
@@ -620,6 +632,10 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return result;
   }
 
+  /** The answer is with the client: the promised gift comes next. */
+  const giftStep = async (item: Conversation, seller: Actor): Promise<string> =>
+    `🎁 Обещали разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`;
+
   /** What stands under the result: the next step with the same company. */
   async function nextStep(companyId: string, seller: Actor): Promise<ChatMessage> {
     const item = await conversationOf(companyIdSchema.parse(companyId), seller);
@@ -632,7 +648,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     }
     if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
     return {
-      text: `\n\n🎁 Обещали разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`,
+      text: `\n\n${await giftStep(item, seller)}`,
       keyboard: [
         [companyButton(`💬 ${item.companyCode}: написали снова`, item.companyId)],
         [nextThingButton()],
@@ -709,6 +725,16 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     async waitingCard(seller, companyId) {
       const item = await conversationOf(companyId, seller);
       return item?.status === 'replied' ? card(item, seller) : undefined;
+    },
+
+    async afterAnswer(seller, companyId) {
+      const item = await conversationOf(companyId, seller);
+      // The client may have written again meanwhile: that letter has its own card.
+      if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
+      return {
+        text: await giftStep(item, seller),
+        keyboard: [[companyButton(`💬 ${item.companyCode}`, item.companyId), nextThingButton()]],
+      };
     },
 
     async reply(context) {

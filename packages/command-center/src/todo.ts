@@ -17,8 +17,8 @@ import type { ChatMessage } from './letter-variants.js';
 /*
  * /todo (D-098): the owner's open items — the same list as docs/OWNER_TODO.md, whose keys a test
  * keeps equal to these. The bot checks from outside what it can: the letter domains, the mail
- * records, the site, the robot's accesses, the free Gemini key, the signature and the mailbox and
- * whether the repository is closed. The owner marks the rest with a button: confirmation, then one
+ * records, the site, the robot's accesses, the free Gemini key, the signature and the mailbox, its
+ * connection to the system and whether the repository is closed. The owner marks the rest with a button: confirmation, then one
  * owner command. The morning digest names the open items that can be done now.
  */
 
@@ -32,6 +32,7 @@ export const TODO_CHECKS = [
   'robot',
   'site',
   'letters_setup',
+  'gmail',
   'repo_private',
   'gemini_free',
 ] as const;
@@ -188,11 +189,12 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
   {
     key: 'google-cloud',
     short: 'Google Cloud',
-    title: 'Проект Google Cloud: ящики в системе (Gmail API) и ключ PageSpeed, 20 минут',
-    blocks: 'ответы сами в боте; скорость сайта в разборах',
+    title:
+      'Google Cloud: свой проект и два значения в Railway, 15 минут (docs/deploy/gmail-api.md); потом в боте /mailbox → «🔗 Подключить»',
+    blocks: 'письма копируете руками, ответы ищете в Gmail',
     since: '2026-12-29',
-    after: ['workspace'],
-    waits: 'шаги от Claude к 11 января',
+    check: 'gmail',
+    after: ['letters-setup'],
   },
   {
     key: 'repo-private',
@@ -470,6 +472,13 @@ export async function runTodoChecks(deps: {
       return parts([
         ['подпись', setup.signature],
         ['ящик', setup.activeMailboxes > 0],
+      ]);
+    },
+    gmail: async () => {
+      const [setup, mailboxes] = await Promise.all([worker, database.todo.ownerSetup()]);
+      return parts([
+        ['проект', setup === undefined ? undefined : setup['mailboxes'] === true],
+        ['ящик подключён', mailboxes.connectedMailboxes > 0],
       ]);
     },
     repo_private: async () => {

@@ -15,6 +15,7 @@ import {
   type OutreachMailboxId,
   type OutreachOutcome,
   type ReasonGroup,
+  type ReplyIntent,
   type Timestamp,
 } from '@roi-dealer/domain';
 import { translated } from './errors.js';
@@ -57,6 +58,8 @@ export interface Conversation {
   readonly answeredAt?: Timestamp | undefined;
   /** The client of its last deal: `C-0001`. */
   readonly clientCode?: string | undefined;
+  /** A person approved the answer to it, and it has not left yet. */
+  readonly answerLeaves: boolean;
 }
 
 export interface OutcomeEntry {
@@ -90,6 +93,14 @@ export interface OutreachNumbers {
   readonly interested: number;
   readonly deals: number;
   readonly complaints: number;
+}
+
+/** What the companies answered: the model's reading of a letter, a person's mark, the mail itself. */
+export type AnswerKind = ReplyIntent | 'complaint' | 'auto_reply';
+
+export interface AnswerKindCount {
+  readonly kind: AnswerKind;
+  readonly companies: number;
 }
 
 export const OUTREACH_CUTS = ['niche', 'area', 'template', 'mailbox', 'seller'] as const;
@@ -145,6 +156,8 @@ export interface OutreachResultQueries {
   /** Records why a person changed a letter. */
   recordEdit(entry: EditEntry, actor: Actor, at: Timestamp): Promise<void>;
   numbers(period: ResultsPeriod, actor: Actor): Promise<OutreachNumbers>;
+  /** What companies answered in a period, by kind, the most frequent first (ADR-0031). */
+  answerKinds(period: ResultsPeriod, actor: Actor): Promise<AnswerKindCount[]>;
   /** Companies written to and their answers in every cut, the largest group of a cut first. */
   cuts(actor: Actor): Promise<OutreachCutRow[]>;
   /**
@@ -182,6 +195,7 @@ type ConversationRow = {
   readonly intro_variant: IntroVariant | null;
   readonly answered_at: Date | null;
   readonly client_code: string | null;
+  readonly answer_leaves: boolean;
 };
 
 export function createOutreachResultQueries(executor: Executor): OutreachResultQueries {
@@ -249,7 +263,9 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         const rows = await executor<ConversationRow[]>`
           select k.id, k.code, k.status, k.version, k.niche, k.area, c.business,
             l.id as letter_id, l.step, l.sent_at, l.mailbox_id, l.offer_kind, l.intro_variant,
-            a.recorded_at as answered_at, d.code as client_code
+            a.recorded_at as answered_at, d.code as client_code,
+            exists (select 1 from outreach_letters x where x.company_id = k.id
+              and x.kind = 'answer' and x.status = 'approved') as answer_leaves
           from companies k
           join lateral (
             select * from outreach_letters x
@@ -285,6 +301,7 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
           ...(row.intro_variant === null ? {} : { introVariant: row.intro_variant }),
           ...(row.answered_at === null ? {} : { answeredAt: toTimestamp(row.answered_at) }),
           ...(row.client_code === null ? {} : { clientCode: row.client_code }),
+          answerLeaves: row.answer_leaves,
         }));
       }),
 
@@ -367,6 +384,36 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
           deals: got?.deals ?? 0,
           complaints: got?.complaints ?? 0,
         };
+      }),
+
+    answerKinds: (period, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.manage');
+        const rows = await executor<{ kind: AnswerKind; companies: number }[]>`
+          select x.kind, count(distinct x.company_id)::int as companies
+          from (
+            -- The last reading counts: another model may have understood the letter better.
+            select l.company_id, v.intent as kind
+            from outreach_letters l
+            join lateral (
+              select intent from outreach_variants
+              where letter_id = l.id and intent is not null order by id desc limit 1
+            ) v on true
+            where l.kind = 'answer' and l.created_at >= ${period.from}
+              and l.created_at < ${period.to}
+            union all
+            select company_id, outcome from outreach_outcomes
+            where outcome in ('not_interested', 'stop', 'complaint')
+              and recorded_at >= ${period.from} and recorded_at < ${period.to}
+            union all
+            select l.company_id, m.kind
+            from mailbox_messages m join outreach_letters l on l.id = m.letter_id
+            where m.kind = 'auto_reply' and m.received_at >= ${period.from}
+              and m.received_at < ${period.to}
+          ) x
+          group by x.kind order by companies desc, x.kind
+        `;
+        return rows.map(({ kind, companies }) => ({ kind, companies }));
       }),
 
     cuts: (actor) =>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { outreachText } from '@roi-dealer/command-center';
+import { answersLines, outreachText } from '@roi-dealer/command-center';
 import {
   OUTREACH_CUTS,
+  type AnswerKind,
   type Database,
   type MailboxDay,
   type OutreachCut,
@@ -15,7 +16,7 @@ import {
   toTimestamp,
   type OutreachMailbox,
 } from '@roi-dealer/domain';
-import { OWNER } from '../../support/domain.js';
+import { MEMBER, OWNER } from '../../support/domain.js';
 
 const NOW = Date.parse('2027-12-20T15:00:00.000Z');
 /** Telegram refuses a longer message, and the owner would get no numbers at all. */
@@ -62,10 +63,22 @@ function mailbox(index: number): OutreachMailbox {
   return {
     id: `mailbox-${String(index)}`,
     code: `M-${String(index + 10_000)}`,
+    seller: MEMBER,
     status: index % 2 === 0 ? 'active' : 'paused',
     ...(index % 2 === 0 ? {} : { pauseReason: 'bounces' }),
   } as unknown as OutreachMailbox;
 }
+
+const ANSWERS: readonly AnswerKind[] = [
+  'question',
+  'interested',
+  'later',
+  'other',
+  'not_interested',
+  'stop',
+  'complaint',
+  'auto_reply',
+];
 
 /** A system far bigger than ours: 40 mailboxes, 100 companies waiting, every alarm on. */
 const database = {
@@ -102,6 +115,7 @@ const database = {
   },
   outreachResults: {
     numbers: () => Promise.resolve(numbers),
+    answerKinds: () => Promise.resolve(ANSWERS.map((kind) => ({ kind, companies: MANY }))),
     conversations: () =>
       Promise.resolve(
         Array.from({ length: 100 }, (_, index) => ({
@@ -121,6 +135,12 @@ const database = {
         { variant: 'pay_what_you_want', written: MANY, deals: MANY, moneyCents: 99_999_999 },
       ]),
   },
+  workStats: {
+    waits: () =>
+      Promise.resolve(
+        Array.from({ length: 3 }, () => ({ day: '2027-12-20', minutes: MANY, open: false })),
+      ),
+  },
 } as unknown as Database;
 
 describe('the letters in numbers (phase 44, step 2b-3b)', () => {
@@ -130,6 +150,8 @@ describe('the letters in numbers (phase 44, step 2b-3b)', () => {
     // Every part is still there: numbers, waiting, mailboxes, five cuts, two tests, alarms.
     for (const part of [
       'За 7 дней',
+      'что отвечают: спрашивают 999999 · ',
+      '⏱ за час ответили 0 из 3, обычно через ',
       'За всё время',
       'Ждут ответа 100',
       '📫 Ящики:',
@@ -144,5 +166,24 @@ describe('the letters in numbers (phase 44, step 2b-3b)', () => {
     ]) {
       expect(text).toContain(part);
     }
+  });
+
+  it('says what companies answer and how fast we do, and nothing while nobody wrote', () => {
+    expect(answersLines([], { total: 0, inTime: 0 })).toEqual([]);
+    expect(
+      answersLines(
+        [
+          { kind: 'question', companies: 5 },
+          { kind: 'not_interested', companies: 2 },
+          { kind: 'auto_reply', companies: 1 },
+        ],
+        { total: 7, inTime: 5, medianMinutes: 38 },
+      ),
+    ).toEqual([
+      '  что отвечают: спрашивают 5 · отказ 2 · автоответ 1',
+      '  ⏱ за час ответили 5 из 7, обычно через 38 мин',
+    ]);
+    // Clients wait and nobody has answered yet: no usual time to name.
+    expect(answersLines([], { total: 1, inTime: 0 })).toEqual(['  ⏱ за час ответили 0 из 1']);
   });
 });

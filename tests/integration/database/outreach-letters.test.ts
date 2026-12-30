@@ -172,6 +172,24 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
     const day = await db.outreach.mailboxDay(own.id, TODAY, MEMBER);
     expect(day).toEqual({ firstSentOn: TODAY, sentToday: 1, approved: 0 });
     expect(mailboxDailyCap(day.firstSentOn, TODAY)).toBe(10);
+    // An answer to a client is over the limit: they wait for it.
+    const answer = draftLetter(
+      {
+        companyId: company.id,
+        kind: 'answer',
+        seller: MEMBER,
+        template: 'reply',
+        offerKind: 'fixes',
+        dueOn: TODAY,
+      },
+      { id: outreachLetterIdSchema.parse(uuidv7()), actor: MEMBER, at: time(0, 7) },
+    );
+    await db.repositories.outreachLetters.insert(answer);
+    await db.repositories.outreachLetters.update(
+      sendLetter(answer, own, { actor: MEMBER, at: time(0, 8) }),
+      MEMBER,
+    );
+    expect(await db.outreach.mailboxDay(own.id, TODAY, MEMBER)).toEqual(day);
   });
 
   it('pauses a mailbox on returned letters; only the owner resumes it', async () => {

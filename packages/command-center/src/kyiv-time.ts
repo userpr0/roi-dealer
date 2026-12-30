@@ -114,6 +114,12 @@ const kyivDayFormat = new Intl.DateTimeFormat('ru-RU', {
 /** `вт, 5 января` */
 export const formatKyivDay = (ms: number): string => kyivDayFormat.format(new Date(ms));
 
+/** `14:05` */
+export function formatKyivTime(ms: number): string {
+  const wall = kyivWallTime(ms);
+  return `${pad(wall.hour)}:${pad(wall.minute)}`;
+}
+
 /** `25.09 14:05` */
 export function formatKyivDateTime(ms: number): string {
   const wall = kyivWallTime(ms);

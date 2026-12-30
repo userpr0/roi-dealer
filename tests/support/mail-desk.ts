@@ -5,6 +5,7 @@ import {
   LETTER_PACE_SECONDS,
   MAILBOX_CALLBACK_PATH,
   toTimestamp,
+  type Actor,
   type Company,
   type OutreachLetter,
   type OutreachLetterId,
@@ -18,6 +19,7 @@ import {
   returnFromGoogle,
   SITE_ROBOT,
   type MailDesk,
+  type ResolveMx,
 } from '@roi-dealer/outreach';
 import { createTestDatabase, registerPrincipal } from './database.js';
 import { MEMBER, OWNER } from './domain.js';
@@ -32,8 +34,8 @@ import { createCapturingLogger } from './logger.js';
 
 export const MINUTE = 60_000;
 export const LOOK_MS = 5 * MINUTE;
-/** The seller of every letter here. */
-export const SELLER = MEMBER;
+/** The seller of every letter here, unless a bench names another. */
+export const SELLER: Actor = MEMBER;
 export const REDIRECT = `https://api.example${MAILBOX_CALLBACK_PATH}`;
 
 export interface Connected {
@@ -47,6 +49,8 @@ export interface MailBench {
   readonly desk: MailDesk;
   /** Everything the desk logged. */
   readonly records: ReturnType<typeof createCapturingLogger>['records'];
+  /** The mail servers of the companies: a domain that starts with `dead` has none. */
+  readonly resolveMx: ResolveMx;
   /** The time of the test, in milliseconds. */
   now(): number;
   time(): Timestamp;
@@ -56,7 +60,13 @@ export interface MailBench {
   deskWith(secret: string): MailDesk;
   /** A mailbox of the seller, not connected yet. */
   newMailbox(): Promise<Connected>;
-  /** The bot asks for a link, the person opens it at Google, the api brings the answer back. */
+  /** The person opens the link at Google, the api brings Google's answer back. */
+  openLink(
+    link: string,
+    as: string,
+    options?: Parameters<FakeGmail['consent']>[2],
+  ): ReturnType<typeof returnFromGoogle>;
+  /** The bot asks for a link, the person opens it at Google. */
   signIn(
     mailbox: OutreachMailbox,
     as: string,
@@ -84,7 +94,10 @@ export interface MailBench {
   close(): Promise<void>;
 }
 
-export async function startMailBench(startsAt: string): Promise<MailBench> {
+const resolveMx: ResolveMx = (domain) =>
+  Promise.resolve(domain.startsWith('dead') ? [] : [{ exchange: `mx.${domain}`, priority: 1 }]);
+
+export async function startMailBench(startsAt: string, seller = SELLER): Promise<MailBench> {
   const test = await createTestDatabase();
   const db = test.database;
   let clockMs = Date.parse(startsAt);
@@ -94,7 +107,7 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
   const google = await startFakeGmail(now);
   const captured = createCapturingLogger('worker');
   await db.outreach.saveSender(
-    SELLER,
+    seller,
     {
       name: 'John Smith',
       role: 'Web consultant',
@@ -102,7 +115,7 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
       postalAddress: '123 Main St, Suite 4, Tampa, FL 33602',
       site: 'aizone.pro',
     },
-    SELLER,
+    seller,
     time(),
   );
   const deskWith = (secret: string): MailDesk =>
@@ -115,10 +128,7 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
       intervalMs: 3_000,
       readIntervalMs: LOOK_MS,
       now,
-      resolveMx: (domain) =>
-        Promise.resolve(
-          domain.startsWith('dead') ? [] : [{ exchange: `mx.${domain}`, priority: 1 }],
-        ),
+      resolveMx,
     });
   const desk = deskWith(google.settings.clientSecret);
   let mailboxes = 0;
@@ -128,6 +138,7 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
     google,
     desk,
     records: captured.records,
+    resolveMx,
     now,
     time,
     setTime(iso) {
@@ -139,16 +150,13 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
     deskWith,
     async newMailbox() {
       mailboxes += 1;
-      const mailbox = await addMailbox(db, SELLER, time());
+      const mailbox = await addMailbox(db, seller, time());
       const address = `john${String(mailboxes)}@aizonehq.example`;
       await db.outreach.saveMailboxAddress(mailbox.id, address, OWNER, time());
       return { mailbox, address };
     },
-    async signIn(mailbox, as, options = {}) {
-      await db.mailboxes.askSignIn(mailbox.id, SELLER, time());
-      await desk.runOnce();
-      const link = await db.mailboxes.signInLink(mailbox.id, SELLER, time());
-      const back = google.consent(link ?? expect.unreachable(), as, options);
+    openLink(link, as, options = {}) {
+      const back = google.consent(link, as, options);
       expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
       return returnFromGoogle(
         db,
@@ -158,6 +166,12 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
         },
         time(),
       );
+    },
+    async signIn(mailbox, as, options = {}) {
+      await db.mailboxes.askSignIn(mailbox.id, seller, time());
+      await desk.runOnce();
+      const link = await db.mailboxes.signInLink(mailbox.id, seller, time());
+      return bench.openLink(link ?? expect.unreachable(), as, options);
     },
     async connected() {
       const fresh = await bench.newMailbox();
@@ -179,9 +193,9 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
       const approved = approveLetter(
         await bench.letterNow(letter.id),
         await bench.mailboxNow(mailbox),
-        { actor: SELLER, at: time() },
+        { actor: seller, at: time() },
       );
-      await db.repositories.outreachLetters.update(approved, SELLER);
+      await db.repositories.outreachLetters.update(approved, seller);
       return approved;
     },
     async news() {
@@ -194,7 +208,7 @@ export async function startMailBench(startsAt: string): Promise<MailBench> {
       }));
     },
     async written(record, from) {
-      const { letter } = await addDrafted(db, SELLER, time(), { record });
+      const { letter } = await addDrafted(db, seller, time(), { record });
       await bench.approve(letter, from.mailbox);
       clockMs += LETTER_PACE_SECONDS * 1_000;
       await desk.runOnce();

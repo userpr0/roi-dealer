@@ -287,6 +287,8 @@ export {
 export {
   createOutreachResultQueries,
   OUTREACH_CUTS,
+  type AnswerKind,
+  type AnswerKindCount,
   type Conversation,
   type ConversationSearch,
   type EditEntry,

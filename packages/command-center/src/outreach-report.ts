@@ -1,4 +1,6 @@
 import type {
+  AnswerKind,
+  AnswerKindCount,
   Database,
   IntroResult,
   OutreachCut,
@@ -6,6 +8,8 @@ import type {
   OutreachNumbers,
 } from '@roi-dealer/database';
 import {
+  addDays,
+  answerSpeed,
   BOOKING_TEST_COMPANIES,
   bookingTest,
   CHAIN_ALARM_COMPANIES,
@@ -20,6 +24,7 @@ import {
   toTimestamp,
   usd,
   type Actor,
+  type AnswerSpeed,
   type CalendarDay,
   type CompanyStatus,
   type ReasonGroup,
@@ -124,6 +129,35 @@ function numbersLines(title: string, numbers: OutreachNumbers): string[] {
   ];
 }
 
+/** What the companies answered, in the owner's words. */
+const ANSWER_LABELS: Readonly<Record<AnswerKind, string>> = {
+  question: 'спрашивают',
+  interested: 'интересно',
+  later: 'позже',
+  other: 'другое',
+  not_interested: 'отказ',
+  stop: '«не пишите»',
+  complaint: 'жалоба',
+  auto_reply: 'автоответ',
+};
+
+/** The answers of a week by kind and how fast we answered; nothing while nobody wrote. */
+export function answersLines(kinds: readonly AnswerKindCount[], speed: AnswerSpeed): string[] {
+  const { inTime, medianMinutes, total } = speed;
+  return [
+    ...(kinds.length === 0
+      ? []
+      : [
+          `  что отвечают: ${kinds.map(({ kind, companies }) => `${ANSWER_LABELS[kind]} ${String(companies)}`).join(' · ')}`,
+        ]),
+    ...(total === 0
+      ? []
+      : [
+          `  ⏱ за час ответили ${String(inTime)} из ${String(total)}${medianMinutes === undefined ? '' : `, обычно через ${waitText(medianMinutes)}`}`,
+        ]),
+  ];
+}
+
 /** The two reasons to write among companies without online booking (D-100). */
 export function bookingLines(booking: ReasonGroup, usual: ReasonGroup): string[] {
   if (booking.finished + usual.finished === 0) return [];
@@ -214,6 +248,8 @@ export interface OutreachReport {
   /** The length of `week`. */
   readonly days: number;
   readonly week: OutreachNumbers;
+  /** What the companies answered in the week, and how fast they got our answers. */
+  readonly answers: { readonly kinds: readonly AnswerKindCount[]; readonly speed: AnswerSpeed };
   readonly all: OutreachNumbers;
   readonly companies: readonly { readonly status: CompanyStatus; readonly count: number }[];
   /** Companies that wait for an answer, the longest wait first. */
@@ -230,6 +266,22 @@ export interface OutreachReport {
 
 const IN_WORK = ['queued', 'contacted', 'replied', 'won', 'lost', 'do_not_contact'] as const;
 
+/** How fast all sellers together answered the clients of the last week. */
+async function weekSpeed(
+  database: Database,
+  sellers: readonly Actor[],
+  owner: Actor,
+  now: Timestamp,
+): Promise<AnswerSpeed> {
+  const today = lettersDay(now);
+  const range = { from: addDays(today, 1 - WEEK_DAYS), to: today };
+  const people = new Map(sellers.map((seller) => [`${seller.type}:${seller.id}`, seller]));
+  const waits = await Promise.all(
+    [...people.values()].map((seller) => database.workStats.waits(seller, range, now, owner)),
+  );
+  return answerSpeed(waits.flat());
+}
+
 export async function outreachReport(
   database: Database,
   owner: Actor,
@@ -239,17 +291,20 @@ export async function outreachReport(
   const until = iso(nowMs + 1);
   const today = lettersDay(now);
   const results = database.outreachResults;
-  const [week, all, counts, waiting, cuts, reasons, prices, alarms, boxes] = await Promise.all([
-    results.numbers({ from: iso(nowMs - WEEK_DAYS * DAY_MS), to: until }, owner),
-    results.numbers({ from: iso(0), to: until }, owner),
-    database.companies.counts(owner),
-    results.conversations({ by: 'waiting' }, 100, owner),
-    results.cuts(owner),
-    results.bookingReasons(chainsFinishedBefore(now), owner),
-    results.introResults(owner),
-    outreachAlarms(database, now),
-    database.repositories.outreachMailboxes.listAll(),
-  ]);
+  const lastWeek = { from: iso(nowMs - WEEK_DAYS * DAY_MS), to: until };
+  const [week, kinds, all, counts, waiting, cuts, reasons, prices, alarms, boxes] =
+    await Promise.all([
+      results.numbers(lastWeek, owner),
+      results.answerKinds(lastWeek, owner),
+      results.numbers({ from: iso(0), to: until }, owner),
+      database.companies.counts(owner),
+      results.conversations({ by: 'waiting' }, 100, owner),
+      results.cuts(owner),
+      results.bookingReasons(chainsFinishedBefore(now), owner),
+      results.introResults(owner),
+      outreachAlarms(database, now),
+      database.repositories.outreachMailboxes.listAll(),
+    ]);
   const mailboxes: MailboxToday[] = [];
   for (const mailbox of boxes) {
     const day = await database.outreach.mailboxDay(mailbox.id, today, owner);
@@ -266,6 +321,15 @@ export async function outreachReport(
     today,
     days: WEEK_DAYS,
     week,
+    answers: {
+      kinds,
+      speed: await weekSpeed(
+        database,
+        boxes.map((mailbox) => mailbox.seller),
+        owner,
+        now,
+      ),
+    },
     all,
     companies: IN_WORK.map((status) => ({
       status,
@@ -315,6 +379,7 @@ export async function outreachText(
   return [
     `📊 Письма компаниям · ${formatKyivDate(nowMs)}`,
     ...numbersLines(`За ${String(WEEK_DAYS)} дней`, report.week),
+    ...answersLines(report.answers.kinds, report.answers.speed),
     ...numbersLines('За всё время', report.all),
     `Компании: ${inWork}`,
     ...(alarms.length === 0

@@ -9,6 +9,7 @@ import {
   disconnectMailbox,
   draftLetter,
   lettersDay,
+  lettersOpenAt,
   markLetter,
   outreachLetterIdSchema,
   outreachMailboxIdSchema,
@@ -184,6 +185,22 @@ describe('when an approved letter leaves', () => {
     ['2027-07-06T12:00:00.000Z', '2027-07-06', true],
   ])('at %s: on %s, now: %s', (iso, day, open) => {
     expect(sendingSlot(instant(iso))).toEqual({ day, open });
+  });
+
+  it.each([
+    ['2027-01-05', '2027-01-05T13:00:00.000Z'],
+    ['2027-07-06', '2027-07-06T12:00:00.000Z'],
+    // The first weekday after New York changes its clocks: Monday 15 March and Monday 8 November.
+    ['2027-03-15', '2027-03-15T12:00:00.000Z'],
+    ['2027-11-08', '2027-11-08T13:00:00.000Z'],
+  ])('opens on %s at %s: eight in New York', (day, iso) => {
+    const at = lettersOpenAt(day);
+    expect(at).toBe(instant(iso));
+    expect(sendingSlot(at)).toEqual({ day, open: true });
+    expect(sendingSlot(toTimestamp(new Date(Date.parse(at) - 1_000)))).toEqual({
+      day,
+      open: false,
+    });
   });
 
   it('counts the room of a mailbox by the day the letters would leave on', () => {

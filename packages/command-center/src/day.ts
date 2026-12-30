@@ -1,6 +1,7 @@
 import type { Database } from '@roi-dealer/database';
 import {
   addDays,
+  approvalRoom,
   formatUsd,
   isBusinessDay,
   lettersDay,
@@ -35,9 +36,17 @@ import { DAY_PREFIX, nextThingButton } from './day-button.js';
 import { loadAutomationControl } from './kill-switch.js';
 import { formatKyivDay, kyivTimeToday, nextKyivTime } from './kyiv-time.js';
 import type { ChatMessage } from './letter-variants.js';
+import {
+  answersUnseen,
+  deskState,
+  deskWorks,
+  isConnected,
+  mailboxRooms,
+  placesLeft,
+  type MailboxRoom,
+} from './mail-desk-state.js';
 import { reviewCount } from './opportunity-cards.js';
 import { WAIT_MARKS, waitText } from './outreach-marks.js';
-import { mailboxRooms } from './outreach-queue.js';
 import { stageGoal, type PanelSnapshot } from './panel.js';
 import { readyNow, todoCard, type TodoLine } from './todo.js';
 
@@ -69,9 +78,13 @@ export interface DayLetters {
   /** Mailboxes that may send now. */
   readonly active: number;
   readonly sent: number;
+  /** Letters the person approved: they leave by themselves in the clients' working hours. */
+  readonly approved: number;
   /** What the working mailboxes may send today, and what of it is left. */
   readonly cap: number;
   readonly left: number;
+  /** Letters that may get their «Отправить» right now: a connected mailbox takes them at any hour. */
+  readonly open: number;
   /** Drafts for today, and the second and third letters among them. */
   readonly ready: number;
   readonly repeated: number;
@@ -145,37 +158,52 @@ export async function dayFacts(
     stepStart(today, 'week'),
     month,
   ].sort();
-  const [control, waiting, rooms, ready, days, mailboxes, queue, company] = await Promise.all([
-    loadAutomationControl(database.repositories),
-    database.outreachResults.conversations({ by: 'waiting' }, MAX_WAITING, person),
-    mailboxRooms(database, person, today),
-    database.outreach.queue(person, today, MAX_READY, person),
-    workStats.days(person, { from, to: today }, person),
-    workStats.mailboxes(person, person),
-    workStats.queue(person, person),
-    person.type === 'owner' ? companyFacts(database, now) : undefined,
-  ]);
+  const [control, waiting, rooms, desk, ready, days, mailboxes, queue, company] = await Promise.all(
+    [
+      loadAutomationControl(database.repositories),
+      database.outreachResults.conversations({ by: 'waiting' }, MAX_WAITING, person),
+      mailboxRooms(database, person, today),
+      deskState(database),
+      database.outreach.queue(person, today, MAX_READY, person),
+      workStats.days(person, { from, to: today }, person),
+      workStats.mailboxes(person, person),
+      workStats.queue(person, person),
+      person.type === 'owner' ? companyFacts(database, now) : undefined,
+    ],
+  );
   const plan = (day: string): number => plannedLetters(day, today, mailboxes, queue);
   const working = rooms.filter((room) => room.mailbox.status === 'active');
   const since = addDays(today, -ANSWERS_COME_DAYS);
+  const lettersTime = isBusinessDay(today) && nowMs >= kyivTimeToday(nowMs, LETTERS_HOUR);
+  const openIn = (room: MailboxRoom): number => {
+    if (isConnected(room.mailbox) && deskWorks(desk)) return approvalRoom(room.load, now);
+    return lettersTime ? placesLeft(room) : 0;
+  };
   return {
     nowMs,
     paused: control.status === 'paused',
     workingDay: isBusinessDay(today),
-    lettersTime: isBusinessDay(today) && nowMs >= kyivTimeToday(nowMs, LETTERS_HOUR),
-    waiting: waiting.map((item) => ({
-      companyId: item.companyId,
-      code: item.companyCode,
-      niche: item.niche,
-      ...(item.answeredAt === undefined ? {} : { wait: replyWait(item.answeredAt, now) }),
-    })),
-    answersMayCome: lettersOf(sumWork(days.filter((item) => item.day >= since))) > 0,
+    lettersTime,
+    waiting: waiting
+      // An approved answer leaves within seconds: the next press must not bring its company again.
+      .filter((item) => !(item.answerLeaves && deskWorks(desk)))
+      .map((item) => ({
+        companyId: item.companyId,
+        code: item.companyCode,
+        niche: item.niche,
+        ...(item.answeredAt === undefined ? {} : { wait: replyWait(item.answeredAt, now) }),
+      })),
+    answersMayCome:
+      answersUnseen(rooms, desk) &&
+      lettersOf(sumWork(days.filter((item) => item.day >= since))) > 0,
     letters: {
       mailboxes: rooms.length,
       active: working.length,
-      sent: rooms.reduce((sum, room) => sum + room.sent, 0),
+      sent: rooms.reduce((sum, room) => sum + room.load.sentToday, 0),
+      approved: rooms.reduce((sum, room) => sum + room.load.approved, 0),
       cap: working.reduce((sum, room) => sum + room.cap, 0),
-      left: working.reduce((sum, room) => sum + Math.max(0, room.cap - room.sent), 0),
+      left: working.reduce((sum, room) => sum + placesLeft(room), 0),
+      open: working.reduce((sum, room) => sum + openIn(room), 0),
       ready: ready.length,
       repeated: ready.filter((item) => item.step > 1).length,
     },
@@ -196,9 +224,8 @@ type DayThing = { readonly key: string; readonly title: string } & (
   | { readonly kind: 'todo'; readonly line: TodoLine }
 );
 
-/** Letters that can go out right now. */
-const lettersNow = ({ letters, lettersTime }: DayFacts): number =>
-  lettersTime ? Math.min(letters.left, letters.ready) : 0;
+/** Letters a press lets out right now. */
+const lettersNow = ({ letters }: DayFacts): number => Math.min(letters.open, letters.ready);
 
 /**
  * The closest money first: a client who waits, an answer the bot does not know of yet, a deal and
@@ -216,7 +243,7 @@ export function dayThings(facts: DayFacts): DayThing[] {
       }`,
       companyId,
     })),
-    // Until the mailboxes are connected (step 2b-4) only a person sees a new answer.
+    // Only a person sees a new answer in a mailbox the system does not read (step 2b-4).
     ...(facts.answersMayCome
       ? [{ kind: 'mail' as const, key: 'm', title: 'почта писем — нет ли новых ответов' }]
       : []),
@@ -270,18 +297,26 @@ function worksLine({ bills, oldestWorkDays, works }: DayCompany): string[] {
 }
 
 function lettersLine({ letters, lettersTime, workingDay }: DayFacts): string[] {
-  const { active, cap, left, mailboxes, ready, repeated, sent } = letters;
+  const { active, approved, cap, left, mailboxes, open, ready, repeated, sent } = letters;
   // Without a mailbox the open items say what to do first.
   if (mailboxes === 0) return [];
   if (active === 0) return ['⏸ Письма: ящики на паузе → /mailbox'];
-  if (!workingDay) return ['💤 Письма: у клиентов выходной, сегодня не пишем'];
-  const done = `${String(sent)} из ${String(cap)}`;
-  if (left === 0) return [`✅ Письма: ${done}, на сегодня всё`];
+  const waiting = approved === 0 ? '' : `, ждут отправки ${String(approved)}`;
+  if (!workingDay && open === 0) {
+    return [`💤 Письма: у клиентов выходной, сегодня не пишем${waiting}`];
+  }
+  const done = `${workingDay ? `${String(sent)} из ${String(cap)}` : 'у клиентов выходной'}${waiting}`;
+  if (left === 0 && open === 0) return [`✅ Письма: ${done}, на сегодня всё`];
   if (ready === 0) {
     return [`✉️ Письма: ${done}, готовых пока нет — агент пишет их раз в полчаса`];
   }
   const drafts = `готово ${String(ready)}${repeated === 0 ? '' : `, из них повторных ${String(repeated)}`}`;
   if (lettersTime) return [`✉️ Письма: ${done}, ${drafts} → /queue`];
+  if (open > 0) {
+    return [
+      `✉️ Письма: ${done}, ${drafts} → /queue: одобрите сейчас, уйдут в рабочие часы клиентов`,
+    ];
+  }
   return [
     `✉️ Письма: ${sent === 0 ? '' : `${done}, `}${drafts}; отправлять с ${String(LETTERS_HOUR)}:00, когда у клиентов утро`,
   ];

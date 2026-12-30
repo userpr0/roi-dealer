@@ -412,7 +412,12 @@ describe('the snapshot’s pages', () => {
   });
 
   it('shows the services, what stands still and the connections by name only', async () => {
-    const setup = { ai: ['openai', 'google'], ai_free: false, site_robot: true };
+    const setup = {
+      ai: ['openai', 'google'],
+      ai_free: false,
+      site_robot: true,
+      mailboxes: true,
+    };
     const startedAt = time(0);
     await db.services.beat({
       service: 'worker',
@@ -466,6 +471,7 @@ describe('the snapshot’s pages', () => {
       'OpenAI (GPT)': 'on',
       'Gemini, бесплатная квота': 'off',
       'Робот сайтов': 'on',
+      Gmail: 'on',
       'Lemon Squeezy': 'unknown',
     });
     expect(Object.values(states).filter((state) => state === 'off')).toHaveLength(2);

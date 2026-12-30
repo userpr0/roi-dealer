@@ -267,6 +267,7 @@ export {
 export {
   alarmKey,
   alarmText,
+  answersLines,
   bookingLines,
   outreachAlarms,
   outreachText,
@@ -284,6 +285,28 @@ export {
   type LetterAnswers,
   type LetterAnswersOptions,
 } from './letter-variants.js';
+export { MAX_OWN_ANSWER, ownAnswer } from './answer-words.js';
+export { deskState, type DeskState } from './mail-desk-state.js';
+export {
+  createMailboxNews,
+  type MailboxNewsLoop,
+  type MailboxNewsOptions,
+} from './mailbox-news.js';
+export {
+  createOutreachMailboxesFlow,
+  MAILBOX_USAGE,
+  MAILBOXES_PREFIX,
+  type OutreachMailboxesDeps,
+  type OutreachMailboxesFlow,
+} from './outreach-mailboxes.js';
+export {
+  addressProblem,
+  fullText,
+  leavesText,
+  letterRoute,
+  textMark,
+  type LetterRoute,
+} from './outreach-sending.js';
 export {
   createOutreachQueueFlow,
   openLetterButton,
@@ -404,6 +427,7 @@ export {
 export {
   formatKyivDate,
   formatKyivDateTime,
+  formatKyivTime,
   KYIV_TIME_ZONE,
   kyivDate,
   kyivInstant,

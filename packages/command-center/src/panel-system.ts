@@ -207,6 +207,11 @@ export async function panelSystem(
         state: flag(worker, 'ai_free'),
       },
       { name: 'Робот сайтов', use: 'проверка сайтов компаний', state: flag(worker, 'site_robot') },
+      {
+        name: 'Gmail',
+        use: 'письма одной кнопкой и ответы компаний',
+        state: flag(worker, 'mailboxes'),
+      },
       { name: 'Lemon Squeezy', use: 'оплаты предзаказов', state: flag(api, 'payments') },
       { name: 'Форма заявки', use: 'заявки со страниц', state: flag(api, 'form') },
     ],

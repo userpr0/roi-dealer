@@ -7,7 +7,7 @@ import {
   type CalendarDay,
   type MailboxLoad,
 } from './outreach-chain.js';
-import { timestampMs, type Timestamp } from './primitives.js';
+import { timestampMs, toTimestamp, type Timestamp } from './primitives.js';
 import { addDays } from './pulse.js';
 
 /*
@@ -35,11 +35,18 @@ export const SIGN_IN_MINUTES = 15;
 /** Where Google sends a person back after the sign-in (`apps/api`). */
 export const MAILBOX_CALLBACK_PATH = '/mailbox/callback';
 
+const HOUR_MS = 3_600_000;
+/** New York is at most so many hours behind UTC. */
+const MOST_HOURS_BEHIND = 5;
+
 const hourFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: LETTERS_TIME_ZONE,
   hour: 'numeric',
   hourCycle: 'h23',
 });
+
+/** The hour the clients' clocks show. */
+const clientsHour = (ms: number): number => Number(hourFormat.format(new Date(ms)));
 
 export interface SendingSlot {
   /** The letters' day a letter approved now leaves on. */
@@ -51,11 +58,17 @@ export interface SendingSlot {
 /** When a letter to a new company approved at this instant leaves. */
 export function sendingSlot(at: Timestamp): SendingSlot {
   const today = lettersDay(at);
-  const hour = Number(hourFormat.format(new Date(timestampMs(at))));
+  const hour = clientsHour(timestampMs(at));
   if (isBusinessDay(today) && hour < LETTER_HOURS.to) {
     return { day: today, open: hour >= LETTER_HOURS.from };
   }
   return { day: nextWeekday(addDays(today, 1)), open: false };
+}
+
+/** The instant letters begin to leave on a letters' day. */
+export function lettersOpenAt(day: CalendarDay): Timestamp {
+  const winter = Date.parse(`${day}T00:00:00Z`) + (LETTER_HOURS.from + MOST_HOURS_BEHIND) * HOUR_MS;
+  return toTimestamp(new Date(winter - (clientsHour(winter) - LETTER_HOURS.from) * HOUR_MS));
 }
 
 /** What a connected mailbox has sent and what waits in it to leave. */
