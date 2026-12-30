@@ -512,7 +512,7 @@ describe('the snapshot’s pages', () => {
       costMicroUsd: 2_400,
       inputTokens: 800,
       outputTokens: 167,
-      model: 'model-b',
+      model: 'Model B',
       version: 3,
     });
     // Not called this month: the place in the chain stays, the numbers are zero.

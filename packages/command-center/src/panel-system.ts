@@ -1,4 +1,4 @@
-import { latestEvals, modelTag } from '@roi-dealer/ai-runtime';
+import { latestEvals, modelName, modelTag } from '@roi-dealer/ai-runtime';
 import type { AiProvider, Database, ServiceIncident, ServiceName } from '@roi-dealer/database';
 import { startOfUtcMonth, timestampMs, toTimestamp, type Timestamp } from '@roi-dealer/domain';
 import { MODULES, moduleOf, moduleStateOf } from '@roi-dealer/modules';
@@ -119,7 +119,7 @@ async function aiTasks(
       costMicroUsd,
       inputTokens: Math.round(inputTokens / calls),
       outputTokens: Math.round(outputTokens / calls),
-      ...(model === undefined ? {} : { model }),
+      ...(model === undefined ? {} : { model: modelName(model) }),
       ...(taskVersion === undefined ? {} : { version: taskVersion }),
       ...(quality === undefined ? {} : { quality }),
     };

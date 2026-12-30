@@ -241,10 +241,20 @@ export {
   type OutreachAlarm,
 } from './outreach-report.js';
 export {
+  authorsLine,
+  createLetterAnswers,
+  failureText,
+  variantLabel,
+  variantName,
+  type LetterAnswers,
+  type LetterAnswersOptions,
+} from './letter-variants.js';
+export {
   composedLetter,
   createOutreachQueueFlow,
   EDIT_REASON_LABELS,
   letterMaterial,
+  openLetterButton,
   OUTREACH_QUEUE_PREFIX,
   parseEdit,
   parseSignature,

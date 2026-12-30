@@ -142,6 +142,7 @@ export interface OutreachQueries {
     actor: Actor,
     at: Timestamp,
   ): Promise<void>;
+  /** The text of a letter — only for its seller, or the owner. */
   letterText(letterId: OutreachLetterId, actor: Actor): Promise<LetterText | undefined>;
   /**
    * Whether a first letter written since `since` — other than `except` — has the same subject or
@@ -274,7 +275,8 @@ function calendarDay(value: unknown): CalendarDay {
 
 const KNOWN_FINDINGS = new Set<string>(SITE_FINDINGS);
 
-function readFindings(raw: unknown): SiteFinding[] {
+/** The findings of a check as stored; codes this version does not know are left out. */
+export function readFindings(raw: unknown): SiteFinding[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
     (item): item is SiteFinding =>
@@ -304,11 +306,16 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
     letterText: (letterId, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
-        const rows = await executor<{ subject: string | null; body: string }[]>`
-          select subject, body from outreach_letter_texts where letter_id = ${letterId}
+        const rows = await executor<
+          { subject: string | null; body: string; seller_type: string; seller_id: string }[]
+        >`
+          select t.subject, t.body, l.seller_type, l.seller_id
+          from outreach_letter_texts t join outreach_letters l on l.id = t.letter_id
+          where t.letter_id = ${letterId}
         `;
         const [row] = rows;
         if (row === undefined) return undefined;
+        assertOwnWork(actor, { type: row.seller_type, id: row.seller_id });
         return { ...(row.subject === null ? {} : { subject: row.subject }), body: row.body };
       }),
 

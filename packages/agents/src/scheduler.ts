@@ -3,11 +3,16 @@ import type { Database } from '@roi-dealer/database';
 import { agentModuleKey, createFuse } from '@roi-dealer/modules';
 import type { Logger } from '@roi-dealer/observability';
 import type { AgentDefinition, EnsureAccess } from './agent.js';
-import { runAgent, type RunResult } from './runner.js';
+import { failureCode, runAgent, type RunResult } from './runner.js';
 
 export interface AgentSchedule {
   readonly agent: AgentDefinition;
   readonly intervalMs: number;
+  /**
+   * Whether there is anything to do; without it the turn passes and is not journaled. For an agent
+   * that answers people (D-109): it looks every few seconds and mostly finds nothing.
+   */
+  readonly due?: ((database: Database) => Promise<boolean>) | undefined;
 }
 
 export interface AgentSchedulerOptions {
@@ -22,7 +27,7 @@ export interface AgentSchedulerOptions {
 
 export interface AgentScheduler {
   start(): void;
-  /** Runs the given agents (default: all) once now, one after another. */
+  /** Runs the given agents (default: all) that have work once now, one after another. */
   runOnce(keys?: readonly string[]): Promise<ReadonlyMap<string, RunResult>>;
   /** Cancels the timer, aborts AI calls in flight and waits for the current run. */
   stop(): Promise<void>;
@@ -67,10 +72,22 @@ export function createAgentScheduler(options: AgentSchedulerOptions): AgentSched
     }
   }
 
+  async function hasWork({ agent, due }: AgentSchedule): Promise<boolean> {
+    if (due === undefined) return true;
+    try {
+      return await due(options.database);
+    } catch (error) {
+      logger.warn('agent work not checked', { agent: agent.key, code: failureCode(error) });
+      return false;
+    }
+  }
+
   async function runDue(): Promise<void> {
     for (const schedule of options.agents) {
       if (stopped) return;
-      if ((nextAt.get(schedule.agent.key) ?? 0) <= now()) await run(schedule);
+      if ((nextAt.get(schedule.agent.key) ?? 0) > now()) continue;
+      if (await hasWork(schedule)) await run(schedule);
+      else nextAt.set(schedule.agent.key, now() + schedule.intervalMs);
     }
   }
 
@@ -107,6 +124,7 @@ export function createAgentScheduler(options: AgentSchedulerOptions): AgentSched
       const results = new Map<string, RunResult>();
       for (const schedule of options.agents) {
         if (selected !== undefined && !selected.includes(schedule.agent.key)) continue;
+        if (!(await hasWork(schedule))) continue;
         results.set(schedule.agent.key, await run(schedule));
       }
       return results;

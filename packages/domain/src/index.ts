@@ -54,6 +54,7 @@ export * from './outreach.js';
 export * from './offers.js';
 export * from './outreach-chain.js';
 export * from './outreach-results.js';
+export * from './letter-variants.js';
 export * from './work-stats.js';
 export * from './forecast.js';
 export * from './stopping.js';

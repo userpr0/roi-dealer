@@ -135,19 +135,24 @@ export const MODULES: readonly ModulePassport[] = [
   agent('hypothesis-designer', 'Гипотезы', ['opportunities', 'hypotheses', 'design-hypotheses']),
   agent('landing-writer', 'Страницы тестов', ['experiments', 'media_assets', 'write-landing']),
   agent('librarian', 'Библиотекарь', ['library_nodes', 'file-library']),
-  agent(
-    'outreach-writer',
-    'Черновики писем компаниям',
-    [
-      'companies',
-      'company_contacts',
-      'outreach_letters',
-      'outreach_letter_texts',
-      'write-outreach',
-      'review-outreach',
-    ],
-    ['robot:site-check'],
-  ),
+  {
+    ...agent(
+      'outreach-writer',
+      'Черновики писем компаниям',
+      [
+        'companies',
+        'company_contacts',
+        'outreach_letters',
+        'outreach_letter_texts',
+        'outreach_variants',
+        'write-outreach',
+        'review-outreach',
+      ],
+      ['robot:site-check'],
+    ),
+    // 2: answers «Спросить другую AI» with another model (D-109).
+    version: 2,
+  },
   source('hacker-news', 'Hacker News'),
   source('lemmy-world', 'Lemmy'),
   pulse('uk-bank-holidays', 'Праздники UK'),
@@ -195,6 +200,7 @@ export const MODULES: readonly ModulePassport[] = [
     ['opportunities', 'approval_requests'],
     ['service:bot'],
   ),
+  loop('letter-answers', 'Ответы «Спросить другую AI»', ['outreach_variants'], ['service:bot']),
   loop('watchdog', 'Сторож служб', ['service_heartbeats', 'service_incidents'], ['service:bot']),
 ];
 

@@ -2,8 +2,8 @@
 
 ```text
 Current Phase: 44 — Outreach (letters to US local businesses), part 2b; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b and the gift letter PASS (merged, PR 57); panel stage 1 PASS (PR 58, waits for «влей 58»)
-Next: 2b-3c (draft answer, reminders, «Мой день») by 2027-01-11; «Спросить другую AI» for letters; 3a (AI site review) by 01-15; 2b-4 (Gmail API) by 01-18; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b and the gift letter PASS (merged, PR 57); panel stage 1 and «Спросить другую AI» for letters PASS (PR 58, waits for «влей 58»)
+Next: 2b-3c (draft answer, reminders, «Мой день») by 2027-01-11; 3a (AI site review) by 01-15; 2b-4 (Gmail API) by 01-18; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
 Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-3b (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
 Approval mode: D-020 (phases in the order of ROADMAP.md), D-100…D-118 (launch, letters, panel, departments); every merge — the owner's «влей N»
@@ -111,13 +111,15 @@ Updated: 2026-12-30
 
 **2026-12-30, D-107 — D-118** ([решения](OWNER_DECISIONS.md)). Приняты [ADR-0033](ADR/0033-panel-with-commands.md) («да пульт») и [ADR-0032](ADR/0032-media-providers.md) («да видео»); [ADR-0034](ADR/0034-keys-from-panel.md) — ключи из пульта — ждёт «да ключи». **Код — PASS:** новый пульт, ступень 1: пять страниц, карточка сотрудника от первого дня до выплат, «Вся команда», любой период, график с планом, показатели цветом по правилам в коде, праздники США без писем, страница промпт-отдела; `GET /api/panel/card`; ссылки пульта открывают нужную команду в боте. **Документы:** [обзор системы](SYSTEM_REVIEW.md), [промпт-отдел и недельное улучшение](PROMPT_DEPARTMENT.md), требования 33–43 к [фазе 40](phases/40_team.plan.md) — отделы, команды, ранги и таски; деньги марта и шансы пересчитаны под первую оплату $149 ([план](PLAN_90_DAYS.md)).
 
+**2026-12-30: «Спросить другую AI» у писем — PASS** ([отчёт](phases/44_outreach.report.md), D-109): карточка письма называет модель и версию инструкции; по кнопке пишет другая модель, подпись — «Было → стало», любой вариант можно вернуть. Проверки те же, не больше трёх ответов на письмо. Миграция `0042`. Тесты: 1423 проходят. Следующие места кнопки — [по датам](phases/45_ai_chat.md#спросить-другую-ai-d-109).
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented
 
 - pnpm monorepo (`apps/*`, `packages/*`), воспроизводимая установка (`pnpm install --frozen-lockfile`).
 - TypeScript 6.0 strict + project references (`tsc -b`), ESLint 10 (type-aware, `no-console`), Prettier.
-- Vitest: 89 test files, 892 tests; integration-тесты работают с настоящим PostgreSQL 18.
+- Vitest: 159 test files, 1423 tests; integration-тесты работают с настоящим PostgreSQL 18.
 - Config validation (Zod), structured JSON logging с редактированием секретов, correlation id, health registry, graceful shutdown.
 - `GET /health` → `{"status":"ok","service":"api"}`; при заданном `DATABASE_URL` — ещё проверка `database` (недоступна → HTTP 503); `GET /api/panel` — данные Mini App владельцу по подписи Telegram (PHASE 13).
 - Docker Compose: PostgreSQL 18 (healthcheck, volume, loopback-only, UTC).

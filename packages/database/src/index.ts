@@ -299,6 +299,15 @@ export {
   type OutreachResultQueries,
   type ResultsPeriod,
 } from './outreach-results.js';
+export {
+  createOutreachVariantQueries,
+  type LetterAuthor,
+  type LetterVariant,
+  type LetterVariants,
+  type OutreachVariantQueries,
+  type VariantAnswer,
+  type VariantRequest,
+} from './outreach-variants.js';
 export { createWorkStatsQueries, type WorkMailbox, type WorkStatsQueries } from './work-stats.js';
 export {
   createVerticalQueries,

@@ -246,7 +246,7 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     const owner = chat();
     await owner.send('/queue');
     const letterButton = owner.buttons().find((data) => data.startsWith('oq:a:')) ?? '';
-    const letterId = outreachLetterIdSchema.parse(letterButton.slice('oq:a:'.length));
+    const letterId = outreachLetterIdSchema.parse(letterButton.split(':')[2]);
     await owner.press(letterButton);
     const shown = owner.last()?.text ?? '';
     expect(shown).toContain('📮 info@roof-a.example');
