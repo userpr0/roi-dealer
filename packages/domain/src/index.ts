@@ -57,6 +57,7 @@ export * from './outreach-results.js';
 export * from './letter-variants.js';
 export * from './replies.js';
 export * from './work-stats.js';
+export * from './improvement.js';
 export * from './forecast.js';
 export * from './stopping.js';
 export * from './portfolio.js';

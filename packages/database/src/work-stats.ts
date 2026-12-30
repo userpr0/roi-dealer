@@ -42,8 +42,8 @@ export interface WorkStatsQueries {
   /** From when to when the letters of the chains waited in the person's queue. */
   queue(seller: Actor, actor: Actor): Promise<QueueSpan[]>;
   /**
-   * Companies whose chain finished — they answered, or the first letter is older than
-   * `finishedBefore` — and those that answered: the person's and everybody else's.
+   * Companies whose chain finished — the first letter is older than `finishedBefore` — and those of
+   * them that answered: the person's and everybody else's.
    */
   replyShares(
     seller: Actor,
@@ -56,8 +56,10 @@ const isMetric = (value: string): value is WorkMetric =>
   (WORK_METRICS as readonly string[]).includes(value);
 
 export function createWorkStatsQueries(executor: Executor): WorkStatsQueries {
+  /** A person sees their own numbers; the owner and the system (the weekly review) — everyone's. */
   async function allowed(seller: Actor, actor: Actor): Promise<void> {
     await authorize(executor, actor, 'outreach.work');
+    if (actor.type === 'system') return;
     assertOwnWork(actor, seller);
   }
   /** The letters' day of a column, as text. */
@@ -249,13 +251,12 @@ export function createWorkStatsQueries(executor: Executor): WorkStatsQueries {
         await allowed(seller, actor);
         const rows = await executor<{ own: boolean; finished: number; replied: number }[]>`
           select (l.seller_type = ${seller.type} and l.seller_id = ${seller.id}) as own,
-            count(*) filter (
-              where o.company_id is not null or l.sent_at < ${finishedBefore})::int as finished,
-            count(*) filter (where o.company_id is not null)::int as replied
+            count(*)::int as finished, count(o.company_id)::int as replied
           from outreach_letters l
           left join (select distinct company_id from outreach_outcomes) o
             on o.company_id = l.company_id
-          where l.kind = 'chain' and l.step = 1 and l.sent_at is not null and l.status <> 'bounced'
+          where l.kind = 'chain' and l.step = 1 and l.sent_at < ${finishedBefore}
+            and l.status <> 'bounced'
           group by 1
         `;
         const share = (own: boolean): ReplyShare => {

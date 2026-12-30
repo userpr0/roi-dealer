@@ -313,6 +313,15 @@ describe('the draft of an answer to a client (migration 0043)', () => {
 
   it('counts whose drafts people send and what they correct in answers, apart from letters', async () => {
     const before = await db.outreachVariants.choices(OWNER);
+    const corrected = async () =>
+      (await db.outreachResults.editStats('answer', OWNER)).find((item) => item.taskVersion === 1);
+    const chainCorrections = async () =>
+      (await db.outreachResults.editStats('chain', OWNER)).map(({ changed, reasons }) => ({
+        changed,
+        reasons,
+      }));
+    const chain = await chainCorrections();
+    const earlier = await corrected();
     const count = (choices: typeof before, model: string) =>
       choices.find((choice) => choice.kind === 'answer' && choice.model === model) ?? {
         offered: 0,
@@ -347,23 +356,21 @@ describe('the draft of an answer to a client (migration 0043)', () => {
       taken: count(before, 'claude-haiku-5-5').taken,
     });
 
-    const day = { from: time(5), to: time(6) };
-    expect(await db.outreachResults.editStats('answer', day, OWNER)).toEqual({
-      changed: 1,
-      sent: 1,
-      reasons: [{ reason: 'tone', count: 1 }],
+    const tones = (item: Awaited<ReturnType<typeof corrected>>): number =>
+      item?.reasons.find((row) => row.reason === 'tone')?.count ?? 0;
+    const later = await corrected();
+    expect(later).toMatchObject({
+      handled: (earlier?.handled ?? 0) + 1,
+      changed: (earlier?.changed ?? 0) + 1,
     });
-    expect(await db.outreachResults.editStats('chain', day, OWNER)).toEqual({
-      changed: 0,
-      sent: 0,
-      reasons: [],
-    });
+    expect(tones(later)).toBe(tones(earlier) + 1);
+    expect(await chainCorrections()).toEqual(chain);
   });
 });
 
 describe('the versions of the letters’ instructions (D-117)', () => {
-  it('counts a company under the version of the text that left', async () => {
-    const send = async (taken: 1 | 2, minutes: number, answered: boolean) => {
+  it('counts a company and a correction under the version of the text that left', async () => {
+    const send = async (taken: 1 | 2, minutes: number, answered: boolean, corrected = false) => {
       const company = await addCompany(db, OWNER, time(minutes));
       const letter = await addLetter(db, company.id, { seller: OWNER, draftedAt: time(minutes) });
       await db.outreachVariants.recordFirst(
@@ -387,6 +394,13 @@ describe('the versions of the letters’ instructions (D-117)', () => {
           OWNER,
         );
         await scope.outreachVariants.take(letter.id, OWNER, time(minutes));
+        if (corrected) {
+          await scope.outreachResults.recordEdit(
+            { letterId: letter.id, action: 'edit', reason: 'length' },
+            OWNER,
+            time(minutes),
+          );
+        }
         if (answered) {
           await scope.outreachResults.recordOutcome(
             { letterId: letter.id, outcome: 'replied' },
@@ -396,14 +410,47 @@ describe('the versions of the letters’ instructions (D-117)', () => {
         }
       });
     };
-    await send(1, 10, false);
+    await send(1, 10, false, true);
     await send(2, 10, false);
-    await send(2, 100, false);
+    await send(2, 100, false, true);
     await send(2, 100, true);
-    // A chain is finished when its first letter is old enough or the company answered.
+    // A chain is finished when its first letter is old enough: an early answer waits for it too.
     expect(await db.outreachResults.versionResults(time(50), OWNER)).toEqual([
-      { taskVersion: 9, written: 3, finished: 2, replied: 1 },
-      { taskVersion: 8, written: 1, finished: 1, replied: 0 },
+      { taskVersion: 9, finished: 1, replied: 0 },
+      { taskVersion: 8, finished: 1, replied: 0 },
+    ]);
+    expect(await db.outreachResults.versionResults(time(200), OWNER)).toEqual([
+      { taskVersion: 9, finished: 3, replied: 1 },
+      { taskVersion: 8, finished: 1, replied: 0 },
+    ]);
+    // A version that has just started is listed with nothing finished.
+    expect(await db.outreachResults.versionResults(time(0), OWNER)).toEqual([
+      { taskVersion: 9, finished: 0, replied: 0 },
+      { taskVersion: 8, finished: 0, replied: 0 },
+    ]);
+
+    // A letter given back to the writer counts under the version it was last written by.
+    const company = await addCompany(db, OWNER, time(110));
+    const given = await addLetter(db, company.id, { seller: OWNER, draftedAt: time(110) });
+    const author = { ...HAIKU, taskVersion: 9 };
+    await db.outreachVariants.recordFirst(given.id, author, AGENT, time(110));
+    await db.outreachResults.recordEdit(
+      { letterId: given.id, action: 'rewrite', reason: 'facts' },
+      OWNER,
+      time(110),
+    );
+    const versions = await db.outreachResults.editStats('chain', OWNER);
+    expect(versions.filter((item) => (item.taskVersion ?? 0) >= 8)).toEqual([
+      {
+        taskVersion: 9,
+        handled: 4,
+        changed: 2,
+        reasons: [
+          { reason: 'facts', count: 1 },
+          { reason: 'length', count: 1 },
+        ],
+      },
+      { taskVersion: 8, handled: 1, changed: 1, reasons: [{ reason: 'length', count: 1 }] },
     ]);
   });
 });

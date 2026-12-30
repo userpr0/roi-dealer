@@ -189,13 +189,7 @@ async function pressAndConfirm(owner: ReturnType<typeof chat>, prefix: string): 
 
 /** Why letters were changed so far. */
 const edits = async () =>
-  (
-    await db.outreachResults.editStats(
-      'chain',
-      { from: time(0), to: time(T0 + 30 * DAY_MS) },
-      OWNER,
-    )
-  ).reasons;
+  (await db.outreachResults.editStats('chain', OWNER)).flatMap((version) => version.reasons);
 
 describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => {
   it('asks for the signature and a mailbox first, then shows the card composed by code', async () => {

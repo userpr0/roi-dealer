@@ -28,7 +28,7 @@ import {
 import { chainsFinishedBefore, OUTREACH_GUARD } from '@roi-dealer/outreach';
 import { areaLabel, COMPANY_STATUS_LABELS, nicheLabel } from './companies.js';
 import { formatKyivDate } from './kyiv-time.js';
-import { EDIT_REASON_LABELS, waitText } from './outreach-marks.js';
+import { waitText } from './outreach-marks.js';
 
 /*
  * The letters in numbers (phase 44 part 2b, step 2b-3b; D-073, D-086, D-100): /outreach for the
@@ -363,20 +363,15 @@ export async function outreachText(
   ].join('\n');
 }
 
-/** The letters in the Monday review: the week, why people changed letters, the spam rate. */
+/** The letters in the Monday review: the week and the spam rate; the corrections — `improvement.ts`. */
 export async function outreachWeekLines(database: Database, nowMs: number): Promise<string[]> {
   if ((await database.repositories.outreachMailboxes.listAll()).length === 0) return [];
-  const period = { from: iso(nowMs - WEEK_DAYS * DAY_MS), to: iso(nowMs + 1) };
-  const [week, edits] = await Promise.all([
-    database.outreachResults.numbers(period, OUTREACH_GUARD),
-    database.outreachResults.editStats('chain', period, OUTREACH_GUARD),
-  ]);
-  const [top] = edits.reasons;
+  const week = await database.outreachResults.numbers(
+    { from: iso(nowMs - WEEK_DAYS * DAY_MS), to: iso(nowMs + 1) },
+    OUTREACH_GUARD,
+  );
   return [
     `✉️ Письма недели: отправлено ${String(lettersSent(week))}, ответили ${String(week.replied)}, сделки ${String(week.deals)} → /outreach`,
-    top === undefined
-      ? '✏️ Правки недели: писем никто не менял.'
-      : `✏️ Правки недели: писем ${String(edits.changed)} (отправлено ${String(edits.sent)}); чаще всего — «${EDIT_REASON_LABELS[top.reason]}» (${String(top.count)})`,
     '📬 Раз в неделю: postmaster.google.com → Spam rate должен быть ниже 0,1 %. Пока писем мало, там пусто — это нормально.',
   ];
 }

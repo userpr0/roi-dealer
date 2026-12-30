@@ -96,6 +96,7 @@ import {
 import { handleMediaButton, MEDIA_PREFIX } from './media.js';
 import { CHECKOUT_PREFIX, createCheckoutFlow } from './payments.js';
 import { CONTRIBUTION_PREFIX, createRewardFlow, REWARD_PREFIX } from './rewards.js';
+import { weeklyImprovement } from './improvement.js';
 import { isReviewDay, sendWeeklyReview, statsText, weeklyReviewText } from './stats.js';
 import { createKillSwitchFlow, KILL_SWITCH_PREFIX, killSwitchStatus } from './kill-switch.js';
 import { NO_DATABASE_TEXT } from './texts.js';
@@ -591,9 +592,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('stats', 'history.read', async (context) =>
         context.reply(await statsText(database, nowMs())),
       ),
-      command('review', 'history.read', async (context) =>
-        context.reply(await weeklyReviewText(database, nowMs())),
-      ),
+      command('review', 'history.read', async (context) => {
+        await context.reply(await weeklyReviewText(database, nowMs()));
+        const improvement = await weeklyImprovement(database, nowMs());
+        if (improvement !== undefined) await context.reply(improvement);
+      }),
       command('agents', 'status.read', async (context) =>
         context.reply(await agentsText(database, nowMs())),
       ),

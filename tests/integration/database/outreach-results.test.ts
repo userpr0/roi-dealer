@@ -533,33 +533,35 @@ describe('the numbers of /outreach', () => {
     });
   });
 
-  it('counts the changed letters and their reasons, the most frequent first', async () => {
+  it('counts the corrected letters by reason, a letter once for each, the most frequent first', async () => {
+    const [before] = await db.outreachResults.editStats('chain', OWNER);
+    // The one correction of the test above.
+    expect(before).toMatchObject({ changed: 1, reasons: [{ reason: 'tone', count: 1 }] });
     const [a, b] = [byRecord.get('num-silent'), byRecord.get('num-recent')];
     if (a === undefined || b === undefined) throw new Error('no letters');
     for (const [letter, action, reason] of [
+      [a, 'edit', 'language'],
+      [a, 'edit', 'language'],
       [a, 'edit', 'generic'],
-      [a, 'edit', 'generic'],
-      [b, 'rewrite', 'language'],
+      [b, 'rewrite', 'generic'],
     ] as const) {
       await db.outreachResults.recordEdit({ letterId: letter.id, action, reason }, OWNER, time(-2));
     }
-    expect(
-      await db.outreachResults.editStats('chain', { from: time(-3), to: time(0) }, OWNER),
-    ).toEqual({
-      changed: 2,
-      sent: 1,
-      reasons: [
-        { reason: 'generic', count: 2 },
-        { reason: 'language', count: 1 },
-      ],
-    });
-    expect(
-      await db.outreachResults.editStats('chain', { from: time(1), to: time(2) }, OWNER),
-    ).toEqual({
-      changed: 0,
-      sent: 0,
-      reasons: [],
-    });
+    // Nobody recorded the authors of these letters: no version of the instructions to blame.
+    expect(await db.outreachResults.editStats('chain', OWNER)).toEqual([
+      {
+        handled: before?.handled,
+        changed: 3,
+        reasons: [
+          { reason: 'generic', count: 2 },
+          { reason: 'language', count: 1 },
+          { reason: 'tone', count: 1 },
+        ],
+      },
+    ]);
+    // Nobody corrected an answer.
+    const answers = await db.outreachResults.editStats('answer', OWNER);
+    expect(answers.flatMap(({ reasons }) => reasons)).toEqual([]);
   });
 });
 

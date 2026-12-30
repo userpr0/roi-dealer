@@ -512,8 +512,8 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(lines[0]).toMatch(
       /^✉️ Письма недели: отправлено \d+, ответили \d+, сделки 4 → \/outreach$/,
     );
-    expect(lines[1]).toBe('✏️ Правки недели: писем никто не менял.');
-    expect(lines[2]).toContain('postmaster.google.com');
+    expect(lines[1]).toContain('postmaster.google.com');
+    expect(lines).toHaveLength(2);
     const logged = JSON.stringify(records);
     expect(logged).not.toMatch(/Sunny|\.example|\+1813/);
     // The journal of commands is never deleted, so no contact may stand in its results.

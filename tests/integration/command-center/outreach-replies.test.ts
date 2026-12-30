@@ -357,12 +357,9 @@ describe('the answer to a client in the bot (step 2b-3c)', () => {
     const corrected = await drafted();
     expect(await press(owner, 'с правками')).toContain('Что пришлось поправить?');
     expect(await press(owner, 'не тот тон')).toContain(`✅ ${corrected.code}: вы ответили`);
-    const period = { from: time(T0 - HOUR_MS), to: time(T0 + HOUR_MS) };
-    expect(await db.outreachResults.editStats('answer', period, OWNER)).toMatchObject({
-      changed: 1,
-      sent: 2,
-      reasons: [{ reason: 'tone', count: 1 }],
-    });
+    expect(await db.outreachResults.editStats('answer', OWNER)).toEqual([
+      { taskVersion: 1, handled: 2, changed: 1, reasons: [{ reason: 'tone', count: 1 }] },
+    ]);
 
     const own = await drafted();
     expect(await press(owner, 'Написал сам')).toContain(`✅ ${own.code}: вы ответили`);

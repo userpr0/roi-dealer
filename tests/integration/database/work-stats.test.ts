@@ -250,11 +250,15 @@ describe('a participant’s work in numbers', () => {
   });
 
   it('compares the share of answers with everybody else’s', async () => {
-    // Finished: chains older than the date, and every company that answered.
-    const shares = await db.workStats.replyShares(OWNER, time(20), OWNER);
-    expect(shares).toEqual({
-      own: { finished: 4, replied: 3 },
+    // The two companies written to on 1 March answered within an hour, but their chains go on:
+    // they count when the chains of that day are over, with the silent ones.
+    expect(await db.workStats.replyShares(OWNER, time(20), OWNER)).toEqual({
+      own: { finished: 2, replied: 1 },
       others: { finished: 2, replied: 0 },
+    });
+    expect((await db.workStats.replyShares(OWNER, time(29), OWNER)).own).toEqual({
+      finished: 4,
+      replied: 3,
     });
     expect((await db.workStats.replyShares(MEMBER, time(20), MEMBER)).own).toEqual({
       finished: 1,

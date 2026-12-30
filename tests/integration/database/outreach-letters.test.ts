@@ -555,6 +555,13 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
     );
     await sent('stats-silent', -20);
     await sent('stats-recent', -1);
+    // It answered at once, but its chain has not finished: neither have those of its neighbours.
+    const early = await sent('stats-early', -1);
+    await db.outreachResults.recordOutcome(
+      { letterId: early.id, outcome: 'replied' },
+      OWNER,
+      time(0),
+    );
     const bounced = await sent('stats-bounced', -20);
     await db.repositories.outreachLetters.update(
       markLetter(bounced, 'bounced', { actor: OWNER, at: time(-19) }),

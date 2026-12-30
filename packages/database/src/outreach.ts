@@ -207,7 +207,7 @@ export interface OutreachQueries {
     },
     actor: Actor,
   ): Promise<DraftCandidate[]>;
-  /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
+  /** Replies by niche and template over the chains whose first letter is older than `finishedBefore`. */
   replyStats(finishedBefore: Timestamp, actor: Actor): Promise<ReplyStats[]>;
   /** Stores or replaces how `seller` signs letters (D-095). */
   saveSender(
@@ -573,16 +573,15 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const rows = await executor<
           { niche: string; template: string; finished: string; replied: string }[]
         >`
-          select niche, template,
-            count(*) filter (where replied or sent_at < ${finishedBefore})::text as finished,
+          select niche, template, count(*)::text as finished,
             count(*) filter (where replied)::text as replied
           from (
-            select k.niche, l.template, l.sent_at,
+            select k.niche, l.template,
               exists (
                 select 1 from outreach_outcomes o where o.company_id = l.company_id
               ) as replied
             from outreach_letters l join companies k on k.id = l.company_id
-            where l.kind = 'chain' and l.step = 1 and l.sent_at is not null
+            where l.kind = 'chain' and l.step = 1 and l.sent_at < ${finishedBefore}
               and l.status <> 'bounced'
           ) first_letters
           group by niche, template order by niche, template

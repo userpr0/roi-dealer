@@ -194,7 +194,11 @@ export function replyWait(repliedAt: Timestamp, now: Timestamp): ReplyWait {
  */
 export const CHAIN_ALARM_COMPANIES = 300;
 export const CHAIN_ALARM_REPLY_SHARE = 0.02;
-/** A chain counts as finished this many days after its first letter, or once the company replied. */
+/**
+ * A chain counts as finished this many days after its first letter, whether the company replied or
+ * not: early replies counted before the silence of their neighbours would flatter every new
+ * version, niche and person.
+ */
 export const CHAIN_FINISHED_AFTER_DAYS = 14;
 
 export interface ChainGroup {

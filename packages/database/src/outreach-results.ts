@@ -115,21 +115,22 @@ export interface IntroResult {
   readonly moneyCents: number;
 }
 
-/** What people corrected in the letters of a chain, or in the answers to clients. */
+/** What people corrected in the letters, or in the answers, of one version of the instructions. */
 export interface EditStats {
-  /** Letters people changed or sent back to the writer. */
+  /** Absent for letters no AI wrote: the later letters of a chain, a person's own answers. */
+  readonly taskVersion?: number | undefined;
+  /** Letters people sent, changed or gave back to the writer. */
+  readonly handled: number;
+  /** Of them, changed or given back. */
   readonly changed: number;
-  /** Letters of this kind sent in the period. */
-  readonly sent: number;
-  /** The most frequent reason first. */
+  /** Letters corrected for each reason, the most frequent first. */
   readonly reasons: readonly { readonly reason: EditReason; readonly count: number }[];
 }
 
 /** Companies a first letter written by one version of the instructions reached. */
 export interface VersionResult {
   readonly taskVersion: number;
-  readonly written: number;
-  /** Companies whose chain finished, and those of them that answered. */
+  /** Companies whose chain finished — none for a version that has just started — and answers. */
   readonly finished: number;
   readonly replied: number;
 }
@@ -146,19 +147,19 @@ export interface OutreachResultQueries {
   cuts(actor: Actor): Promise<OutreachCutRow[]>;
   /**
    * The two reasons to write among the companies whose site had no online booking when their letter
-   * was written (D-100). A chain finished when the company answered, or when its first letter is
-   * older than `finishedBefore`.
+   * was written (D-100). A chain finished when its first letter is older than `finishedBefore`.
    */
   bookingReasons(
     finishedBefore: Timestamp,
     actor: Actor,
   ): Promise<{ readonly booking: ReasonGroup; readonly usual: ReasonGroup }>;
   introResults(actor: Actor): Promise<IntroResult[]>;
-  editStats(kind: LetterKind, period: ResultsPeriod, actor: Actor): Promise<EditStats>;
+  /** Corrections by version (D-117), the newest first; letters no AI wrote come last. */
+  editStats(kind: LetterKind, actor: Actor): Promise<EditStats[]>;
   /**
    * What each version of the writer's instructions brought: the version of the text that left
-   * counts, not of the first one (D-117). A chain finished as in `bookingReasons`; the newest
-   * version first.
+   * counts, not of the first one (D-117). A chain finished as in `bookingReasons`: a new version is
+   * never compared by its early answers alone. The newest version first.
    */
   versionResults(finishedBefore: Timestamp, actor: Actor): Promise<VersionResult[]>;
 }
@@ -392,15 +393,15 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         await authorize(executor, actor, 'outreach.manage');
         const rows = await executor<{ booking: boolean; finished: number; replied: number }[]>`
           select r.offer_kind = 'booking' as booking,
-            count(*) filter (where r.replied or r.sent_at < ${finishedBefore})::int as finished,
-            count(*) filter (where r.replied)::int as replied
+            count(*)::int as finished, count(*) filter (where r.replied)::int as replied
           from (${reached()}) r
           join lateral (
             select findings from company_checks h
             where h.company_id = r.company_id and h.checked_at <= r.created_at
             order by h.checked_at desc, h.id desc limit 1
           ) h on true
-          where r.offer_kind <> 'new_site' and h.findings @> '[{"code": "no_booking"}]'::jsonb
+          where r.sent_at < ${finishedBefore} and r.offer_kind <> 'new_site'
+            and h.findings @> '[{"code": "no_booking"}]'::jsonb
           group by 1
         `;
         const half = (booking: boolean): ReasonGroup => {
@@ -439,40 +440,53 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         }));
       }),
 
-    editStats: (kind, period, actor) =>
+    editStats: (kind, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.manage');
-        const edits = executor`
-          outreach_edits e join outreach_letters l on l.id = e.letter_id and l.kind = ${kind}
-          where e.recorded_at >= ${period.from} and e.recorded_at < ${period.to}
+        // The version of the text that left; of a letter given back — the last one written.
+        const letters = executor`
+          select l.id, l.sent_at is not null as sent,
+            exists (select from outreach_edits e where e.letter_id = l.id) as changed,
+            coalesce(
+              max(v.task_version) filter (where v.taken_at is not null), max(v.task_version)
+            ) as version
+          from outreach_letters l
+          left join outreach_variants v on v.letter_id = l.id and v.status = 'written'
+          where l.kind = ${kind}
+          group by l.id
         `;
-        const changed = await executor<{ count: number }[]>`
-          select count(distinct e.letter_id)::int as count from ${edits}
+        const versions = await executor<
+          { version: number | null; handled: number; changed: number }[]
+        >`
+          select w.version, count(*)::int as handled,
+            count(*) filter (where w.changed)::int as changed
+          from (${letters}) w where w.sent or w.changed
+          group by w.version order by w.version desc nulls last
         `;
-        const reasons = await executor<{ reason: EditReason; count: number }[]>`
-          select e.reason, count(*)::int as count from ${edits}
-          group by e.reason order by 2 desc, 1
+        const reasons = await executor<
+          { version: number | null; reason: EditReason; count: number }[]
+        >`
+          select w.version, e.reason, count(distinct e.letter_id)::int as count
+          from (${letters}) w join outreach_edits e on e.letter_id = w.id
+          group by w.version, e.reason order by 3 desc, 2
         `;
-        const sent = await executor<{ count: number }[]>`
-          select count(*)::int as count from outreach_letters
-          where kind = ${kind} and sent_at >= ${period.from} and sent_at < ${period.to}
-        `;
-        return {
-          changed: changed[0]?.count ?? 0,
-          sent: sent[0]?.count ?? 0,
-          reasons: reasons.map((row) => ({ ...row })),
-        };
+        return versions.map(({ version, handled, changed }) => ({
+          ...(version === null ? {} : { taskVersion: version }),
+          handled,
+          changed,
+          reasons: reasons
+            .filter((row) => row.version === version)
+            .map(({ reason, count }) => ({ reason, count })),
+        }));
       }),
 
     versionResults: (finishedBefore, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.manage');
-        const rows = await executor<
-          { version: number; written: number; finished: number; replied: number }[]
-        >`
-          select v.task_version as version, count(*)::int as written,
-            count(*) filter (where r.replied or r.sent_at < ${finishedBefore})::int as finished,
-            count(*) filter (where r.replied)::int as replied
+        const rows = await executor<{ version: number; finished: number; replied: number }[]>`
+          select v.task_version as version,
+            count(*) filter (where r.sent_at < ${finishedBefore})::int as finished,
+            count(*) filter (where r.replied and r.sent_at < ${finishedBefore})::int as replied
           from (${reached()}) r
           join outreach_variants v on v.letter_id = r.letter_id and v.taken_at is not null
           where v.task_version is not null

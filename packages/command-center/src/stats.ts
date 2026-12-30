@@ -19,6 +19,7 @@ import {
 } from './experiments.js';
 import { buildDigest } from './digest.js';
 import { formatKyivDate } from './kyiv-time.js';
+import { weeklyImprovement } from './improvement.js';
 import { outreachWeekLines } from './outreach-report.js';
 import { forecastReviewLine } from './roi.js';
 import { weeklyRadarText } from './radar.js';
@@ -174,7 +175,8 @@ export function isReviewDay(kyivDate: string): boolean {
 /**
  * Sends the weekly review on Monday instead of the daily digest (D-014 п.12), once: the command
  * key is the digest's `digest-<date>`. The summary and the daily digest go as one message, then
- * one message per proposal with its buttons (when cards can be delivered).
+ * «Что улучшить» (D-117), the radar and one message per proposal with its buttons (when cards can
+ * be delivered).
  */
 export async function sendWeeklyReview(
   database: Database,
@@ -201,6 +203,8 @@ export async function sendWeeklyReview(
         todo,
       );
       await deliver(`${await weeklyReviewText(database, nowMs)}\n\n${daily}`);
+      const improvement = await weeklyImprovement(database, nowMs);
+      if (improvement !== undefined) await deliver(improvement);
       // The weekly radar of the scouts (D-052), when they have topics.
       const radar = await weeklyRadarText(database, nowMs);
       if (radar !== undefined) await deliver(radar);

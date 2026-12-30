@@ -85,6 +85,7 @@ export {
   type PanelSystem,
 } from './panel-system.js';
 export { AI_TASK_GUIDE, type AiTaskGuide } from './ai-guide.js';
+export { improvementText, weeklyImprovement, type ImprovementFacts } from './improvement.js';
 export {
   isReviewDay,
   REVIEW_DAYS,
