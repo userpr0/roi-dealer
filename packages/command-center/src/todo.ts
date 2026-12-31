@@ -71,7 +71,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'workspace',
     short: 'Google Workspace',
     title:
-      'Google Workspace: новый отдельный аккаунт (не личный Gmail), ящик на aizonehq.com, тариф Starter (docs/deploy/letters-mail.md, шаг 2)',
+      'Google Workspace: новый отдельный аккаунт (не личный Gmail), ящик на tryaizone.com, тариф Starter (docs/deploy/letters-mail.md, шаг 2)',
     blocks: 'прогрев',
     since: '2026-12-21',
     check: 'workspace',
@@ -107,7 +107,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'mail-records',
     short: 'Записи почты',
     title:
-      'Записи почты: DKIM для aizonehq.com — имя записи ровно google._domainkey, потом Start authentication в Google; остальные домены — Claude через Cloudflare или файлы docs/deploy/dns; потом Postmaster Tools',
+      'Записи почты: DKIM для tryaizone.com — имя записи ровно google._domainkey, потом Start authentication в Google; остальные домены — Claude через Cloudflare или файлы docs/deploy/dns; потом Postmaster Tools',
     blocks: 'письма уйдут в спам',
     since: '2026-12-21',
     check: 'mail_records',
@@ -242,8 +242,8 @@ export const LETTER_DOMAINS = [
   'meetaizone.com',
   'aizoneteam.com',
 ] as const;
-/** The domain of the owner's mailbox (D-097). */
-export const OWNER_MAIL_DOMAIN = 'aizonehq.com';
+/** The domain of the owner's mailbox (D-120). */
+export const OWNER_MAIL_DOMAIN = 'tryaizone.com';
 /** The agency site (D-094, D-096). */
 export const SITE_PAGES = [
   { label: 'aizone.pro', url: 'https://aizone.pro/' },

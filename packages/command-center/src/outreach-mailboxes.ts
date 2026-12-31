@@ -40,7 +40,7 @@ import { deskState, isConnected, mailboxRooms, type MailboxRoom } from './mail-d
 export const MAILBOXES_PREFIX = 'mb';
 
 export const MAILBOX_USAGE =
-  'Добавить ящик: /mailbox add имя@aizonehq.com. Пауза: /mailbox pause M-01, снять: /mailbox resume M-01.';
+  'Добавить ящик: /mailbox add имя@tryaizone.com. Пауза: /mailbox pause M-01, снять: /mailbox resume M-01.';
 
 const ADDRESS_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MAX_ADDRESS = 254;
