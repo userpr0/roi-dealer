@@ -2,7 +2,7 @@
 
 ```text
 Current Phase: 44 — Outreach (letters to US local businesses), part 2b; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (PR 59, waits for «влей 59»; 2b-4 works after the owner's Google Cloud project)
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (merged 2026-12-31, PR 59; 2b-4 works after the owner's Google Cloud project)
 Next: 3a (AI site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
 Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-4 (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
@@ -115,7 +115,9 @@ Updated: 2026-12-30
 
 **2026-12-30: PR 58 влит** («влей 58»): новый пульт, промпт-отдел и «Спросить другую AI» у писем. Проверки главной ветки зелёные, «Пульт» опубликован; миграцию `0042` применяет `worker` при выкладке.
 
-**2026-12-30: фаза 44, шаг 2b-3c — PASS** ([отчёт](phases/44_outreach.report.md), D-086, D-104, D-117): владелец вставляет письмо клиента в бот — черновик ответа собирается из 23 готовых строк с ценами из кода, его проверяют код и модель другого провайдера, у ответа есть «Спросить другую AI»; напоминания через 60 и 120 минут; `/day` — «Мой день» с кнопкой «Следующее дело»; по понедельникам — «Что улучшить». Миграция `0043`, новый доступ «Черновики ответов клиентам». Исправлен счёт ответов: цепочка закончена только через 14 дней после первого письма. Тесты: 1513 проходят. В рабочий бот попадёт после «влей 59»; тогда worker проведёт экзамен двух новых задач на настоящих моделях.
+**2026-12-30: фаза 44, шаг 2b-3c — PASS** ([отчёт](phases/44_outreach.report.md), D-086, D-104, D-117): владелец вставляет письмо клиента в бот — черновик ответа собирается из 23 готовых строк с ценами из кода, его проверяют код и модель другого провайдера, у ответа есть «Спросить другую AI»; напоминания через 60 и 120 минут; `/day` — «Мой день» с кнопкой «Следующее дело»; по понедельникам — «Что улучшить». Миграция `0043`, новый доступ «Черновики ответов клиентам». Исправлен счёт ответов: цепочка закончена только через 14 дней после первого письма. Тесты: 1513 проходят. Экзамен двух новых задач на настоящих моделях worker проводит после слияния.
+
+**2026-12-31: PR 59 влит** («влей 59»): ответы клиентам, «Мой день», «Что улучшить» и ящики в системе. Миграции `0043` и `0044` применяет `worker` при выкладке. Заодно закрыты две уязвимости библиотеки `ws`.
 
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
