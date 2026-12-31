@@ -15,7 +15,7 @@
 **Сегодня, 31 декабря — 40 минут**
 
 - [ ] **Бот, 2 минуты.** `/decisions` → одобрите «Черновики писем компаниям» и «Робот проверки сайтов», если карточки там. Потом `/todo` → пункт «PUBLIC_API_URL и 2 доступа». Если в нём «адрес ❌»: Railway → worker → **Variables** → `PUBLIC_API_URL` = `https://api-production-25a6.up.railway.app` → **Deploy**.
-- [ ] **Права Cloudflare для Claude, 3 минуты.** Подключён 29.12, но без прав на домены. [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → отключить → **Connect** → шаблон **Custom** → Zone Read, DNS Write, Pages Write, Dynamic URL Redirects Write ([шаги](deploy/aizone-site.md#claude-и-cloudflare)). Напишите «Cloudflare подключён».
+- [x] **Права Cloudflare для Claude** — есть с 31.12.
 - [x] **Google Workspace** на `tryaizone.com` — создан 31.12, проверено снаружи.
 - [x] **DMARC и DKIM** на `tryaizone.com` — записи стоят, проверено снаружи 31.12 в 18:49.
 - [ ] **Включить подпись, 1 минута.** admin.google.com → **Apps** → **Google Workspace** → **Gmail** → **Authenticate email** → `tryaizone.com` → **Start authentication** ([шаг 3](deploy/letters-mail.md)). Напишите «DKIM готов».
