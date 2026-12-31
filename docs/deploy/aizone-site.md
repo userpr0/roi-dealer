@@ -27,9 +27,15 @@ Cloudflare → aizone.pro → **Email Routing** → адрес `hello@aizone.pro
 
 Подключите Cloudflare к Claude один раз — и записи почты, переадресацию четырёх доменов, домен сайта и DMARC ставит Claude. Без этого всё то же делается руками по шагам ниже и в [инструкции почты](letters-mail.md).
 
-1. Откройте [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → **Connect**. Это официальный коннектор Cloudflare.
-2. Войдите в Cloudflare. На странице разрешений нажмите **Edit permissions** и оставьте только четыре: **DNS**, **Pages**, правила переадресации (**Redirect**), чтение доменов (**Zone Read**). Остальное снимите. Названия могут немного отличаться — непонятно, пришлите снимок.
-3. Подтвердите и напишите Claude «Cloudflare подключён».
+1. Откройте [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare**. Уже подключён — сначала нажмите **Отключить**, потом **Connect**: права выбираются только в момент подключения.
+2. Откроется страница самого Cloudflare. Выберите шаблон **Custom** (не Read only и не Full access) и отметьте четыре права:
+   - **Zone Read** — видеть домены;
+   - **DNS Write** — записи доменов;
+   - **Pages Write** — сайт;
+   - **Dynamic URL Redirects Write** — переадресация четырёх доменов.
+3. **Authorize** → напишите Claude «Cloudflare подключён».
+
+Названия могут немного отличаться — непонятно, пришлите снимок. Переключатели «Всегда разрешать» в Claude — другое: они решают, спрашивать ли вас перед каждым действием, а прав в Cloudflare не дают (проверено 31.12). Для **Cloudflare API Code Executor** лучше поставить «Всегда спрашивать»: только он меняет записи.
 
 **Что Claude сделает:** сначала покажет список изменений, потом поставит их только на пять доменов AI Zone — aizone.pro, aizonehq.com, tryaizone.com, meetaizone.com, aizoneteam.com. **Чего не сделает:** не тронет roidealer.com и riodealer.com, ничего не купит и не удалит. Отключить можно там же в любой момент.
 

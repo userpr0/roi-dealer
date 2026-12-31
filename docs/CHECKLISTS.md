@@ -15,7 +15,7 @@
 **Сегодня, 30 декабря — 20 минут**
 
 - [ ] **Бот, 2 минуты.** `/decisions` → одобрите «Черновики писем компаниям» и «Робот проверки сайтов», если карточки там. Потом `/todo` → пункт «PUBLIC_API_URL и 2 доступа». Если в нём «адрес ❌»: Railway → worker → **Variables** → `PUBLIC_API_URL` = `https://api-production-25a6.up.railway.app` → **Deploy**.
-- [ ] **Права Cloudflare для Claude, 3 минуты.** Подключён 29.12, но без прав на домены. [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → отключить → **Connect** → отметить Zone (чтение), DNS, Pages, Redirect ([что разрешить](deploy/aizone-site.md#claude-и-cloudflare)). Напишите «Cloudflare подключён».
+- [ ] **Права Cloudflare для Claude, 3 минуты.** Подключён 29.12, но без прав на домены. [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → отключить → **Connect** → шаблон **Custom** → Zone Read, DNS Write, Pages Write, Dynamic URL Redirects Write ([шаги](deploy/aizone-site.md#claude-и-cloudflare)). Напишите «Cloudflare подключён».
 - [x] **Google Workspace.** Почта на `aizonehq.com` включена: проверено снаружи 29.12. Если это новый отдельный аккаунт, а не личный Gmail, — напишите «ящик создан».
 - [ ] **DKIM, 5 минут.** Cloudflare → `aizonehq.com` → DNS → у записи исправить только имя: ровно `google._domainkey`. Потом admin.google.com → **Apps** → **Google Workspace** → **Gmail** → **Authenticate email** → **Start authentication** ([шаг 3](deploy/letters-mail.md)). Напишите «DKIM готов».
 - [ ] **Сайт, 10 минут.** Cloudflare → **Workers & Pages** → **Create application** → проект `aizone-site` ([пункты 1–5](deploy/aizone-site.md)). Напишите «сайт готов».
