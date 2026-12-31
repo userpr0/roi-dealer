@@ -10,21 +10,21 @@
 
 > Первый оператор — вы (D-103). Порядок такой, чтобы ничего не ждало друг друга. После шага напишите Claude слова в кавычках: он проверит снаружи и сразу сделает свою часть. Застряли — снимок экрана без паролей и кодов.
 
-Уже сделано: домен aizone.pro, 4 домена писем, почта Google на `aizonehq.com`, «влей 56», «влей 57» и «влей 58».
+Уже сделано: домен aizone.pro, 4 домена писем, «влей 56» — «влей 59».
 
-**Сегодня, 30 декабря — 20 минут**
+**Сегодня, 31 декабря — 40 минут**
 
 - [ ] **Бот, 2 минуты.** `/decisions` → одобрите «Черновики писем компаниям» и «Робот проверки сайтов», если карточки там. Потом `/todo` → пункт «PUBLIC_API_URL и 2 доступа». Если в нём «адрес ❌»: Railway → worker → **Variables** → `PUBLIC_API_URL` = `https://api-production-25a6.up.railway.app` → **Deploy**.
 - [ ] **Права Cloudflare для Claude, 3 минуты.** Подключён 29.12, но без прав на домены. [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → отключить → **Connect** → шаблон **Custom** → Zone Read, DNS Write, Pages Write, Dynamic URL Redirects Write ([шаги](deploy/aizone-site.md#claude-и-cloudflare)). Напишите «Cloudflare подключён».
-- [x] **Google Workspace.** Почта на `aizonehq.com` включена: проверено снаружи 29.12. Если это новый отдельный аккаунт, а не личный Gmail, — напишите «ящик создан».
-- [ ] **DKIM, 5 минут.** Cloudflare → `aizonehq.com` → DNS → у записи исправить только имя: ровно `google._domainkey`. Потом admin.google.com → **Apps** → **Google Workspace** → **Gmail** → **Authenticate email** → **Start authentication** ([шаг 3](deploy/letters-mail.md)). Напишите «DKIM готов».
+- [ ] **Google Workspace, 15 минут.** Новый аккаунт на `tryaizone.com`, в окне инкогнито ([шаг 2](deploy/letters-mail.md)). Напишите «ящик создан».
+- [ ] **DKIM, 5 минут — когда Google включит кнопку, через 1–3 дня.** admin.google.com → **Apps** → **Google Workspace** → **Gmail** → **Authenticate email** → ключ в Cloudflare, имя ровно `google._domainkey` → **Start authentication** ([шаг 3](deploy/letters-mail.md)). Напишите «DKIM готов».
 - [ ] **Сайт, 10 минут.** Cloudflare → **Workers & Pages** → **Create application** → проект `aizone-site` ([пункты 1–5](deploy/aizone-site.md)). Напишите «сайт готов».
 
 Claude в ответ ставит записи почты на 4 домена, домен сайта, www, DMARC и переадресацию — и проверяет снаружи.
 
-**31 декабря — 30 минут**
+**Когда ящик создан — 30 минут**
 
-- [ ] **Подпись и ящик в боте, 10 минут.** `/signature`, потом `/mailbox add имя@aizonehq.com`. В подписи нужен настоящий почтовый адрес, этого требует закон США: подойдёт адрес вашего ФОП; не хотите его показывать — виртуальный почтовый ящик в США, $10–20 в месяц.
+- [ ] **Подпись и ящик в боте, 10 минут.** `/signature`, потом `/mailbox add имя@tryaizone.com`. В подписи нужен настоящий почтовый адрес, этого требует закон США: подойдёт адрес вашего ФОП; не хотите его показывать — виртуальный почтовый ящик в США, $10–20 в месяц.
 - [ ] **Первые черновики, 10 минут.** Через пару часов они появятся в `/queue`. Прочитайте 3–5 и напишите, что не нравится: поправлю до первой отправки.
 - [ ] **hello@aizone.pro, 2 минуты.** Cloudflare → aizone.pro → **Email Routing** → адреса `hello@` и `dmarc@` → ваш ящик. Без этого кнопка «написать нам» на сайте ведёт в пустоту.
 - [ ] **Юрист и бухгалтер, 5 минут.** Отправьте готовые [задание](legal/lawyer-brief.md) и [вопросы](legal/accountant-questions.md): договор с клиентом нужен к первой сделке, договор с вашим человеком — к его первому дню.

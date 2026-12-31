@@ -154,7 +154,7 @@ describe('the checks of /todo (D-098)', () => {
     const empty = await check(NOTHING);
     for (const name of TODO_CHECKS) expect(state(empty, name)).not.toBe('done');
     expect(empty.get('letter_domains')).toEqual({ state: 'open', detail: 'куплено 0 из 4' });
-    expect(empty.get('workspace')).toEqual({ state: 'open', detail: 'у aizonehq.com нет почты' });
+    expect(empty.get('workspace')).toEqual({ state: 'open', detail: 'у tryaizone.com нет почты' });
     expect(empty.get('mail_records')).toEqual({
       state: 'open',
       detail: 'SPF ❌ · DMARC ❌ · DKIM ❌',
@@ -182,7 +182,7 @@ describe('the checks of /todo (D-098)', () => {
     const elsewhere = await check({ ...NOTHING, mx: ['route1.mx.cloudflare.net'] });
     expect(elsewhere.get('workspace')).toEqual({
       state: 'open',
-      detail: 'почта aizonehq.com не у Google',
+      detail: 'почта tryaizone.com не у Google',
     });
     expect(state(await check({ ...NOTHING, mx: ['aspmx.l.google.com'] }), 'workspace')).toBe(
       'done',
