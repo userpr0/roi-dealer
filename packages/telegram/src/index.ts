@@ -1,6 +1,9 @@
 export {
   CALLBACK_DATA_PATTERN,
   callbackButton,
+  copyButtons,
+  linkButton,
+  MAX_COPY_TEXT,
   telegramCallbackQuerySchema,
   telegramChatSchema,
   telegramMessageSchema,
@@ -9,6 +12,9 @@ export {
   telegramUserSchema,
   type BotCommand,
   type BotCommandScope,
+  type CallbackButton,
+  type CopyButton,
+  type LinkButton,
   type InlineKeyboard,
   type InlineKeyboardButton,
   type MenuButton,
@@ -27,6 +33,8 @@ export {
 } from './config.js';
 export {
   createTelegramClient,
+  MAX_MESSAGE_LENGTH,
+  messageParts,
   redactSecret,
   TelegramApiError,
   TelegramRequestError,
@@ -48,6 +56,8 @@ export {
   type PhotoContext,
   type PhotoHandlerDefinition,
   type RejectedAttempt,
+  type TextContext,
+  type TextHandlerDefinition,
 } from './commands.js';
 export { createOwnerNotifier, type OwnerNotifier, type OwnerNotifierOptions } from './notifier.js';
 export {

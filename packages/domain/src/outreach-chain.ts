@@ -65,7 +65,10 @@ export const MAILBOX_WARMUP: readonly { readonly fromDay: number; readonly cap: 
 ];
 export const MAILBOX_DAILY_CAP = 30;
 
-/** Letters a mailbox may send on `today`; its warm-up counts from the day of its first letter. */
+/**
+ * Letters to new companies a mailbox may send on `today`; its warm-up counts from the day of its
+ * first letter. Answers to clients are over the limit: they are awaited.
+ */
 export function mailboxDailyCap(firstSentOn: CalendarDay | undefined, today: CalendarDay): number {
   const age = firstSentOn === undefined ? 0 : Math.max(0, daysBetween(firstSentOn, today));
   let cap = MAILBOX_WARMUP[0]?.cap ?? MAILBOX_DAILY_CAP;
@@ -194,7 +197,11 @@ export function replyWait(repliedAt: Timestamp, now: Timestamp): ReplyWait {
  */
 export const CHAIN_ALARM_COMPANIES = 300;
 export const CHAIN_ALARM_REPLY_SHARE = 0.02;
-/** A chain counts as finished this many days after its first letter, or once the company replied. */
+/**
+ * A chain counts as finished this many days after its first letter, whether the company replied or
+ * not: early replies counted before the silence of their neighbours would flatter every new
+ * version, niche and person.
+ */
 export const CHAIN_FINISHED_AFTER_DAYS = 14;
 
 export interface ChainGroup {

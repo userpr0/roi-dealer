@@ -112,6 +112,7 @@ const answers = () =>
       resolveMx,
     }).letterCard,
     openButton: openLetterButton,
+    answerMessages: () => Promise.reject(new Error('no answers to clients here')),
     deliver: (text, keyboard = []) => {
       if (telegramFails) return Promise.reject(new Error('telegram is down'));
       delivered.push({ text, keyboard });
@@ -154,7 +155,7 @@ async function modelWrites(author: LetterAuthor, text: LetterText): Promise<void
 
 async function modelFails(failure: VariantFailure, author?: LetterAuthor): Promise<void> {
   const [request] = await db.outreachVariants.asked(1, AGENT);
-  await db.outreachVariants.failed(request?.id ?? -1, failure, author, AGENT, time(1));
+  await db.outreachVariants.failed(request?.id ?? -1, { failure, author }, AGENT, time(1));
 }
 
 const button = (owner: Chat, prefix: string): string =>
@@ -168,7 +169,8 @@ async function askAnother(owner: Chat, letter: OutreachLetter): Promise<string> 
   return owner.last()?.text ?? '';
 }
 
-const flat = (keyboard: InlineKeyboard) => keyboard.flat().map((item) => item.callback_data);
+const flat = (keyboard: InlineKeyboard) =>
+  keyboard.flat().flatMap((item) => item.callback_data ?? []);
 const textNow = (letter: OutreachLetter) => db.outreach.letterText(letter.id, OWNER);
 
 describe('«Спросить другую AI» in the queue of letters (D-109)', () => {
@@ -186,7 +188,7 @@ describe('«Спросить другую AI» in the queue of letters (D-109)',
     expect(question).toContain('Сейчас его автор — Claude Haiku 5.5 · инструкция 3.');
     expect(question).toContain(`Попыток осталось: ${String(ASKS_PER_LETTER)}.`);
     // Nothing is asked before «yes».
-    expect(await db.outreachVariants.anyAsked()).toBe(false);
+    expect(await db.outreachVariants.anyAsked('chain')).toBe(false);
     await owner.press(button(owner, 'oq:y:'));
     expect(owner.last()?.text).toContain('🤖 Спросил.');
 
@@ -257,7 +259,7 @@ describe('«Спросить другую AI» in the queue of letters (D-109)',
     expect(owner.buttons().some((data) => data.startsWith('oq:m:'))).toBe(false);
     await owner.press(`oq:m:${letter.id}:1`);
     expect(owner.last()?.text).toContain('Другие AI уже ответили 3 раза.');
-    expect(await db.outreachVariants.anyAsked()).toBe(false);
+    expect(await db.outreachVariants.anyAsked('chain')).toBe(false);
   });
 
   it('records the letter that left, even when another variant came after the address', async () => {

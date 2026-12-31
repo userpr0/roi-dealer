@@ -64,6 +64,7 @@ describe('a press without a new variant (D-109)', () => {
   const answer: VariantAnswer = {
     id: 7,
     letterId: outreachLetterIdSchema.parse('0198f0aa-0000-7000-8000-000000000001'),
+    kind: 'chain',
     companyCode: 'P-000007',
     askedBy: OWNER,
   };

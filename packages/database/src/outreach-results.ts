@@ -9,11 +9,13 @@ import {
   type EditAction,
   type EditReason,
   type IntroVariant,
+  type LetterKind,
   type OfferKind,
   type OutreachLetterId,
   type OutreachMailboxId,
   type OutreachOutcome,
   type ReasonGroup,
+  type ReplyIntent,
   type Timestamp,
 } from '@roi-dealer/domain';
 import { translated } from './errors.js';
@@ -56,6 +58,8 @@ export interface Conversation {
   readonly answeredAt?: Timestamp | undefined;
   /** The client of its last deal: `C-0001`. */
   readonly clientCode?: string | undefined;
+  /** A person approved the answer to it, and it has not left yet. */
+  readonly answerLeaves: boolean;
 }
 
 export interface OutcomeEntry {
@@ -91,6 +95,14 @@ export interface OutreachNumbers {
   readonly complaints: number;
 }
 
+/** What the companies answered: the model's reading of a letter, a person's mark, the mail itself. */
+export type AnswerKind = ReplyIntent | 'complaint' | 'auto_reply';
+
+export interface AnswerKindCount {
+  readonly kind: AnswerKind;
+  readonly companies: number;
+}
+
 export const OUTREACH_CUTS = ['niche', 'area', 'template', 'mailbox', 'seller'] as const;
 export type OutreachCut = (typeof OUTREACH_CUTS)[number];
 
@@ -114,13 +126,24 @@ export interface IntroResult {
   readonly moneyCents: number;
 }
 
+/** What people corrected in the letters, or in the answers, of one version of the instructions. */
 export interface EditStats {
-  /** Letters people changed or sent back to the writer. */
+  /** Absent for letters no AI wrote: the later letters of a chain, a person's own answers. */
+  readonly taskVersion?: number | undefined;
+  /** Letters people sent, changed or gave back to the writer. */
+  readonly handled: number;
+  /** Of them, changed or given back. */
   readonly changed: number;
-  /** Letters of the chains sent in the period. */
-  readonly sent: number;
-  /** The most frequent reason first. */
+  /** Letters corrected for each reason, the most frequent first. */
   readonly reasons: readonly { readonly reason: EditReason; readonly count: number }[];
+}
+
+/** Companies a first letter written by one version of the instructions reached. */
+export interface VersionResult {
+  readonly taskVersion: number;
+  /** Companies whose chain finished — none for a version that has just started — and answers. */
+  readonly finished: number;
+  readonly replied: number;
 }
 
 export interface OutreachResultQueries {
@@ -128,22 +151,32 @@ export interface OutreachResultQueries {
   conversations(search: ConversationSearch, limit: number, actor: Actor): Promise<Conversation[]>;
   /** Records what the company of a sent letter answered. */
   recordOutcome(entry: OutcomeEntry, actor: Actor, at: Timestamp): Promise<void>;
+  /** Whether a person has marked an answer of this company since then: they have seen it. */
+  markedSince(companyId: CompanyId, since: Timestamp, actor: Actor): Promise<boolean>;
   /** Records why a person changed a letter. */
   recordEdit(entry: EditEntry, actor: Actor, at: Timestamp): Promise<void>;
   numbers(period: ResultsPeriod, actor: Actor): Promise<OutreachNumbers>;
+  /** What companies answered in a period, by kind, the most frequent first (ADR-0031). */
+  answerKinds(period: ResultsPeriod, actor: Actor): Promise<AnswerKindCount[]>;
   /** Companies written to and their answers in every cut, the largest group of a cut first. */
   cuts(actor: Actor): Promise<OutreachCutRow[]>;
   /**
    * The two reasons to write among the companies whose site had no online booking when their letter
-   * was written (D-100). A chain finished when the company answered, or when its first letter is
-   * older than `finishedBefore`.
+   * was written (D-100). A chain finished when its first letter is older than `finishedBefore`.
    */
   bookingReasons(
     finishedBefore: Timestamp,
     actor: Actor,
   ): Promise<{ readonly booking: ReasonGroup; readonly usual: ReasonGroup }>;
   introResults(actor: Actor): Promise<IntroResult[]>;
-  editStats(period: ResultsPeriod, actor: Actor): Promise<EditStats>;
+  /** Corrections by version (D-117), the newest first; letters no AI wrote come last. */
+  editStats(kind: LetterKind, actor: Actor): Promise<EditStats[]>;
+  /**
+   * What each version of the writer's instructions brought: the version of the text that left
+   * counts, not of the first one (D-117). A chain finished as in `bookingReasons`: a new version is
+   * never compared by its early answers alone. The newest version first.
+   */
+  versionResults(finishedBefore: Timestamp, actor: Actor): Promise<VersionResult[]>;
 }
 
 type ConversationRow = {
@@ -162,12 +195,13 @@ type ConversationRow = {
   readonly intro_variant: IntroVariant | null;
   readonly answered_at: Date | null;
   readonly client_code: string | null;
+  readonly answer_leaves: boolean;
 };
 
 export function createOutreachResultQueries(executor: Executor): OutreachResultQueries {
   /** First letters that reached a company: one row per company, with its answers. */
   const reached = () => executor`
-    select l.company_id, l.template, l.offer_kind, l.intro_variant, l.seller_type, l.seller_id,
+    select l.id as letter_id, l.company_id, l.template, l.offer_kind, l.intro_variant, l.seller_type, l.seller_id,
       l.mailbox_id, l.sent_at, l.created_at, k.niche, k.area,
       (o.company_id is not null) as replied, coalesce(o.interested, false) as interested,
       coalesce(o.deals, 0) as deals
@@ -219,7 +253,7 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
                         or split_part(lower(c.email), '@', 2) = ${value})`
                     : executor`position(${value} in lower(c.business)) > 0`;
         const own =
-          actor.type === 'owner'
+          actor.type === 'owner' || actor.type === 'system'
             ? executor``
             : executor`and l.seller_type = ${actor.type} and l.seller_id = ${actor.id}`;
         const order =
@@ -229,7 +263,9 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         const rows = await executor<ConversationRow[]>`
           select k.id, k.code, k.status, k.version, k.niche, k.area, c.business,
             l.id as letter_id, l.step, l.sent_at, l.mailbox_id, l.offer_kind, l.intro_variant,
-            a.recorded_at as answered_at, d.code as client_code
+            a.recorded_at as answered_at, d.code as client_code,
+            exists (select 1 from outreach_letters x where x.company_id = k.id
+              and x.kind = 'answer' and x.status = 'approved') as answer_leaves
           from companies k
           join lateral (
             select * from outreach_letters x
@@ -265,6 +301,7 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
           ...(row.intro_variant === null ? {} : { introVariant: row.intro_variant }),
           ...(row.answered_at === null ? {} : { answeredAt: toTimestamp(row.answered_at) }),
           ...(row.client_code === null ? {} : { clientCode: row.client_code }),
+          answerLeaves: row.answer_leaves,
         }));
       }),
 
@@ -281,6 +318,17 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
           values (${letter.companyId}, ${entry.letterId}, ${entry.outcome},
             ${entry.clientId ?? null}, ${at}, ${actor.type}, ${actor.id})
         `;
+      }),
+
+    markedSince: (companyId, since, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.work');
+        const rows = await executor`
+          select 1 from outreach_outcomes
+          where company_id = ${companyId} and recorded_at >= ${since} and actor_type <> 'system'
+          limit 1
+        `;
+        return rows.length > 0;
       }),
 
     recordEdit: (entry, actor, at) =>
@@ -338,6 +386,36 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         };
       }),
 
+    answerKinds: (period, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.manage');
+        const rows = await executor<{ kind: AnswerKind; companies: number }[]>`
+          select x.kind, count(distinct x.company_id)::int as companies
+          from (
+            -- The last reading counts: another model may have understood the letter better.
+            select l.company_id, v.intent as kind
+            from outreach_letters l
+            join lateral (
+              select intent from outreach_variants
+              where letter_id = l.id and intent is not null order by id desc limit 1
+            ) v on true
+            where l.kind = 'answer' and l.created_at >= ${period.from}
+              and l.created_at < ${period.to}
+            union all
+            select company_id, outcome from outreach_outcomes
+            where outcome in ('not_interested', 'stop', 'complaint')
+              and recorded_at >= ${period.from} and recorded_at < ${period.to}
+            union all
+            select l.company_id, m.kind
+            from mailbox_messages m join outreach_letters l on l.id = m.letter_id
+            where m.kind = 'auto_reply' and m.received_at >= ${period.from}
+              and m.received_at < ${period.to}
+          ) x
+          group by x.kind order by companies desc, x.kind
+        `;
+        return rows.map(({ kind, companies }) => ({ kind, companies }));
+      }),
+
     cuts: (actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.manage');
@@ -375,15 +453,15 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         await authorize(executor, actor, 'outreach.manage');
         const rows = await executor<{ booking: boolean; finished: number; replied: number }[]>`
           select r.offer_kind = 'booking' as booking,
-            count(*) filter (where r.replied or r.sent_at < ${finishedBefore})::int as finished,
-            count(*) filter (where r.replied)::int as replied
+            count(*)::int as finished, count(*) filter (where r.replied)::int as replied
           from (${reached()}) r
           join lateral (
             select findings from company_checks h
             where h.company_id = r.company_id and h.checked_at <= r.created_at
             order by h.checked_at desc, h.id desc limit 1
           ) h on true
-          where r.offer_kind <> 'new_site' and h.findings @> '[{"code": "no_booking"}]'::jsonb
+          where r.sent_at < ${finishedBefore} and r.offer_kind <> 'new_site'
+            and h.findings @> '[{"code": "no_booking"}]'::jsonb
           group by 1
         `;
         const half = (booking: boolean): ReasonGroup => {
@@ -422,27 +500,59 @@ export function createOutreachResultQueries(executor: Executor): OutreachResultQ
         }));
       }),
 
-    editStats: (period, actor) =>
+    editStats: (kind, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.manage');
-        const changed = await executor<{ count: number }[]>`
-          select count(distinct letter_id)::int as count from outreach_edits
-          where recorded_at >= ${period.from} and recorded_at < ${period.to}
+        // The version of the text that left; of a letter given back — the last one written.
+        const letters = executor`
+          select l.id, l.sent_at is not null as sent,
+            exists (select from outreach_edits e where e.letter_id = l.id) as changed,
+            coalesce(
+              max(v.task_version) filter (where v.taken_at is not null), max(v.task_version)
+            ) as version
+          from outreach_letters l
+          left join outreach_variants v on v.letter_id = l.id and v.status = 'written'
+          where l.kind = ${kind}
+          group by l.id
         `;
-        const reasons = await executor<{ reason: EditReason; count: number }[]>`
-          select reason, count(*)::int as count from outreach_edits
-          where recorded_at >= ${period.from} and recorded_at < ${period.to}
-          group by reason order by 2 desc, 1
+        const versions = await executor<
+          { version: number | null; handled: number; changed: number }[]
+        >`
+          select w.version, count(*)::int as handled,
+            count(*) filter (where w.changed)::int as changed
+          from (${letters}) w where w.sent or w.changed
+          group by w.version order by w.version desc nulls last
         `;
-        const sent = await executor<{ count: number }[]>`
-          select count(*)::int as count from outreach_letters
-          where kind = 'chain' and sent_at >= ${period.from} and sent_at < ${period.to}
+        const reasons = await executor<
+          { version: number | null; reason: EditReason; count: number }[]
+        >`
+          select w.version, e.reason, count(distinct e.letter_id)::int as count
+          from (${letters}) w join outreach_edits e on e.letter_id = w.id
+          group by w.version, e.reason order by 3 desc, 2
         `;
-        return {
-          changed: changed[0]?.count ?? 0,
-          sent: sent[0]?.count ?? 0,
-          reasons: reasons.map((row) => ({ ...row })),
-        };
+        return versions.map(({ version, handled, changed }) => ({
+          ...(version === null ? {} : { taskVersion: version }),
+          handled,
+          changed,
+          reasons: reasons
+            .filter((row) => row.version === version)
+            .map(({ reason, count }) => ({ reason, count })),
+        }));
+      }),
+
+    versionResults: (finishedBefore, actor) =>
+      translated(async () => {
+        await authorize(executor, actor, 'outreach.manage');
+        const rows = await executor<{ version: number; finished: number; replied: number }[]>`
+          select v.task_version as version,
+            count(*) filter (where r.sent_at < ${finishedBefore})::int as finished,
+            count(*) filter (where r.replied and r.sent_at < ${finishedBefore})::int as replied
+          from (${reached()}) r
+          join outreach_variants v on v.letter_id = r.letter_id and v.taken_at is not null
+          where v.task_version is not null
+          group by v.task_version order by v.task_version desc
+        `;
+        return rows.map(({ version, ...row }) => ({ taskVersion: version, ...row }));
       }),
   };
 }

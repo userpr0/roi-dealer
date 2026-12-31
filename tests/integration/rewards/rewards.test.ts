@@ -84,7 +84,7 @@ async function press(data: string, callbackQueryId = `q-${String((update += 1))}
 }
 
 const buttons = (message: Message | undefined) =>
-  (message?.keyboard ?? []).flat().map((item) => item.callback_data);
+  (message?.keyboard ?? []).flat().flatMap((item) => item.callback_data ?? []);
 
 /** Answers the confirmation of a typed command with its first button. */
 async function confirm(replies: Message[]): Promise<Message> {

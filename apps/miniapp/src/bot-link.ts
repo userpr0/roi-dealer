@@ -5,6 +5,7 @@
 
 /** The same list as `START_LINKS` of the bot: a test keeps them equal. They change nothing. */
 export const BOT_COMMANDS = [
+  'day',
   'todo',
   'decisions',
   'queue',

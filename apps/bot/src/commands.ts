@@ -6,6 +6,7 @@ const HELP: readonly (readonly [title: string, commands: readonly string[]])[] =
   [
     '📌 Каждый день',
     [
+      '/day — мой день: что сделать сейчас, цель недели и месяца',
       '/todo — ваши открытые дела',
       '/decisions — решения, которые ждут вас',
       '/queue — следующее письмо: проверить и отправить',
@@ -106,6 +107,7 @@ const HELP: readonly (readonly [title: string, commands: readonly string[]])[] =
  * whatever changes something still asks for its own confirmation on a button.
  */
 export const START_LINKS: readonly string[] = [
+  'day',
   'todo',
   'decisions',
   'queue',

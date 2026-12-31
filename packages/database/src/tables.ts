@@ -1113,6 +1113,8 @@ export const outreachMailboxesTable: TableSpec<OutreachMailbox> = {
     ...actorColumns('seller', mailbox.seller),
     status: mailbox.status,
     pause_reason: mailbox.pauseReason ?? null,
+    resumed_at: mailbox.resumedAt ?? null,
+    connected_at: mailbox.connectedAt ?? null,
     ...mutableMetaColumns(mailbox),
   }),
   fromRow: (row) =>
@@ -1122,6 +1124,8 @@ export const outreachMailboxesTable: TableSpec<OutreachMailbox> = {
       seller: actor(row['seller_type'], row['seller_id']),
       status: row['status'],
       pauseReason: row['pause_reason'],
+      resumedAt: instant(row['resumed_at']),
+      connectedAt: instant(row['connected_at']),
       ...readMutableMeta(row),
     }),
 };

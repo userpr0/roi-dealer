@@ -1,7 +1,7 @@
 import { toTimestamp } from '@roi-dealer/domain';
 import type { EventStore } from '@roi-dealer/database';
 import type { StoredEvent } from '@roi-dealer/events';
-import { callbackButton, type InlineKeyboard } from '@roi-dealer/telegram';
+import { callbackButton, MAX_MESSAGE_LENGTH, type InlineKeyboard } from '@roi-dealer/telegram';
 import { eventRuns, runLine } from './texts.js';
 
 const HOUR_MS = 3_600_000;
@@ -20,8 +20,6 @@ export function isPeriod(value: string): value is Period {
 
 /** At most this many lines in one reply. */
 export const MAX_LINES = 30;
-/** Telegram's limit for one message. */
-const MAX_MESSAGE_LENGTH = 4_096;
 /** Events read per period at most; a longer period is reported as partial. */
 const MAX_SCANNED = 10_000;
 const PAGE_SIZE = 1_000;

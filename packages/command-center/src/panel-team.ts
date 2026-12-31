@@ -1,5 +1,6 @@
 import type { Database, WorkMailbox } from '@roi-dealer/database';
 import {
+  addDays,
   answerSpeed,
   formatUsd,
   isBusinessDay,
@@ -48,7 +49,8 @@ import {
   type WorkStep,
 } from '@roi-dealer/domain';
 import { chainsFinishedBefore } from '@roi-dealer/outreach';
-import { waitText } from './outreach-outcomes.js';
+import { actorKey } from './confirmations.js';
+import { waitText } from './outreach-marks.js';
 import { sharePercent } from './outreach-report.js';
 import { shorten } from './texts.js';
 
@@ -332,12 +334,30 @@ function rangeOf(
 
 /** What one person did, with their own plan: a group's plan is the sum of its people's. */
 interface Work {
-  readonly person: Person;
   readonly days: readonly WorkDay[];
   readonly waits: readonly AnswerWait[];
   readonly mailboxes: readonly WorkMailbox[];
   readonly shares: { readonly own: ReplyShare; readonly others: ReplyShare };
   readonly plan: (day: CalendarDay) => number;
+}
+
+/** What a person did from `from` to today, and how long clients waited since `waitsFrom`. */
+async function workOf(
+  { workStats }: Pick<Database, 'workStats'>,
+  person: Actor,
+  { from, now, waitsFrom }: { from: CalendarDay; now: Timestamp; waitsFrom: CalendarDay },
+  reader: Actor,
+): Promise<Work> {
+  const today = lettersDay(now);
+  const [days, waits, mailboxes, queue, shares] = await Promise.all([
+    workStats.days(person, { from, to: today }, reader),
+    workStats.waits(person, { from: waitsFrom, to: today }, now, reader),
+    workStats.mailboxes(person, reader),
+    workStats.queue(person, reader),
+    workStats.replyShares(person, chainsFinishedBefore(now), reader),
+  ]);
+  const plan = (day: CalendarDay): number => plannedLetters(day, today, mailboxes, queue);
+  return { days, waits, mailboxes, shares, plan };
 }
 
 const addShares = (left: ReplyShare, right: ReplyShare): ReplyShare => ({
@@ -429,11 +449,10 @@ export async function panelCard(
   if (first === undefined) return undefined;
   const now = toTimestamp(new Date(nowMs));
   const today = lettersDay(now);
-  const { workStats } = database;
 
   const starts = await Promise.all(
     chosen.map(async (person) =>
-      earliest(person.joinedOn, await workStats.startedOn(person.actor, owner)),
+      earliest(person.joinedOn, await database.workStats.startedOn(person.actor, owner)),
     ),
   );
   const startedOn = earliest(...starts);
@@ -443,20 +462,12 @@ export async function panelCard(
   const from =
     earliest(range.from, before?.from, stepStart(today, 'week'), stepStart(today, 'month')) ??
     range.from;
-  const finishedBefore = chainsFinishedBefore(now);
-  const work: Work[] = await Promise.all(
-    chosen.map(async (person) => {
-      const { actor } = person;
-      const [days, waits, mailboxes, queue, shares] = await Promise.all([
-        workStats.days(actor, { from, to: today }, owner),
-        workStats.waits(actor, { from: earliest(from, startedOn) ?? from, to: today }, now, owner),
-        workStats.mailboxes(actor, owner),
-        workStats.queue(actor, owner),
-        workStats.replyShares(actor, finishedBefore, owner),
-      ]);
-      const plan = (day: CalendarDay): number => plannedLetters(day, today, mailboxes, queue);
-      return { person, days, waits, mailboxes, shares, plan };
-    }),
+  const waitsFrom = earliest(from, startedOn) ?? from;
+  const work = await Promise.all(
+    chosen.map(async (person) => ({
+      person,
+      ...(await workOf(database, person.actor, { from, now, waitsFrom }, owner)),
+    })),
   );
 
   const { days, ...facts } = factsOf(work, range, today);
@@ -558,4 +569,37 @@ export async function panelCard(
       })),
     ),
   };
+}
+
+/** What is weakest now, by the rules of the card. */
+export interface WeekFocus {
+  readonly title: string;
+  /** The number itself. */
+  readonly text: string;
+  readonly advice: string;
+}
+
+/**
+ * The weakest number of the last seven finished days of everyone who writes letters, for the
+ * weekly improvement (D-117); none when nothing is below «хорошо» or there is too little to judge.
+ */
+export async function weekFocus(
+  database: Database,
+  nowMs: number,
+  reader: Actor,
+): Promise<WeekFocus | undefined> {
+  const now = toTimestamp(new Date(nowMs));
+  const today = lettersDay(now);
+  const range = { from: addDays(today, -7), to: addDays(today, -1) };
+  const mailboxes = await database.repositories.outreachMailboxes.listAll();
+  const sellers = new Map(mailboxes.map(({ seller }) => [actorKey(seller), seller]));
+  const work = await Promise.all(
+    [...sellers.values()].map((seller) =>
+      workOf(database, seller, { from: range.from, now, waitsFrom: range.from }, reader),
+    ),
+  );
+  const facts = factsOf(work, range, today);
+  const key = workFocus(workScores(facts));
+  if (key === undefined) return undefined;
+  return { title: SCORE_TITLES[key], text: scoreText(key, facts).text, advice: FOCUS_TEXTS[key] };
 }

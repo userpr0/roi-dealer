@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatKyivDate,
   formatKyivDateTime,
+  formatKyivTime,
   kyivDate,
   kyivInstant,
   kyivTimeToday,
@@ -34,6 +35,12 @@ describe('Kyiv time (D-009)', () => {
 
   it('gives today’s time even when it has passed', () => {
     expect(iso(kyivTimeToday(ms('2026-09-25T20:00:00.000Z'), 10))).toBe('2026-09-25T07:00:00.000Z');
+  });
+
+  it('writes the hour as people say it', () => {
+    expect(formatKyivTime(ms('2027-01-05T13:05:00.000Z'))).toBe('15:05');
+    expect(formatKyivTime(ms('2027-07-05T12:00:00.000Z'))).toBe('15:00');
+    expect(formatKyivTime(ms('2027-01-04T22:07:00.000Z'))).toBe('00:07');
   });
 
   it('uses the Kyiv calendar day near midnight', () => {

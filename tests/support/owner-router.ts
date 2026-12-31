@@ -5,6 +5,7 @@ import {
   type InlineKeyboard,
   type PhotoHandlerDefinition,
   type TelegramPhotoSize,
+  type TextHandlerDefinition,
 } from '@roi-dealer/telegram';
 import type { Logger } from '@roi-dealer/observability';
 
@@ -37,6 +38,8 @@ export function ownerRouter(options: {
   readonly callbacks?: readonly CallbackHandlerDefinition[];
   /** The owner's photos (phase 36). */
   readonly photo?: PhotoHandlerDefinition | undefined;
+  /** Texts the bot asked for (step 2b-3c). */
+  readonly text?: TextHandlerDefinition | undefined;
 }) {
   const messages: RoutedMessage[] = [];
   /** Files the owner's photos point to, by file id. */
@@ -63,6 +66,7 @@ export function ownerRouter(options: {
       },
     },
     photo: options.photo,
+    text: options.text,
     logger: options.logger,
     unknownCommandReply: 'unknown command',
     failureReply: 'handler failed',
@@ -106,6 +110,23 @@ export function ownerRouter(options: {
     last: (): RoutedMessage | undefined => messages.at(-1),
     /** `callback_data` of the buttons of a message (default: the last one). */
     buttons: (message: RoutedMessage | undefined = messages.at(-1)): string[] =>
-      (message?.keyboard ?? []).flat().map((button) => button.callback_data),
+      (message?.keyboard ?? []).flat().flatMap((button) => button.callback_data ?? []),
+    /** The button with this label (default: of the last message). */
+    button: (label: string, message: RoutedMessage | undefined = messages.at(-1)): string => {
+      const found = (message?.keyboard ?? [])
+        .flat()
+        .find((button) => button.callback_data !== undefined && button.text.includes(label));
+      if (found?.callback_data === undefined) {
+        const labels = (message?.keyboard ?? []).flat().map((button) => button.text);
+        throw new Error(`no button «${label}» among: ${labels.join(' | ')}`);
+      }
+      return found.callback_data;
+    },
+    /** What the copy buttons of a message put on the clipboard. */
+    copied: (message: RoutedMessage | undefined = messages.at(-1)): string[] =>
+      (message?.keyboard ?? []).flat().flatMap((button) => button.copy_text?.text ?? []),
+    /** The pages the link buttons of a message open. */
+    links: (message: RoutedMessage | undefined = messages.at(-1)): string[] =>
+      (message?.keyboard ?? []).flat().flatMap((button) => button.url ?? []),
   };
 }

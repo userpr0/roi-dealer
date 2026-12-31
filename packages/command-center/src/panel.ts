@@ -10,9 +10,10 @@ import {
   type Actor,
   type CalendarDay,
   type CompanyStatus,
+  type Timestamp,
 } from '@roi-dealer/domain';
 import type { CycleCounts, Database, OutreachNumbers } from '@roi-dealer/database';
-import { monthReport } from '@roi-dealer/economics';
+import { monthReport, type EconomicsReport } from '@roi-dealer/economics';
 import { verifyInitData, type InitDataRejection } from '@roi-dealer/telegram';
 import { decidableRequests } from './approvals.js';
 import { COST_LABELS } from './economics.js';
@@ -24,7 +25,7 @@ import {
 } from './experiments.js';
 import { loadAutomationControl } from './kill-switch.js';
 import { reviewCount } from './opportunity-cards.js';
-import { waitText } from './outreach-outcomes.js';
+import { waitText } from './outreach-marks.js';
 import {
   alarmName,
   bookingLines,
@@ -276,6 +277,20 @@ function lettersPage(report: OutreachReport, drafts: number): PanelLetters {
   };
 }
 
+/** Net profit a day this month against the goal of the stage (D-069). */
+export function stageGoal(month: EconomicsReport, at: Timestamp): PanelSnapshot['goal'] {
+  const netCents =
+    month.revenue.payments.amountCents - month.refunds.amountCents - month.totalCosts.amountCents;
+  const days = Number(at.slice(8, 10));
+  return {
+    stage: STAGE_GOAL.stage,
+    perDayCents: Math.round(netCents / days),
+    targetPerDayCents: STAGE_GOAL.perDay.amountCents,
+    netCents,
+    days,
+  };
+}
+
 /** The panel for the Mini App, read-only, from the database. */
 export async function panelSnapshot(
   database: Database,
@@ -305,19 +320,10 @@ export async function panelSnapshot(
       database.stats.decisionLatencyDays(period),
       database.stats.newKnowledge(period),
     ]);
-  const netCents =
-    month.revenue.payments.amountCents - month.refunds.amountCents - month.totalCosts.amountCents;
-  const days = Number(at.slice(8, 10));
   const limited = new Set(month.budgets.map((line) => line.category));
   return {
     generatedAt: at,
-    goal: {
-      stage: STAGE_GOAL.stage,
-      perDayCents: Math.round(netCents / days),
-      targetPerDayCents: STAGE_GOAL.perDay.amountCents,
-      netCents,
-      days,
-    },
+    goal: stageGoal(month, at),
     letters: lettersPage(report, drafts),
     team,
     system,

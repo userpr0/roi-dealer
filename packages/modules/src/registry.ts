@@ -153,6 +153,14 @@ export const MODULES: readonly ModulePassport[] = [
     // 2: answers «Спросить другую AI» with another model (D-109).
     version: 2,
   },
+  agent('reply-writer', 'Черновики ответов клиентам', [
+    'outreach_letters',
+    'outreach_client_texts',
+    'outreach_letter_texts',
+    'outreach_variants',
+    'draft-reply',
+    'review-reply',
+  ]),
   source('hacker-news', 'Hacker News'),
   source('lemmy-world', 'Lemmy'),
   pulse('uk-bank-holidays', 'Праздники UK'),
@@ -179,6 +187,16 @@ export const MODULES: readonly ModulePassport[] = [
     uses: ['companies', 'company_checks', 'company_contacts', 'сайты компаний', 'describe-site'],
     dependsOn: ['service:worker'],
   },
+  {
+    key: robotModuleKey('mailbox'),
+    name: 'Ящики писем: отправка одобренного и чтение ответов',
+    kind: 'robot',
+    version: 1,
+    switchable: true,
+    spends: false,
+    uses: ['outreach_mailboxes', 'outreach_letters', 'mailbox_messages', 'Gmail API'],
+    dependsOn: ['service:worker', 'service:api'],
+  },
   loop(
     'ai-maintenance',
     'Обслуживание AI: эталоны и проверка моделей',
@@ -201,6 +219,7 @@ export const MODULES: readonly ModulePassport[] = [
     ['service:bot'],
   ),
   loop('letter-answers', 'Ответы «Спросить другую AI»', ['outreach_variants'], ['service:bot']),
+  loop('mailbox-news', 'Новости почты писем', ['mailbox_news'], ['service:bot']),
   loop('watchdog', 'Сторож служб', ['service_heartbeats', 'service_incidents'], ['service:bot']),
 ];
 

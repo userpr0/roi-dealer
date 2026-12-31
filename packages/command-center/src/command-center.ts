@@ -8,6 +8,7 @@ import type {
   CommandContext,
   InlineKeyboard,
   PhotoHandlerDefinition,
+  TextHandlerDefinition,
 } from '@roi-dealer/telegram';
 import type { Permission } from '@roi-dealer/policies';
 import { systemResolveMx, type ResolveMx } from '@roi-dealer/outreach';
@@ -24,6 +25,8 @@ import {
   handleApprovalButton,
   sendDecisionCards,
 } from './approvals.js';
+import { createDayFlow } from './day.js';
+import { DAY_PREFIX } from './day-button.js';
 import { buildDigest, createDigestScheduler, sendDailyDigest } from './digest.js';
 import {
   callbackPrefix,
@@ -60,12 +63,17 @@ import { COST_PREFIX, createCostFlow, economicsReply } from './economics.js';
 import { createIncomeFlow, INCOME_PREFIX } from './income.js';
 import { CLIENTS_PREFIX, createClientsFlow } from './clients.js';
 import { COMPANIES_PREFIX, createCompaniesFlow } from './companies.js';
-import { createOutreachOutcomesFlow, OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
+import { OUTREACH_OUTCOMES_PREFIX } from './outreach-marks.js';
+import { createOutreachOutcomesFlow } from './outreach-outcomes.js';
 import {
   createOutreachQueueFlow,
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,
 } from './outreach-queue.js';
+import { createOutreachMailboxesFlow, MAILBOXES_PREFIX } from './outreach-mailboxes.js';
+import { createMailboxNews } from './mailbox-news.js';
+import { createOutreachRepliesFlow, OUTREACH_REPLIES_PREFIX } from './outreach-replies.js';
+import { createReplyReminders } from './reply-reminders.js';
 import { outreachText } from './outreach-report.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
@@ -90,6 +98,7 @@ import {
 import { handleMediaButton, MEDIA_PREFIX } from './media.js';
 import { CHECKOUT_PREFIX, createCheckoutFlow } from './payments.js';
 import { CONTRIBUTION_PREFIX, createRewardFlow, REWARD_PREFIX } from './rewards.js';
+import { weeklyImprovement } from './improvement.js';
 import { isReviewDay, sendWeeklyReview, statsText, weeklyReviewText } from './stats.js';
 import { createKillSwitchFlow, KILL_SWITCH_PREFIX, killSwitchStatus } from './kill-switch.js';
 import { NO_DATABASE_TEXT } from './texts.js';
@@ -133,7 +142,7 @@ export interface CommandCenterOptions {
 
 export interface CommandCenter {
   /**
-   * /decisions, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
+   * /day, /decisions, /todo, /stop, /resume, /journal, /history, /digest, /access, /pains, /opportunities,
    * /search, /ask, /note, /hypotheses, /experiments, /funnel, /economics, /cost, /income, /client, /clients, /work, /portfolio,
    * /stats, /review, /agents, /sources, /companies, /queue, /edit, /reply, /deal, /outreach,
    * /mailbox, /signature
@@ -142,6 +151,8 @@ export interface CommandCenter {
   readonly callbacks: readonly CallbackHandlerDefinition[];
   /** Photos of own objects the owner sends (phase 36); absent without a database. */
   readonly photo?: PhotoHandlerDefinition | undefined;
+  /** Letters of clients the owner pastes (step 2b-3c); absent without a database. */
+  readonly text?: TextHandlerDefinition | undefined;
   /**
    * Lines for /status: the kill switch, or that the database is not connected.
    * With the request, the view is recorded in the access log.
@@ -153,8 +164,8 @@ export interface CommandCenter {
   startDigest(): void;
   stopDigest(): Promise<void>;
   /**
-   * Sends the cards of opportunities under review and the answers of «Спросить другую AI» as they
-   * arrive (no-op without a database).
+   * Sends the cards of opportunities under review, the drafts and answers of AI, the news of the
+   * connected mailboxes and the reminders of clients who wait (no-op without a database).
    */
   startCards(): void;
   stopCards(): Promise<void>;
@@ -172,6 +183,7 @@ export function ownerActor(telegramUserId: number): Actor {
 }
 
 const DESCRIPTIONS = {
+  day: 'Мой день: что сделать сейчас, цель недели и месяца',
   decisions: 'Решения, которые ждут вас',
   todo: 'Ваши открытые дела: что сделано, что ждёт',
   stop: 'Стоп-кран: остановить автоматизации',
@@ -224,7 +236,7 @@ const DESCRIPTIONS = {
   reply: 'Компания ответила: отметить ответ, отказ, сделку',
   deal: 'Сделка с компанией: клиент, работа, цена по прайсу',
   outreach: 'Письма в цифрах: ответы, сделки, ящики, разрезы',
-  mailbox: 'Ящики для писем: место на сегодня, добавить, пауза',
+  mailbox: 'Ящики для писем: место на сегодня, подключить, пауза',
   signature: 'Подпись писем: имя, должность, адрес, сайт',
 } as const;
 
@@ -243,6 +255,7 @@ function withoutDatabase(): Pick<
       handler: reply,
     })),
     callbacks: [
+      DAY_PREFIX,
       APPROVAL_PREFIX,
       OPPORTUNITY_PREFIX,
       HYPOTHESIS_PREFIX,
@@ -266,8 +279,10 @@ function withoutDatabase(): Pick<
       FORGET_PREFIX,
       CHECKOUT_PREFIX,
       COMPANIES_PREFIX,
+      MAILBOXES_PREFIX,
       OUTREACH_QUEUE_PREFIX,
       OUTREACH_OUTCOMES_PREFIX,
+      OUTREACH_REPLIES_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -330,7 +345,14 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     seller: ownerActor,
     resolveMx: options.resolveMx ?? systemResolveMx(),
   });
-  const letterOutcomes = createOutreachOutcomesFlow({ database, now, seller: ownerActor });
+  const mailboxFlow = createOutreachMailboxesFlow({ database, now, seller: ownerActor });
+  const letterReplies = createOutreachRepliesFlow({ database, now, seller: ownerActor });
+  const letterOutcomes = createOutreachOutcomesFlow({
+    database,
+    now,
+    seller: ownerActor,
+    replies: letterReplies,
+  });
   const todo = createTodoFlow({
     database,
     now,
@@ -338,6 +360,36 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     probes: options.todoProbes ?? OFFLINE_TODO_PROBES,
   });
   const audit = createAccessAudit({ database, logger, now, owner: ownerActor });
+
+  /** Everything that waits for the owner's decision, each on its own card. */
+  const sendDecisions = async (
+    reply: (text: string, keyboard?: InlineKeyboard) => Promise<void>,
+  ): Promise<void> => {
+    const queue = await reviewQueue(database.repositories);
+    const requests = await decidableRequests(database.repositories, now());
+    if (queue.length === 0 || requests.length > 0) await sendDecisionCards(deps, reply);
+    if (queue.length === 0) return;
+    await reply(
+      `⚖️ Возможностей на решение: ${String(queue.length)}` +
+        (queue.length > MAX_OPPORTUNITY_CARDS
+          ? ` · показаны ${String(MAX_OPPORTUNITY_CARDS)}, старые — первыми`
+          : ''),
+    );
+    await sendOpportunityCards(deps, queue, reply);
+  };
+
+  const myDay = createDayFlow({
+    database,
+    now,
+    person: ownerActor,
+    cards: {
+      client: letterOutcomes.waitingCard,
+      letter: letterQueue.nextLetter,
+      works: clientFlow.openWorks,
+      decisions: sendDecisions,
+    },
+    todo: todo.lines,
+  });
 
   /** The digest's line of the owner's open items (D-098); a failed check never stops the digest. */
   async function todoLine(): Promise<string | undefined> {
@@ -405,14 +457,12 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     send: async (date) => {
       // D-014 п.12: on Monday the weekly review replaces the daily digest.
       const outcome = isReviewDay(date)
-        ? await sendWeeklyReview(
-            database,
-            date,
-            nowMs(),
-            options.deliverDigest,
-            options.deliverCard,
-            await todoLine(),
-          )
+        ? await sendWeeklyReview(database, date, nowMs(), {
+            deliver: options.deliverDigest,
+            deliverCard: options.deliverCard,
+            logger,
+            todo: await todoLine(),
+          })
         : await sendDailyDigest(database, date, nowMs(), options.deliverDigest, await todoLine());
       logger.info('daily digest', { date, outcome, correlation_id: `digest-${date}` });
     },
@@ -439,7 +489,33 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           logger,
           letterCard: letterQueue.letterCard,
           openButton: openLetterButton,
+          answerMessages: letterReplies.answerMessages,
           deliver: deliverCard,
+          now: nowMs,
+        });
+  // What the worker did with the connected mailboxes (step 2b-4).
+  const news =
+    deliverCard === undefined
+      ? undefined
+      : createMailboxNews({
+          database,
+          logger,
+          letterArrived: letterReplies.letterArrived,
+          afterAnswer: letterOutcomes.afterAnswer,
+          deliver: deliverCard,
+          now: nowMs,
+        });
+  // Clients who wait, and a look into the mailbox (step 2b-3c).
+  const reminders =
+    deliverCard === undefined
+      ? undefined
+      : createReplyReminders({
+          database,
+          logger,
+          deliver: deliverCard,
+          offer: async (companyId, seller) =>
+            (await letterReplies.offer({ companyId, status: 'replied' }, seller)).buttons,
+          morning: myDay.lettersMorning,
           now: nowMs,
         });
   const setup = { publicApiUrl: options.publicApiUrl !== undefined, hosting: options.hosting };
@@ -467,25 +543,17 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         }
       },
     },
+    text: {
+      handler: async (context) => {
+        if (!(await audit.allow(context.userId, context.updateId, 'outreach.work'))) return false;
+        return letterReplies.text(context);
+      },
+    },
     commands: [
-      command('decisions', 'decisions.read', async (context) => {
-        const reply = (text: string, keyboard?: InlineKeyboard) => context.reply(text, keyboard);
-        const queue = await reviewQueue(database.repositories);
-        if (queue.length === 0) {
-          await sendDecisionCards(deps, reply);
-          return;
-        }
-        if ((await decidableRequests(database.repositories, now())).length > 0) {
-          await sendDecisionCards(deps, reply);
-        }
-        await reply(
-          `⚖️ Возможностей на решение: ${String(queue.length)}` +
-            (queue.length > MAX_OPPORTUNITY_CARDS
-              ? ` · показаны ${String(MAX_OPPORTUNITY_CARDS)}, старые — первыми`
-              : ''),
-        );
-        await sendOpportunityCards(deps, queue, reply);
-      }),
+      command('day', 'outreach.work', myDay.day),
+      command('decisions', 'decisions.read', (context) =>
+        sendDecisions((text, keyboard) => context.reply(text, keyboard)),
+      ),
       command('todo', 'todo.manage', todo.todo),
       command('stop', 'system.control', killSwitch.stop),
       command('resume', 'system.control', killSwitch.resume),
@@ -538,9 +606,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('stats', 'history.read', async (context) =>
         context.reply(await statsText(database, nowMs())),
       ),
-      command('review', 'history.read', async (context) =>
-        context.reply(await weeklyReviewText(database, nowMs())),
-      ),
+      command('review', 'history.read', async (context) => {
+        await context.reply(await weeklyReviewText(database, nowMs()));
+        const improvement = await weeklyImprovement(database, nowMs());
+        if (improvement !== undefined) await context.reply(improvement);
+      }),
       command('agents', 'status.read', async (context) =>
         context.reply(await agentsText(database, nowMs())),
       ),
@@ -582,10 +652,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       command('outreach', 'outreach.manage', async (context) =>
         context.reply(await outreachText(database, ownerActor(context.userId), nowMs())),
       ),
-      command('mailbox', 'outreach.work', letterQueue.mailbox),
+      command('mailbox', 'outreach.work', mailboxFlow.mailbox),
       command('signature', 'outreach.work', letterQueue.signature),
     ],
     callbacks: [
+      button(DAY_PREFIX, 'outreach.work', myDay.handleButton),
       button(APPROVAL_PREFIX, 'approval.update', (context) => handleApprovalButton(deps, context)),
       button(OPPORTUNITY_PREFIX, 'decision.record', (context) =>
         handleOpportunityButton(deps, context),
@@ -619,8 +690,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(FORGET_PREFIX, 'lead.manage', forget.handleButton),
       button(CHECKOUT_PREFIX, 'experiment.write', checkouts.handleButton),
       button(COMPANIES_PREFIX, 'company.contacts', companyFlow.handleButton),
+      button(MAILBOXES_PREFIX, 'outreach.work', mailboxFlow.handleButton),
       button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
       button(OUTREACH_OUTCOMES_PREFIX, 'outreach.work', letterOutcomes.handleButton),
+      button(OUTREACH_REPLIES_PREFIX, 'outreach.work', letterReplies.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),
@@ -644,9 +717,11 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     startCards: () => {
       cards?.start();
       answers?.start();
+      news?.start();
+      reminders?.start();
     },
     stopCards: async () => {
-      await Promise.all([cards?.stop(), answers?.stop()]);
+      await Promise.all([cards?.stop(), answers?.stop(), news?.stop(), reminders?.stop()]);
     },
     startWatchdog: () => watchdog?.start(),
     stopWatchdog: () => watchdog?.stop() ?? Promise.resolve(),

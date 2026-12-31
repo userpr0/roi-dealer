@@ -2,11 +2,11 @@
 
 ```text
 Current Phase: 44 — Outreach (letters to US local businesses), part 2b; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b and the gift letter PASS (merged, PR 57); panel stage 1 and «Спросить другую AI» for letters PASS (PR 58, waits for «влей 58»)
-Next: 2b-3c (draft answer, reminders, «Мой день») by 2027-01-11; 3a (AI site review) by 01-15; 2b-4 (Gmail API) by 01-18; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
-Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-3b (PASS) — reports in docs/phases/
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (PR 59, waits for «влей 59»; 2b-4 works after the owner's Google Cloud project)
+Next: 3a (AI site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
+Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-4 (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
-Approval mode: D-020 (phases in the order of ROADMAP.md), D-100…D-118 (launch, letters, panel, departments); every merge — the owner's «влей N»
+Approval mode: D-020 (phases in the order of ROADMAP.md), D-100…D-119 (launch, letters, panel, departments); every merge — the owner's «влей N»
 Playbook: v1.1
 Updated: 2026-12-30
 ```
@@ -113,13 +113,17 @@ Updated: 2026-12-30
 
 **2026-12-30: «Спросить другую AI» у писем — PASS** ([отчёт](phases/44_outreach.report.md), D-109): карточка письма называет модель и версию инструкции; по кнопке пишет другая модель, подпись — «Было → стало», любой вариант можно вернуть. Проверки те же, не больше трёх ответов на письмо. Миграция `0042`. Тесты: 1423 проходят. Следующие места кнопки — [по датам](phases/45_ai_chat.md#спросить-другую-ai-d-109).
 
+**2026-12-30: PR 58 влит** («влей 58»): новый пульт, промпт-отдел и «Спросить другую AI» у писем. Проверки главной ветки зелёные, «Пульт» опубликован; миграцию `0042` применяет `worker` при выкладке.
+
+**2026-12-30: фаза 44, шаг 2b-3c — PASS** ([отчёт](phases/44_outreach.report.md), D-086, D-104, D-117): владелец вставляет письмо клиента в бот — черновик ответа собирается из 23 готовых строк с ценами из кода, его проверяют код и модель другого провайдера, у ответа есть «Спросить другую AI»; напоминания через 60 и 120 минут; `/day` — «Мой день» с кнопкой «Следующее дело»; по понедельникам — «Что улучшить». Миграция `0043`, новый доступ «Черновики ответов клиентам». Исправлен счёт ответов: цепочка закончена только через 14 дней после первого письма. Тесты: 1513 проходят. В рабочий бот попадёт после «влей 59»; тогда worker проведёт экзамен двух новых задач на настоящих моделях.
+
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 
 ## Implemented
 
 - pnpm monorepo (`apps/*`, `packages/*`), воспроизводимая установка (`pnpm install --frozen-lockfile`).
 - TypeScript 6.0 strict + project references (`tsc -b`), ESLint 10 (type-aware, `no-console`), Prettier.
-- Vitest: 159 test files, 1423 tests; integration-тесты работают с настоящим PostgreSQL 18.
+- Vitest: 168 test files, 1516 tests; integration-тесты работают с настоящим PostgreSQL 18.
 - Config validation (Zod), structured JSON logging с редактированием секретов, correlation id, health registry, graceful shutdown.
 - `GET /health` → `{"status":"ok","service":"api"}`; при заданном `DATABASE_URL` — ещё проверка `database` (недоступна → HTTP 503); `GET /api/panel` — данные Mini App владельцу по подписи Telegram (PHASE 13).
 - Docker Compose: PostgreSQL 18 (healthcheck, volume, loopback-only, UTC).

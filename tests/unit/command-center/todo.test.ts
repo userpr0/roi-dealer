@@ -43,6 +43,8 @@ interface World {
   readonly active: readonly string[];
   readonly signature: boolean;
   readonly mailboxes: number;
+  /** Mailboxes the system sends from and reads (ADR-0031). */
+  readonly connected: number;
   /** Lookups that fail as if DNS or the network were down. */
   readonly broken?: readonly string[];
 }
@@ -55,6 +57,7 @@ const NOTHING: World = {
   active: [],
   signature: false,
   mailboxes: 0,
+  connected: 0,
 };
 
 const EVERYTHING: World = {
@@ -69,10 +72,11 @@ const EVERYTHING: World = {
     ...SITE_PAGES.map((page) => [page.url, 200] as const),
     [REPOSITORY_PAGE, 404] as const,
   ]),
-  worker: { ai: ['anthropic'], ai_free: true, site_robot: true },
+  worker: { ai: ['anthropic'], ai_free: true, site_robot: true, mailboxes: true },
   active: [SITE_ROBOT.id, OUTREACH_WRITER_ACTOR.id],
   signature: true,
   mailboxes: 1,
+  connected: 1,
 };
 
 function fail(name: string, world: World): void {
@@ -130,7 +134,11 @@ function database(world: World): Pick<Database, 'services' | 'repositories' | 't
     },
     todo: {
       ownerSetup: () =>
-        Promise.resolve({ signature: world.signature, activeMailboxes: world.mailboxes }),
+        Promise.resolve({
+          signature: world.signature,
+          activeMailboxes: world.mailboxes,
+          connectedMailboxes: world.connected,
+        }),
     },
   } as unknown as Pick<Database, 'services' | 'repositories' | 'todo'>;
 }
@@ -322,12 +330,12 @@ describe('the list of /todo (D-098)', () => {
       marks,
     );
     const open = lines.filter((line) => line.state !== 'done');
-    expect(open.map((line) => line.item.key)).toEqual(['site', 'google-cloud', 'repo-private']);
+    expect(open.map((line) => line.item.key)).toEqual(['site', 'repo-private']);
     expect(todoDigestLine(lines)).toBe(
-      '📌 Ваши дела: открыто 3 · сейчас: 5. Сайт aizone.pro → /todo',
+      '📌 Ваши дела: открыто 2 · сейчас: 5. Сайт aizone.pro → /todo',
     );
-    expect(todoView(lines).text).toContain(`${itemNumber('google-cloud')}. ⏳ Проект Google Cloud`);
-    expect(todoView(lines).text).toContain('ждёт: шаги от Claude к 11 января');
+    expect(todoView(lines).text).toContain(`${itemNumber('repo-private')}. ⏳ Сделать репозиторий`);
+    expect(todoView(lines).text).toContain('ждёт: сначала Claude переносит');
   });
 
   it('says so when everything is done', async () => {
@@ -360,7 +368,7 @@ describe('the list of /todo (D-098)', () => {
       OWNER_TODO_ITEMS.filter((item) => item.check === undefined).map((item) => `✅ ${item.short}`),
     );
     for (const button of buttons) {
-      const data = 'callback_data' in button ? button.callback_data : '';
+      const data = button.callback_data ?? '';
       expect(data.startsWith(`${TODO_PREFIX}:d:`)).toBe(true);
       expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
     }

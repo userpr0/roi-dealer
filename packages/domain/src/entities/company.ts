@@ -103,13 +103,25 @@ function assertCompanyCreator(actor: Actor): void {
 }
 
 /**
- * Who moves a company (ADR-0028, ADR-0029): the robot only marks it checked; the system queues it
- * for an operator, queues a lost one again and records a refusal; people do the rest. AI never.
+ * What the system may record about a company: it queues it for an operator, and a connected mailbox
+ * shows by itself that a letter left, came back or was answered (ADR-0031).
+ */
+const SYSTEM_MOVES: readonly CompanyStatus[] = [
+  'queued',
+  'contacted',
+  'replied',
+  'lost',
+  'do_not_contact',
+];
+
+/**
+ * Who moves a company (ADR-0028, ADR-0029, ADR-0031): the robot only marks it checked; the system
+ * records what it did or read itself; people do the rest — a deal is always theirs. AI never.
  */
 function assertCompanyMover(actor: Actor, status: CompanyStatus): void {
   if (actor.type === 'owner' || actor.type === 'member') return;
   if (actor.type === 'integration' && status === 'checked') return;
-  if (actor.type === 'system' && (status === 'queued' || status === 'do_not_contact')) return;
+  if (actor.type === 'system' && SYSTEM_MOVES.includes(status)) return;
   throw new DomainError(
     'permission_denied',
     `The ${actor.type} may not move a company to ${status}`,

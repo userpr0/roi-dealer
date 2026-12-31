@@ -78,6 +78,8 @@ const PROJECT_MIGRATIONS = [
   '0040_booking_offer',
   '0041_outreach_outcomes',
   '0042_letter_variants',
+  '0043_reply_drafts',
+  '0044_mailboxes_in_system',
 ];
 
 describe('runMigrations with the project migrations', () => {

@@ -80,6 +80,21 @@ export interface PhotoContext {
   download(fileId: string, maxBytes: number): Promise<Uint8Array>;
 }
 
+/** A message of the owner that is not a command: a text the bot asked for. Never logged. */
+export interface TextContext {
+  readonly chatId: number;
+  readonly userId: number;
+  readonly updateId: number;
+  readonly text: string;
+  readonly logger: Logger;
+  reply(text: string, keyboard?: InlineKeyboard): Promise<void>;
+}
+
+/** Where plain text goes; `false` when nobody waits for it: the unknown-command reply follows. */
+export interface TextHandlerDefinition {
+  readonly handler: (context: TextContext) => Promise<boolean>;
+}
+
 /** Where the owner's photos go; without it a photo gets the unknown-command reply. */
 export interface PhotoHandlerDefinition {
   readonly handler: (context: PhotoContext) => Promise<void>;
@@ -112,6 +127,8 @@ export interface OwnerCommandRouterOptions {
     Partial<Pick<TelegramClient, 'getFile' | 'downloadFile'>>;
   /** The owner's photos (phase 36); the client must download files then. */
   readonly photo?: PhotoHandlerDefinition | undefined;
+  /** Texts the bot asked for, e.g. what a client wrote (step 2b-3c). */
+  readonly text?: TextHandlerDefinition | undefined;
   readonly logger: Logger;
   readonly botUsername?: string;
   /** Reply for plain text and unknown commands. */
@@ -211,6 +228,27 @@ export function createOwnerCommandRouter(
       client.sendMessage({ chatId, text, keyboard });
     const parsed = parseCommand(message.text, botUsername);
     const command = parsed === undefined ? undefined : handlers.get(parsed.name);
+    if (options.text !== undefined && !message.text.trimStart().startsWith('/')) {
+      try {
+        const { text } = message;
+        const taken = await options.text.handler({
+          chatId,
+          userId: ownerUserId,
+          updateId,
+          text,
+          logger,
+          reply,
+        });
+        if (taken) {
+          logger.info('telegram text handled');
+          return;
+        }
+      } catch (error) {
+        logger.error('telegram text failed', { error });
+        await reply(options.failureReply);
+        return;
+      }
+    }
     if (parsed === undefined || command === undefined) {
       logger.info('telegram message without a known command', { command: parsed?.name });
       await reply(options.unknownCommandReply);

@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  composedLetter,
-  letterMaterial,
-  parseEdit,
-  parseSignature,
-  signatureText,
-} from '@roi-dealer/command-center';
+import { parseEdit, parseSignature, signatureText } from '@roi-dealer/command-center';
 import { companyIdSchema, introOffer, introOfferLine, type SiteFinding } from '@roi-dealer/domain';
+import { composedLetter, letterMaterial } from '@roi-dealer/outreach';
 
 /*
  * The pure parts of the seller's queue (phase 44 part 2b, step 2b-3): the signature from the
@@ -99,7 +94,7 @@ describe('the letter in the seller’s card', () => {
 
   it('composes the first letter with the offer, the P.S. and the opt-out, but no site', () => {
     const letter = composedLetter(
-      { step: 1, offerKind: 'fixes' },
+      { kind: 'chain', step: 1, offerKind: 'fixes' },
       {
         subject: 'Your site on phones',
         body: 'Hi there,\n\nYour site is small on phones. May I send you five pictures?',
@@ -118,7 +113,7 @@ describe('the letter in the seller’s card', () => {
 
   it('signs the later letters with the site and gives them no subject', () => {
     const letter = composedLetter(
-      { step: 2, offerKind: 'fixes' },
+      { kind: 'chain', step: 2, offerKind: 'fixes' },
       { body: 'Hi again,\n\nOne more thing about your website.' },
       material,
       sender,
@@ -130,7 +125,7 @@ describe('the letter in the seller’s card', () => {
 
   it('keeps the offer a draft was written for: no pictures in the words, none in the lines', () => {
     const letter = composedLetter(
-      { step: 1, offerKind: 'fixes' },
+      { kind: 'chain', step: 1, offerKind: 'fixes' },
       {
         subject: 'Your site on phones',
         body: 'Hi there,\n\nYour site is small on phones. Would you like me to fix it?',

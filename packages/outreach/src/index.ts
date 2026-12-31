@@ -1,6 +1,8 @@
 import type { AnyAiTask } from '@roi-dealer/ai-runtime';
 import { describeSiteTask } from './tasks/describe-site.js';
+import { draftReplyTask } from './tasks/draft-reply.js';
 import { reviewOutreachTask } from './tasks/review-outreach.js';
+import { reviewReplyTask } from './tasks/review-reply.js';
 import { writeOutreachTask } from './tasks/write-outreach.js';
 
 export { ALLOW_ALL, DISALLOW_ALL, parseRobots, robotsAllows } from './robots.js';
@@ -77,6 +79,7 @@ export type {
 export {
   checkFollowUp,
   checkOutreach,
+  composeAnswer,
   composeFollowUp,
   composeOutreach,
   giftIssues,
@@ -84,11 +87,46 @@ export {
   optOutLine,
   OUTREACH_LIMITS,
 } from './letter.js';
+export {
+  checkReply,
+  clientText,
+  REPLY_KNOWLEDGE,
+  REPLY_LIMITS,
+  replyBody,
+  replyEntry,
+} from './replies.js';
+export type { CheckedReply, ReplyAnswer, ReplyContext, ReplyDraft, ReplyEntry } from './replies.js';
 export { CHAIN_TEMPLATE, findingNote, followUpBody, selfCheckLine } from './follow-ups.js';
+export { composedLetter, letterMaterial } from './letter-text.js';
+export {
+  answerLeft,
+  cancelOpenLetters,
+  chainLetterLeft,
+  draftAnswer,
+  markCompany,
+  NO_WORDS,
+  openConversation,
+  returnApproved,
+  stopWaiting,
+} from './progress.js';
+export type { ChainStep, CompanyMark, Doing, OpenConversation } from './progress.js';
+export { createGmailClient, GMAIL_SCOPES, GmailError } from './mailboxes/gmail.js';
+export type { GmailClient, GmailMessage, GmailPart, GmailSettings } from './mailboxes/gmail.js';
+export { createKeyBox } from './mailboxes/key-box.js';
+export type { KeyBox } from './mailboxes/key-box.js';
+export { rawMessage } from './mailboxes/message.js';
+export type { OutgoingMessage } from './mailboxes/message.js';
+export { addressesIn, plainOptOut, readIncoming } from './mailboxes/incoming.js';
+export type { IncomingMail, OptOut } from './mailboxes/incoming.js';
+export { OUTREACH_MAILER, returnFromGoogle } from './mailboxes/sign-in.js';
+export type { GoogleReturn } from './mailboxes/sign-in.js';
+export { createMailDesk, MAILBOX_MODULE_KEY } from './mailboxes/desk.js';
+export type { MailDesk, MailDeskOptions } from './mailboxes/desk.js';
 export {
   chainsFinishedBefore,
   draftPlan,
   FIRST_LETTER_TEMPLATE,
+  REPLY_TEMPLATE,
   OUTREACH_GUARD,
   OUTREACH_PLANNER,
   rankCandidates,
@@ -140,11 +178,32 @@ export type {
   ReviewProblemKind,
 } from './tasks/review-outreach.js';
 
+export { draftReplyTask, replyNiche, scoreDraftReply } from './tasks/draft-reply.js';
+export type { DraftReplyExpected, DraftReplyInput, DraftReplyOutput } from './tasks/draft-reply.js';
+export {
+  REPLY_PROBLEMS,
+  REPLY_REVIEW_GOLDEN,
+  replyReviewIssues,
+  reviewReplyInput,
+  reviewReplyTask,
+  scoreReviewReply,
+  toReplyReview,
+} from './tasks/review-reply.js';
+export type {
+  ReplyProblem,
+  ReplyProblemKind,
+  ReviewReplyExpected,
+  ReviewReplyInput,
+  ReviewReplyOutput,
+} from './tasks/review-reply.js';
+
 /** The AI tasks of the letters (phase 44 part 2), for the worker's evals and budget. */
 export const OUTREACH_TASKS: readonly AnyAiTask[] = [
   describeSiteTask,
   writeOutreachTask,
   reviewOutreachTask,
+  draftReplyTask,
+  reviewReplyTask,
 ];
 
 export const PACKAGE_NAME = '@roi-dealer/outreach';

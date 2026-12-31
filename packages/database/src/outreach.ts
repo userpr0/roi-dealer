@@ -5,6 +5,7 @@ import {
   LETTERS_TIME_ZONE,
   needsPrincipal,
   repeatKeys,
+  replyNoteSchema,
   SITE_FINDINGS,
   type Actor,
   type CalendarDay,
@@ -13,6 +14,7 @@ import {
   type OutreachLetterId,
   type OutreachMailboxId,
   type OutreachSenderProfile,
+  type ReplyNote,
   type SiteFinding,
   type Timestamp,
 } from '@roi-dealer/domain';
@@ -43,6 +45,8 @@ export interface LetterText {
   /** A later letter of a chain is an answer in the same thread: no subject. */
   readonly subject?: string | undefined;
   readonly body: string;
+  /** Beside a drafted answer to a client: its topics and the questions left (step 2b-3c). */
+  readonly note?: ReplyNote | undefined;
 }
 
 /** Whether another company got the same subject or the same first sentence (step 2b-3b). */
@@ -54,7 +58,10 @@ export interface LetterRepeats {
 export interface MailboxDay {
   /** The letters' day of the mailbox's first letter: its warm-up counts from it. */
   readonly firstSentOn?: CalendarDay | undefined;
+  /** Letters to new companies: what the day's limit counts. Answers to clients are over it. */
   readonly sentToday: number;
+  /** Letters to new companies a person approved that have not left yet (step 2b-4). */
+  readonly approved: number;
 }
 
 export interface MailboxRecent {
@@ -160,7 +167,10 @@ export interface OutreachQueries {
     at: Timestamp,
   ): Promise<void>;
   mailboxAddress(mailboxId: OutreachMailboxId, actor: Actor): Promise<string | undefined>;
-  /** What a mailbox sent: the day of its first letter and its letters of `day` (US Eastern). */
+  /**
+   * What a mailbox sent to new companies: the day of its first letter and its letters of `day` (US
+   * Eastern); and what waits in it to leave. Answers to clients are not counted.
+   */
   mailboxDay(mailboxId: OutreachMailboxId, day: CalendarDay, actor: Actor): Promise<MailboxDay>;
   /** A mailbox's letters and complaints since `since` — its last resume. */
   mailboxRecent(
@@ -185,7 +195,7 @@ export interface OutreachQueries {
    * company's contact (a refusal of its address, `/forget`, the retention) is not a letter any more.
    */
   queue(seller: Actor, day: CalendarDay, limit: number, actor: Actor): Promise<QueueItem[]>;
-  /** How many of a seller's drafts of chains are due by `day`. */
+  /** How many letters of a seller's chains are due by `day` and have not left, approved or not. */
   waitingDrafts(seller: Actor, day: CalendarDay, actor: Actor): Promise<number>;
   /**
    * Companies for a first letter: checked, with a business address that is not in
@@ -203,7 +213,7 @@ export interface OutreachQueries {
     },
     actor: Actor,
   ): Promise<DraftCandidate[]>;
-  /** Replies of the first letters by niche and template; a chain finished when it is older than `finishedBefore`. */
+  /** Replies by niche and template over the chains whose first letter is older than `finishedBefore`. */
   replyStats(finishedBefore: Timestamp, actor: Actor): Promise<ReplyStats[]>;
   /** Stores or replaces how `seller` signs letters (D-095). */
   saveSender(
@@ -235,16 +245,35 @@ export async function authorize(
   }
 }
 
-/** A seller works only with their own letters and signature; the owner with every one (D-068). */
+/**
+ * A seller works only with their own letters and signature; the owner with every one (D-068), and
+ * the system does for all of them what each has approved (ADR-0031).
+ */
 export function assertOwnWork(
   actor: Actor,
   seller: { readonly type: string; readonly id: string },
 ): void {
-  if (actor.type === 'owner') return;
+  if (actor.type === 'owner' || actor.type === 'system') return;
   if (actor.type === seller.type && actor.id === seller.id) return;
   throw new DomainError('permission_denied', 'A seller works only with their own letters', {
     actor_type: actor.type,
   });
+}
+
+export interface LetterTextRow {
+  readonly subject: string | null;
+  readonly body: string;
+  readonly note: unknown;
+}
+
+/** A stored text of a letter; a note this version cannot read is left out. */
+export function letterTextOf(row: LetterTextRow): LetterText {
+  const note = replyNoteSchema.safeParse(row.note);
+  return {
+    ...(row.subject === null ? {} : { subject: row.subject }),
+    body: row.body,
+    ...(note.success ? { note: note.data } : {}),
+  };
 }
 
 interface SenderRow {
@@ -294,29 +323,29 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const keys = repeatKeys(text);
         await executor`
           insert into outreach_letter_texts
-            (letter_id, subject, body, subject_key, opening_key, recorded_at)
-          values (${letterId}, ${text.subject ?? null}, ${text.body}, ${keys.subject ?? null},
-            ${keys.opening ?? null}, ${at})
+            (letter_id, subject, body, note, subject_key, opening_key, recorded_at)
+          values (${letterId}, ${text.subject ?? null}, ${text.body},
+            ${text.note === undefined ? null : executor.json({ ...text.note })},
+            ${keys.subject ?? null}, ${keys.opening ?? null}, ${at})
           on conflict (letter_id) do update set
-            subject = excluded.subject, body = excluded.body, subject_key = excluded.subject_key,
-            opening_key = excluded.opening_key, recorded_at = excluded.recorded_at
+            subject = excluded.subject, body = excluded.body, note = excluded.note,
+            subject_key = excluded.subject_key, opening_key = excluded.opening_key,
+            recorded_at = excluded.recorded_at
         `;
       }),
 
     letterText: (letterId, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
-        const rows = await executor<
-          { subject: string | null; body: string; seller_type: string; seller_id: string }[]
-        >`
-          select t.subject, t.body, l.seller_type, l.seller_id
+        const rows = await executor<(LetterTextRow & { seller_type: string; seller_id: string })[]>`
+          select t.subject, t.body, t.note, l.seller_type, l.seller_id
           from outreach_letter_texts t join outreach_letters l on l.id = t.letter_id
           where t.letter_id = ${letterId}
         `;
         const [row] = rows;
         if (row === undefined) return undefined;
         assertOwnWork(actor, { type: row.seller_type, id: row.seller_id });
-        return { ...(row.subject === null ? {} : { subject: row.subject }), body: row.body };
+        return letterTextOf(row);
       }),
 
     letterRepeats: (text, options, actor) =>
@@ -358,12 +387,15 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
     mailboxDay: (mailboxId, day, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'outreach.work');
-        const rows = await executor<{ first: Date | string | null; today: string }[]>`
+        const rows = await executor<
+          { first: Date | string | null; today: string; approved: string }[]
+        >`
           select min((sent_at at time zone ${LETTERS_TIME_ZONE})::date) as first,
             count(*) filter (
               where (sent_at at time zone ${LETTERS_TIME_ZONE})::date = ${day}::date
-            )::text as today
-          from outreach_letters where mailbox_id = ${mailboxId} and sent_at is not null
+            )::text as today,
+            count(*) filter (where status = 'approved')::text as approved
+          from outreach_letters where mailbox_id = ${mailboxId} and kind = 'chain'
         `;
         const [row] = rows;
         return {
@@ -371,6 +403,7 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
             ? {}
             : { firstSentOn: calendarDay(row.first) }),
           sentToday: Number(row?.today ?? 0),
+          approved: Number(row?.approved ?? 0),
         };
       }),
 
@@ -454,7 +487,8 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const rows = await executor<{ count: string }[]>`
           select count(*)::text as count from outreach_letters l
           where l.seller_type = ${seller.type} and l.seller_id = ${seller.id}
-            and l.kind = 'chain' and l.status = 'draft' and l.due_on <= ${day}::date
+            and l.kind = 'chain' and l.status in ('draft', 'approved')
+            and l.due_on <= ${day}::date
             and exists (select 1 from outreach_letter_texts t where t.letter_id = l.id)
         `;
         return Number(rows[0]?.count ?? 0);
@@ -553,16 +587,15 @@ export function createOutreachQueries(executor: Executor): OutreachQueries {
         const rows = await executor<
           { niche: string; template: string; finished: string; replied: string }[]
         >`
-          select niche, template,
-            count(*) filter (where replied or sent_at < ${finishedBefore})::text as finished,
+          select niche, template, count(*)::text as finished,
             count(*) filter (where replied)::text as replied
           from (
-            select k.niche, l.template, l.sent_at,
+            select k.niche, l.template,
               exists (
                 select 1 from outreach_outcomes o where o.company_id = l.company_id
               ) as replied
             from outreach_letters l join companies k on k.id = l.company_id
-            where l.kind = 'chain' and l.step = 1 and l.sent_at is not null
+            where l.kind = 'chain' and l.step = 1 and l.sent_at < ${finishedBefore}
               and l.status <> 'bounced'
           ) first_letters
           group by niche, template order by niche, template

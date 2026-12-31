@@ -7,6 +7,7 @@ import {
   opportunityAnalystAgent,
   outreachWriterAgent,
   painAnalystAgent,
+  replyWriterAgent,
   researcherAgent,
 } from '@roi-dealer/agents';
 import {
@@ -27,7 +28,7 @@ import {
   WIKIPEDIA_PAGEVIEWS_CATALOG_KEY,
 } from '@roi-dealer/evidence';
 import { judgesAgent } from '@roi-dealer/judges';
-import { OVERTURE_MODULE_KEY } from '@roi-dealer/outreach';
+import { MAILBOX_MODULE_KEY, OVERTURE_MODULE_KEY } from '@roi-dealer/outreach';
 import {
   agentModuleKey,
   FUSE_ACTOR,
@@ -59,6 +60,7 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
       landingWriterAgent(),
       librarianAgent(),
       outreachWriterAgent(),
+      replyWriterAgent(),
     ];
     const keys = [
       ...agents.map((agent) => agentModuleKey(agent.key)),
@@ -71,6 +73,7 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
       pulseModuleKey(WIKIPEDIA_PAGEVIEWS_CATALOG_KEY),
       OVERTURE_MODULE_KEY,
       'robot:site-check',
+      MAILBOX_MODULE_KEY,
     ];
     for (const key of keys) expect(moduleOf(key), key).toMatchObject({ switchable: true });
     expect(MODULES.filter((module) => module.switchable)).toHaveLength(keys.length);

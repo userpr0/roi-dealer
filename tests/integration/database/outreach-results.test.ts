@@ -27,6 +27,7 @@ import {
   type NewLetter,
   type OutreachLetter,
   type OutreachMailbox,
+  type ReplyIntent,
   type SiteFindingCode,
 } from '@roi-dealer/domain';
 import { uuidv7 } from '@roi-dealer/shared';
@@ -533,28 +534,100 @@ describe('the numbers of /outreach', () => {
     });
   });
 
-  it('counts the changed letters and their reasons, the most frequent first', async () => {
+  it('counts the corrected letters by reason, a letter once for each, the most frequent first', async () => {
+    const [before] = await db.outreachResults.editStats('chain', OWNER);
+    // The one correction of the test above.
+    expect(before).toMatchObject({ changed: 1, reasons: [{ reason: 'tone', count: 1 }] });
     const [a, b] = [byRecord.get('num-silent'), byRecord.get('num-recent')];
     if (a === undefined || b === undefined) throw new Error('no letters');
     for (const [letter, action, reason] of [
+      [a, 'edit', 'language'],
+      [a, 'edit', 'language'],
       [a, 'edit', 'generic'],
-      [a, 'edit', 'generic'],
-      [b, 'rewrite', 'language'],
+      [b, 'rewrite', 'generic'],
     ] as const) {
       await db.outreachResults.recordEdit({ letterId: letter.id, action, reason }, OWNER, time(-2));
     }
-    expect(await db.outreachResults.editStats({ from: time(-3), to: time(0) }, OWNER)).toEqual({
-      changed: 2,
-      sent: 1,
-      reasons: [
-        { reason: 'generic', count: 2 },
-        { reason: 'language', count: 1 },
-      ],
-    });
-    expect(await db.outreachResults.editStats({ from: time(1), to: time(2) }, OWNER)).toEqual({
-      changed: 0,
-      sent: 0,
-      reasons: [],
+    // Nobody recorded the authors of these letters: no version of the instructions to blame.
+    expect(await db.outreachResults.editStats('chain', OWNER)).toEqual([
+      {
+        handled: before?.handled,
+        changed: 3,
+        reasons: [
+          { reason: 'generic', count: 2 },
+          { reason: 'language', count: 1 },
+          { reason: 'tone', count: 1 },
+        ],
+      },
+    ]);
+    // Nobody corrected an answer.
+    const answers = await db.outreachResults.editStats('answer', OWNER);
+    expect(answers.flatMap(({ reasons }) => reasons)).toEqual([]);
+  });
+});
+
+describe('what companies answer (step 2b-4)', () => {
+  it('takes the last reading of each letter, the marks and the automatic answers', async () => {
+    const day = 90;
+    const during = { from: time(day - 1), to: time(day + 1) };
+    const answered = async (record: string, intents: readonly ReplyIntent[]): Promise<void> => {
+      const { companyId } = await written(record, { sentOn: day - 3 });
+      const answer = draftLetter(
+        {
+          companyId,
+          kind: 'answer',
+          seller: OWNER,
+          template: 'reply',
+          offerKind: 'fixes',
+          dueOn: '2027-05-02',
+        },
+        { id: outreachLetterIdSchema.parse(uuidv7()), actor: OWNER, at: time(day) },
+      );
+      await db.repositories.outreachLetters.insert(answer);
+      for (const [index, intent] of intents.entries()) {
+        await db.sql`
+          insert into outreach_variants (letter_id, status, number, provider, model, task_version,
+            asked_at, actor_type, actor_id, finished_at, intent, topics)
+          values (${answer.id}, 'written', ${index + 1}, 'openai', 'gpt-5.4-mini', 1,
+            ${time(day)}, 'agent', 'reply-writer', ${time(day)}, ${intent}, '{}')
+        `;
+      }
+    };
+    await answered('kind-1', ['question', 'interested']);
+    await answered('kind-2', ['interested']);
+    await answered('kind-3', ['later']);
+    await answered('kind-4', []);
+    const refused = await written('kind-5', { sentOn: day - 3 });
+    for (const outcome of ['not_interested', 'stop'] as const) {
+      await db.outreachResults.recordOutcome({ letterId: refused.id, outcome }, OWNER, time(day));
+    }
+    const away = await written('kind-6', { sentOn: day - 3 });
+    for (const messageId of ['away-1', 'away-2']) {
+      await db.mailboxes.recordMessage(
+        {
+          mailboxId: ownerBox.id,
+          messageId,
+          threadId: 'away',
+          letterId: away.id,
+          kind: 'auto_reply',
+          receivedAt: time(day),
+        },
+        SYSTEM,
+      );
+    }
+    expect(await db.outreachResults.answerKinds(during, OWNER)).toEqual([
+      { kind: 'interested', companies: 2 },
+      { kind: 'auto_reply', companies: 1 },
+      { kind: 'later', companies: 1 },
+      { kind: 'not_interested', companies: 1 },
+      { kind: 'stop', companies: 1 },
+    ]);
+    // Another period has its own answers; a seller sees none of these numbers.
+    expect(
+      await db.outreachResults.answerKinds({ from: time(day + 1), to: time(day + 2) }, OWNER),
+    ).toEqual([]);
+    await expect(db.outreachResults.answerKinds(during, MEMBER)).rejects.toMatchObject({
+      code: 'permission_denied',
     });
   });
 });

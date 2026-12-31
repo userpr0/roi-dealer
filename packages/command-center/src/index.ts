@@ -85,6 +85,7 @@ export {
   type PanelSystem,
 } from './panel-system.js';
 export { AI_TASK_GUIDE, type AiTaskGuide } from './ai-guide.js';
+export { improvementText, weeklyImprovement, type ImprovementFacts } from './improvement.js';
 export {
   isReviewDay,
   REVIEW_DAYS,
@@ -94,6 +95,7 @@ export {
   weeklyProposals,
   weeklyReviewText,
   type ReviewProposal,
+  type WeeklyReviewDelivery,
 } from './stats.js';
 export {
   answerText,
@@ -223,16 +225,49 @@ export {
 } from './outreach-deals.js';
 export {
   createOutreachOutcomesFlow,
-  OUTREACH_OUTCOMES_PREFIX,
   REPLY_USAGE,
   replySearch,
-  waitText,
   type OutreachOutcomesDeps,
   type OutreachOutcomesFlow,
 } from './outreach-outcomes.js';
 export {
+  EDIT_REASON_LABELS,
+  OUTREACH_OUTCOMES_PREFIX,
+  WAIT_MARKS,
+  waitText,
+} from './outreach-marks.js';
+export { DAY_PREFIX, nextThingButton } from './day-button.js';
+export {
+  createDayFlow,
+  dayFacts,
+  dayText,
+  dayThings,
+  goalLine,
+  LETTERS_HOUR,
+  type DayCompany,
+  type DayFacts,
+  type DayFlow,
+  type DayFlowDeps,
+  type DayLetters,
+} from './day.js';
+export {
+  createReplyReminders,
+  REMINDERS_INTERVAL_MS,
+  type ReplyReminders,
+  type ReplyRemindersOptions,
+} from './reply-reminders.js';
+export {
+  createOutreachRepliesFlow,
+  looksEnglish,
+  OUTREACH_REPLIES_PREFIX,
+  type OutreachRepliesDeps,
+  type OutreachRepliesFlow,
+  type ReplyOffer,
+} from './outreach-replies.js';
+export {
   alarmKey,
   alarmText,
+  answersLines,
   bookingLines,
   outreachAlarms,
   outreachText,
@@ -246,14 +281,34 @@ export {
   failureText,
   variantLabel,
   variantName,
+  type ChatMessage,
   type LetterAnswers,
   type LetterAnswersOptions,
 } from './letter-variants.js';
+export { MAX_OWN_ANSWER, ownAnswer } from './answer-words.js';
+export { deskState, type DeskState } from './mail-desk-state.js';
 export {
-  composedLetter,
+  createMailboxNews,
+  type MailboxNewsLoop,
+  type MailboxNewsOptions,
+} from './mailbox-news.js';
+export {
+  createOutreachMailboxesFlow,
+  MAILBOX_USAGE,
+  MAILBOXES_PREFIX,
+  type OutreachMailboxesDeps,
+  type OutreachMailboxesFlow,
+} from './outreach-mailboxes.js';
+export {
+  addressProblem,
+  fullText,
+  leavesText,
+  letterRoute,
+  textMark,
+  type LetterRoute,
+} from './outreach-sending.js';
+export {
   createOutreachQueueFlow,
-  EDIT_REASON_LABELS,
-  letterMaterial,
   openLetterButton,
   OUTREACH_QUEUE_PREFIX,
   parseEdit,
@@ -276,9 +331,12 @@ export {
   REPOSITORY_PAGE,
   runTodoChecks,
   SITE_PAGES,
+  readyNow,
+  recentTodoProbes,
   systemTodoProbes,
   TODO_CHECKS,
   TODO_PREFIX,
+  todoCard,
   todoDigestLine,
   todoLines,
   todoView,
@@ -369,6 +427,7 @@ export {
 export {
   formatKyivDate,
   formatKyivDateTime,
+  formatKyivTime,
   KYIV_TIME_ZONE,
   kyivDate,
   kyivInstant,

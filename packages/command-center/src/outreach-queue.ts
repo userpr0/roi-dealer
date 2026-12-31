@@ -1,8 +1,6 @@
-import { randomBytes } from 'node:crypto';
 import type {
   AddressViewOutcome,
   Database,
-  LetterFacts,
   LetterText,
   LetterVariants,
   TransactionScope,
@@ -12,107 +10,98 @@ import {
   ASKS_PER_LETTER,
   cancelLetter,
   companyCodeSchema,
-  createMailbox,
-  draftLetter,
   EDIT_REASONS,
-  giftOfferLine,
-  introOffer,
-  introOfferLine,
   lettersDay,
-  mailboxCode,
-  mailboxCodeSchema,
   mailboxDailyCap,
   moveCompany,
-  nextStepDue,
-  outreachAreaKey,
   outreachLetterIdSchema,
   outreachMailboxIdSchema,
-  outreachNicheKey,
   outreachSenderSchema,
-  pauseMailbox,
   REFUSALS_BEFORE_LOCK,
   REPEAT_WINDOW_DAYS,
-  resumeMailbox,
-  sendLetter,
+  sameActor,
   timestampMs,
   toTimestamp,
   type Actor,
-  type CalendarDay,
   type EditReason,
   type OutreachLetter,
   type OutreachLetterId,
-  type OutreachMailbox,
   type OutreachSenderProfile,
   type Timestamp,
 } from '@roi-dealer/domain';
 import {
-  CHAIN_TEMPLATE,
+  chainLetterLeft,
   checkFollowUp,
-  checkMailDomain,
   checkOutreachLetter,
-  composeFollowUp,
-  composeOutreach,
-  followUpBody,
+  composedLetter,
+  letterMaterial,
   namesGiftPictures,
-  OUTREACH_PLANNER,
+  OUTREACH_LIMITS,
   outreachFacts,
-  outreachMaterial,
-  selfCheckLine,
+  type ChainStep,
   type OutreachMaterial,
   type ResolveMx,
 } from '@roi-dealer/outreach';
-import { agentModuleKey, moduleStateOf } from '@roi-dealer/modules';
-import { uuidv7 } from '@roi-dealer/shared';
 import {
   callbackButton,
+  copyButtons,
   type CallbackContext,
   type CommandContext,
   type InlineKeyboard,
   type InlineKeyboardButton,
 } from '@roi-dealer/telegram';
 import { areaLabel, FINDING_LABELS, nicheLabel } from './companies.js';
-import { CONFIRMATION_TTL_MS, loadAutomationControl } from './kill-switch.js';
-import { authorsLine, variantLabel, variantName } from './letter-variants.js';
-import { OUTREACH_OUTCOMES_PREFIX } from './outreach-outcomes.js';
+import { createConfirmations } from './confirmations.js';
+import { nextThingButton } from './day-button.js';
+import {
+  agentStopped,
+  authorsLine,
+  variantLabel,
+  variantName,
+  type ChatMessage,
+} from './letter-variants.js';
+import { mailboxRooms, placesLeft } from './mail-desk-state.js';
+import { MAILBOX_USAGE } from './outreach-mailboxes.js';
+import { companyButton, EDIT_REASON_LABELS, editReasonRows } from './outreach-marks.js';
+import {
+  addressProblem,
+  approve,
+  leavesText,
+  letterRoute,
+  takeBack,
+  textMark,
+  type Approval,
+  type LetterRoute,
+  type Pressed,
+} from './outreach-sending.js';
 
 /*
  * The seller's queue of letters in the bot (phase 44 part 2b, step 2b-3; D-068, D-086, D-093):
- * /signature — how the seller signs; /mailbox — their mailboxes and today's room; /queue — the next
- * letter, composed by code with the offer (D-105), the signature, the P.S. and the opt-out; /edit — the
- * seller's own words, checked by code again. The address opens only at the moment of sending,
- * after the daily limit, `do_not_contact` and the mail server checks; every opening is logged.
- * Until the mailboxes are connected (2b-4) the seller sends from Gmail and marks the letter sent;
- * code then drafts the next letter of the chain. Every change is confirmed and runs as one
- * idempotent command. Whoever changes a letter or sends it back to the writer says why with one
- * button — a code, never text (step 2b-3b). «Спросить другую AI» (D-109) asks another model for the
- * same first letter: the worker writes it, every variant stays until the letter leaves, and the
- * card says which model was and which one replaced it. A seller sees only their own letters: the
- * database checks it too.
+ * /signature — how the seller signs; /queue — the next letter, composed by code with the offer
+ * (D-105), the signature, the P.S. and the opt-out; /edit — the seller's own words, checked by code
+ * again. From a connected mailbox the letter leaves by one button (step 2b-4, D-090): the seller
+ * approves exactly the text of the card, the worker sends it in the companies' working hours, and
+ * until then it can be taken back; the address is not shown. Without a connected mailbox the seller
+ * sends from Gmail and marks the letter sent: the address opens only at the moment of sending, after
+ * the daily limit, `do_not_contact` and the mail server checks, and every opening is logged. Either
+ * way code drafts the next letter of the chain. Every change is confirmed and runs as one idempotent
+ * command. Whoever changes a letter or sends it back to the writer says why with one button — a code,
+ * never text (step 2b-3b). «Спросить другую AI» (D-109) asks another model for the same first letter:
+ * the worker writes it, every variant stays until the letter leaves, and the card says which model
+ * was and which one replaced it. A seller sees only their own letters: the database checks it too.
  */
 
 export const OUTREACH_QUEUE_PREFIX = 'oq';
 /** How many due letters a seller's queue reads at once. */
 const QUEUE_LIMIT = 20;
-const MAX_PENDING = 30;
 
 const STEP_COUNT = 3;
 const DAY_MS = 86_400_000;
 const STALE = '⌛ Подтверждение устарело. Откройте /queue снова.';
-/** The switch of the agent that writes the letters. */
-const WRITER_MODULE = agentModuleKey('outreach-writer');
+/** The agent that writes the letters. */
+const WRITER = 'outreach-writer';
 const OTHER_AI_WRITES = '⏳ Другая AI уже пишет свой вариант — пришлю его сюда.';
 const ASKS_SPENT = `Другие AI уже ответили ${String(ASKS_PER_LETTER)} раза. Дело не в модели: нажмите «🔄 Переписать» и назовите причину.`;
-
-/** Why a person changed a letter: the buttons of /edit and «Переписать», the weekly review. */
-export const EDIT_REASON_LABELS: Readonly<Record<EditReason, string>> = {
-  facts: 'неверные факты',
-  tone: 'не тот тон',
-  language: 'язык, ошибки',
-  generic: 'слишком общее',
-  offer: 'предложение',
-  length: 'длина',
-  other: 'просто хочу иначе',
-};
 
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   name: 'Name — имя',
@@ -147,11 +136,6 @@ export const SIGNATURE_USAGE = [
   '',
   'Имя — ваше настоящее. Адрес — настоящий почтовый: его требует закон США о письмах. Сайт ставится в подпись со второго письма.',
 ].join('\n');
-
-const MAILBOX_USAGE =
-  'Добавить ящик: /mailbox add имя@aizonehq.com. Пауза: /mailbox pause M-01, снять: /mailbox resume M-01.';
-
-const ADDRESS_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** The seller's signature from the lines of /signature, or what to fix. */
 export function parseSignature(
@@ -217,76 +201,25 @@ export function parseEdit(
   return { text: { body: checked.body } };
 }
 
-/**
- * The facts of a letter as the writer had them; `undefined` when the company's data is not usable.
- * The kind stored with the letter keeps its chain on one reason (D-100).
- */
-export function letterMaterial(
-  facts: LetterFacts,
-  letter: Pick<OutreachLetter, 'offerKind'>,
-): OutreachMaterial | undefined {
-  const niche = outreachNicheKey(facts.niche);
-  const area = outreachAreaKey(facts.area);
-  const company = facts.business?.trim() ?? '';
-  if (niche === undefined || area === undefined || company === '') return undefined;
-  return outreachMaterial({
-    company,
-    niche,
-    area,
-    description: facts.description ?? '',
-    findings: facts.findings,
-    note: '',
-    bookingLead: letter.offerKind === 'booking',
-  });
-}
-
-/**
- * The letter as the company will read it: the words, then code's lines (D-077, D-086, D-095). The
- * lines follow the words: a draft written before the gift (D-105) offers no pictures, so it keeps
- * the offer it was written for.
- */
-export function composedLetter(
-  letter: Pick<OutreachLetter, 'step' | 'offerKind'>,
-  text: LetterText,
-  material: OutreachMaterial | undefined,
-  sender: OutreachSenderProfile,
-  companyCode: string,
-): { readonly subject?: string; readonly text: string } {
-  if (letter.step === 1) {
-    const composed = composeOutreach(
-      { subject: text.subject ?? '', body: text.body },
-      {
-        offerLine: namesGiftPictures(text.body)
-          ? giftOfferLine(letter.offerKind)
-          : introOfferLine(introOffer(companyCode, letter.offerKind)),
-        sender,
-        postscript: selfCheckLine(material?.findings[0]),
-      },
-    );
-    return { subject: composed.subject, text: composed.text };
+/** What the chain does after a letter left, in the seller's words. */
+function chainText(next: ChainStep): string {
+  switch (next.kind) {
+    case 'next':
+      return `Письмо ${String(next.step)} встанет в очередь ${next.dueOn}, если компания не ответит.`;
+    case 'last':
+      return 'Это было последнее письмо цепочки.';
+    case 'answered':
+      return 'Компания уже ответила — следующих писем цепочки не будет.';
+    case 'no_data':
+      return 'Следующее письмо не готовится: у компании нет данных для него.';
   }
-  return { text: composeFollowUp(text.body, { sender }) };
 }
 
 /** The variant a letter reads now; a letter without known authors reads its first text. */
 const variantOf = ({ current }: LetterVariants): number => current ?? 1;
 
-interface MailboxRoom {
-  readonly mailbox: OutreachMailbox;
-  readonly sent: number;
-  readonly cap: number;
-}
-
-const left = (room: MailboxRoom): number => Math.max(0, room.cap - room.sent);
-
 type Pending =
   | { readonly kind: 'signature'; readonly sender: OutreachSenderProfile }
-  | { readonly kind: 'mailbox_add'; readonly address: string }
-  | {
-      readonly kind: 'mailbox_pause' | 'mailbox_resume';
-      readonly mailboxId: string;
-      readonly version: number;
-    }
   | {
       readonly kind: 'sent';
       readonly letterId: string;
@@ -315,11 +248,10 @@ type Pending =
       readonly variant: number;
     };
 
-interface Remembered {
-  readonly item: Pending;
-  readonly seller: string;
-  readonly expiresAtMs: number;
-}
+/** «Отправить» and «Вернуть»: their result says whether the letter changed. */
+type Sending =
+  | ({ readonly kind: 'approve' } & Approval)
+  | { readonly kind: 'take_back'; readonly letterId: OutreachLetterId };
 
 export interface OutreachQueueDeps {
   readonly database: Database;
@@ -332,49 +264,55 @@ export interface OutreachQueueDeps {
 
 export interface OutreachQueueFlow {
   readonly signature: (context: CommandContext) => Promise<void>;
-  readonly mailbox: (context: CommandContext) => Promise<void>;
   readonly queue: (context: CommandContext) => Promise<void>;
   readonly edit: (context: CommandContext) => Promise<void>;
   readonly handleButton: (context: CallbackContext) => Promise<void>;
   /** A letter that waits in the queue, outside its turn: an answer of another AI (D-109). */
-  readonly letterCard: (
-    seller: Actor,
-    letterId: OutreachLetterId,
-  ) => Promise<{ readonly text: string; readonly keyboard: InlineKeyboard }>;
+  readonly letterCard: (seller: Actor, letterId: OutreachLetterId) => Promise<ChatMessage>;
+  /** The first letter of the queue, or what is missing for it (/day). */
+  readonly nextLetter: (seller: Actor) => Promise<ChatMessage>;
 }
 
 /** The button that opens one letter of the queue. */
 export const openLetterButton = (letterId: OutreachLetterId): string =>
   `${OUTREACH_QUEUE_PREFIX}:l:${letterId}`;
 
-const actorKey = (actor: Actor): string => `${actor.type}:${actor.id}`;
+/** What stands under the result of a confirmed change: the way on without a command. */
+function underResult(item: Pending): InlineKeyboard {
+  switch (item.kind) {
+    case 'sent':
+    case 'rewrite':
+    case 'drop':
+    case 'ask_model':
+      return [[nextThingButton()]];
+    case 'edit':
+      return [
+        [
+          callbackButton(
+            '✉️ Открыть письмо',
+            openLetterButton(outreachLetterIdSchema.parse(item.letterId)),
+          ),
+        ],
+      ];
+    case 'choose':
+    case 'signature':
+      return [];
+  }
+}
+
+/** Takes an approved letter back while it waits to leave. */
+const returnButton = (letterId: OutreachLetterId): InlineKeyboardButton =>
+  callbackButton('↩️ Вернуть', `${OUTREACH_QUEUE_PREFIX}:b:${letterId}`);
 
 export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueFlow {
   const { database } = deps;
-  const pending = new Map<string, Remembered>();
   const nowMs = (): number => timestampMs(deps.now());
+  const pending = createConfirmations<Pending | Sending>(nowMs);
 
-  function remember(item: Pending, seller: Actor): string {
-    const current = nowMs();
-    for (const [nonce, entry] of pending) if (entry.expiresAtMs <= current) pending.delete(nonce);
-    while (pending.size >= MAX_PENDING) {
-      const oldest = pending.keys().next().value;
-      if (oldest === undefined) break;
-      pending.delete(oldest);
-    }
-    const nonce = randomBytes(8).toString('hex');
-    pending.set(nonce, {
-      item,
-      seller: actorKey(seller),
-      expiresAtMs: current + CONFIRMATION_TTL_MS,
-    });
-    return nonce;
-  }
-
-  const confirm = (nonce: string, yes: string): InlineKeyboard => [
+  const confirm = (key: string, yes: string): InlineKeyboard => [
     [
-      callbackButton(yes, `${OUTREACH_QUEUE_PREFIX}:y:${nonce}`),
-      callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${nonce}`),
+      callbackButton(yes, `${OUTREACH_QUEUE_PREFIX}:y:${key}`),
+      callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${key}`),
     ],
   ];
 
@@ -385,51 +323,85 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     item: Pending,
     question: string,
   ): Promise<void> {
-    const nonce = remember(item, seller);
-    const buttons = EDIT_REASONS.map((reason) =>
-      callbackButton(
-        EDIT_REASON_LABELS[reason],
-        `${OUTREACH_QUEUE_PREFIX}:r:${nonce}:${String(reason)}`,
+    const key = pending.remember(item, seller);
+    return context.reply(
+      `${question}\n\nПодтверждение действует 10 минут.`,
+      editReasonRows(
+        (reason) => `${OUTREACH_QUEUE_PREFIX}:r:${key}:${reason}`,
+        `${OUTREACH_QUEUE_PREFIX}:c:${key}`,
       ),
     );
-    const rows: InlineKeyboardButton[][] = [];
-    for (let index = 0; index < buttons.length; index += 2) {
-      rows.push(buttons.slice(index, index + 2));
-    }
-    rows.push([callbackButton('Отмена', `${OUTREACH_QUEUE_PREFIX}:c:${nonce}`)]);
-    return context.reply(`${question}\n\nПодтверждение действует 10 минут.`, rows);
   }
 
-  async function rooms(seller: Actor, today: CalendarDay): Promise<MailboxRoom[]> {
-    const mailboxes = await database.repositories.outreachMailboxes.listBySeller(seller);
-    const result: MailboxRoom[] = [];
-    for (const mailbox of mailboxes) {
-      const day = await database.outreach.mailboxDay(mailbox.id, today, seller);
-      result.push({ mailbox, sent: day.sentToday, cap: mailboxDailyCap(day.firstSentOn, today) });
+  /** A letter as the company will read it; `undefined` without its text, facts or a signature. */
+  async function composedOf(seller: Actor, letter: OutreachLetter) {
+    const [sender, text, facts] = await Promise.all([
+      database.outreach.sender(seller, seller),
+      database.outreach.letterText(letter.id, seller),
+      database.outreach.letterFacts(letter.id, seller),
+    ]);
+    if (sender === undefined || text === undefined || facts === undefined) return undefined;
+    const material = letterMaterial(facts, letter);
+    return {
+      text,
+      facts,
+      composed: composedLetter(letter, text, material, sender, facts.companyCode),
+    };
+  }
+
+  /** How the letter leaves: by itself from a connected mailbox, or by hand with the address. */
+  function sendRow(
+    route: LetterRoute,
+    letterId: OutreachLetterId,
+    text: LetterText,
+    variant: number,
+  ): InlineKeyboardButton[][] {
+    switch (route.kind) {
+      case 'desk':
+        return [
+          [
+            callbackButton(
+              `✉️ Отправить с ${route.mailbox.code}`,
+              `${OUTREACH_QUEUE_PREFIX}:t:${letterId}:${textMark(text)}`,
+            ),
+          ],
+        ];
+      case 'hand':
+        return [
+          [
+            callbackButton(
+              '📮 Адрес и отправка',
+              `${OUTREACH_QUEUE_PREFIX}:a:${letterId}:${String(variant)}`,
+            ),
+          ],
+        ];
+      case 'wait':
+        return [];
     }
-    return result;
   }
 
   async function card(
     seller: Actor,
     letterId: OutreachLetterId,
     position?: { readonly index: number; readonly total: number },
-  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
-    const sender = await database.outreach.sender(seller, seller);
+  ): Promise<ChatMessage> {
     const letter = await database.repositories.outreachLetters.getById(letterId);
+    if (letter?.status === 'approved') {
+      return {
+        text: '✉️ Это письмо вы уже одобрили: оно уйдёт само. Пока оно не ушло, его можно вернуть.',
+        keyboard: [[returnButton(letter.id)]],
+      };
+    }
     if (letter !== undefined && letter.status !== 'draft') {
       return { text: 'Это письмо уже отмечено. Следующее — /queue.', keyboard: [] };
     }
-    const [text, facts, variants] = await Promise.all([
-      database.outreach.letterText(letterId, seller),
-      database.outreach.letterFacts(letterId, seller),
-      database.outreachVariants.of(letterId, seller),
-    ]);
-    if (sender === undefined || letter === undefined || text === undefined || facts === undefined) {
+    const found = letter === undefined ? undefined : await composedOf(seller, letter);
+    if (letter === undefined || found === undefined) {
       return { text: 'Письмо не найдено. Откройте /queue снова.', keyboard: [] };
     }
-    const material = letterMaterial(facts, letter);
-    const composed = composedLetter(letter, text, material, sender, facts.companyCode);
+    const { text, facts, composed } = found;
+    const variants = await database.outreachVariants.of(letterId, seller);
+    const route = await letterRoute(database, letter, seller, deps.now());
     const step = letter.step ?? 1;
     const beforeGift = step === 1 && !namesGiftPictures(text.body);
     const findings =
@@ -450,10 +422,13 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       ...(beforeGift
         ? ['⚠️ Старый образец, без подарка. «🔄 Переписать» — агент напишет письмо с подарком.']
         : []),
+      ...(route.kind === 'desk' || route.note === undefined ? [] : [route.note]),
       '',
       ...(composed.subject === undefined
         ? [
-            'Ответом в той же переписке, что и первое письмо. Сначала посмотрите, нет ли там ответа.',
+            route.kind === 'hand'
+              ? 'Ответом в той же переписке, что и первое письмо. Сначала посмотрите, нет ли там ответа.'
+              : 'Уйдёт ответом в той же переписке, что и первое письмо.',
           ]
         : [`Тема: ${composed.subject}`]),
       '———',
@@ -462,12 +437,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     const id = String(letter.id);
     const version = String(letter.version);
     const keyboard: InlineKeyboardButton[][] = [
-      [
-        callbackButton(
-          '📮 Адрес и отправка',
-          `${OUTREACH_QUEUE_PREFIX}:a:${id}:${String(variantOf(variants))}`,
-        ),
-      ],
+      ...sendRow(route, letter.id, text, variantOf(variants)),
       [
         callbackButton('✏️ Изменить', `${OUTREACH_QUEUE_PREFIX}:e:${id}`),
         ...(step === 1
@@ -489,29 +459,17 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       [
         callbackButton('🗑 Не писать', `${OUTREACH_QUEUE_PREFIX}:x:${id}:${version}`),
         callbackButton(
-          '⏭ Дальше',
+          '⏭ Другое письмо',
           `${OUTREACH_QUEUE_PREFIX}:n:${String(position === undefined ? 0 : position.index + 1)}`,
         ),
       ],
       // A later letter goes only to a company that kept silent: its answer is marked right here.
-      ...(step === 1
-        ? []
-        : [
-            [
-              callbackButton(
-                '💬 Компания уже ответила',
-                `${OUTREACH_OUTCOMES_PREFIX}:v:${String(letter.companyId)}`,
-              ),
-            ],
-          ]),
+      ...(step === 1 ? [] : [[companyButton('💬 Компания уже ответила', letter.companyId)]]),
     ];
     return { text: lines.join('\n'), keyboard };
   }
 
-  async function queueView(
-    seller: Actor,
-    index: number,
-  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
+  async function queueView(seller: Actor, index: number): Promise<ChatMessage> {
     const sender = await database.outreach.sender(seller, seller);
     if (sender === undefined) {
       return { text: `Сначала подпись писем.\n\n${SIGNATURE_USAGE}`, keyboard: [] };
@@ -537,6 +495,76 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     return card(seller, item.letterId, { index: at, total: items.length });
   }
 
+  /** The button «Не писать» alone: the only way on for a letter nobody may send. */
+  const dropRow = (letter: OutreachLetter): InlineKeyboard => [
+    [
+      callbackButton(
+        '🗑 Не писать',
+        `${OUTREACH_QUEUE_PREFIX}:x:${String(letter.id)}:${String(letter.version)}`,
+      ),
+    ],
+  ];
+
+  /** The letter as it is now, instead of the card above, which is out of date. */
+  async function freshCard(
+    context: CallbackContext,
+    seller: Actor,
+    letterId: OutreachLetterId,
+    { why, short }: { readonly why: string; readonly short: string },
+  ): Promise<void> {
+    const view = await card(seller, letterId);
+    await context.reply(`${why}\n\n${view.text}`, view.keyboard);
+    await context.answer(short);
+  }
+
+  const TEXT_CHANGED = { why: '🤖 Текст письма с тех пор сменился:', short: 'Текст сменился' };
+
+  /** «Отправить с M-01»: what stops the letter, else the question before it leaves by itself. */
+  async function sendView(
+    context: CallbackContext,
+    seller: Actor,
+    letterId: OutreachLetterId,
+    mark: string,
+  ): Promise<void> {
+    const at = deps.now();
+    const letter = await database.repositories.outreachLetters.getById(letterId);
+    const found = letter?.status === 'draft' ? await composedOf(seller, letter) : undefined;
+    if (letter === undefined || found === undefined) {
+      const view = await card(seller, letterId);
+      await context.reply(view.text, view.keyboard);
+      await context.answer('Письмо уже отмечено');
+      return;
+    }
+    if (textMark(found.text) !== mark) {
+      await freshCard(context, seller, letterId, TEXT_CHANGED);
+      return;
+    }
+    const route = await letterRoute(database, letter, seller, at);
+    if (route.kind !== 'desk') {
+      await freshCard(context, seller, letterId, {
+        why: '✋ Сейчас письмо само не уйдёт:',
+        short: 'Само не уйдёт',
+      });
+      return;
+    }
+    const address = await database.outreach.letterAddress(letterId, seller);
+    const problem = await addressProblem(address, deps.resolveMx);
+    if (problem !== undefined) {
+      await context.reply(problem.text, dropRow(letter));
+      await context.answer(problem.short);
+      return;
+    }
+    const { code, id: mailboxId } = route.mailbox;
+    await ask(
+      context,
+      seller,
+      { kind: 'approve', letterId, version: letter.version, mailboxId, mark },
+      `✉️ Отправить письмо ${found.facts.companyCode} с ${code}? Оно ${leavesText(at, route.ahead)}.`,
+      '✉️ Да, отправить',
+    );
+    await context.answer('Подтвердите');
+  }
+
   async function addressView(
     context: CallbackContext,
     seller: Actor,
@@ -552,9 +580,15 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     }
     if (variantOf(await database.outreachVariants.of(letterId, seller)) !== shown) {
       // The card above shows another AI's text: nobody sends one letter and records another.
-      const view = await card(seller, letterId);
-      await context.reply(`🤖 Текст письма с тех пор сменился:\n\n${view.text}`, view.keyboard);
-      await context.answer('Текст сменился');
+      await freshCard(context, seller, letterId, TEXT_CHANGED);
+      return;
+    }
+    if ((await letterRoute(database, letter, seller, at)).kind !== 'hand') {
+      // The mailbox was connected meanwhile: the letter leaves by itself, nobody needs the address.
+      await freshCard(context, seller, letterId, {
+        why: '🔗 Ящик подключён, адрес больше не нужен:',
+        short: 'Отправляет система',
+      });
       return;
     }
     const record = (outcome: AddressViewOutcome) =>
@@ -563,14 +597,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         seller,
         at,
       );
-    const dropButton: InlineKeyboard = [
-      [
-        callbackButton(
-          '🗑 Не писать',
-          `${OUTREACH_QUEUE_PREFIX}:x:${String(letter.id)}:${String(letter.version)}`,
-        ),
-      ],
-    ];
     const views = await database.outreach.addressViews(seller, today, seller);
     if (views.refusals >= REFUSALS_BEFORE_LOCK) {
       await record('locked');
@@ -578,8 +604,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       await context.answer('Очередь закрыта');
       return;
     }
-    const open = (await rooms(seller, today)).filter(
-      (room) => room.mailbox.status === 'active' && left(room) > 0,
+    const open = (await mailboxRooms(database, seller, today)).filter(
+      (room) => room.mailbox.status === 'active' && placesLeft(room) > 0,
     );
     if (views.shown >= ADDRESS_VIEWS_PER_DAY || open.length === 0) {
       await record('limit');
@@ -598,59 +624,50 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       return;
     }
     const address = await database.outreach.letterAddress(letterId, seller);
-    if (address?.email === undefined) {
-      await record('no_address');
-      await context.reply(
-        'У компании нет делового адреса. Уберите письмо кнопкой «Не писать».',
-        dropButton,
-      );
-      await context.answer('Нет адреса');
+    const problem = await addressProblem(address, deps.resolveMx);
+    if (problem !== undefined) {
+      await record(problem.outcome);
+      await context.reply(problem.text, dropRow(letter));
+      await context.answer(problem.short);
       return;
     }
-    if (address.refused) {
-      await record('do_not_contact');
-      await context.reply(
-        'Адрес в списке «не писать»: эта почта просила нам не писать. Уберите письмо кнопкой «Не писать».',
-        dropButton,
-      );
-      await context.answer('Не писать');
-      return;
-    }
-    if ((await checkMailDomain(address.email, deps.resolveMx)) === 'no_mail_server') {
-      await record('no_mail_server');
-      await context.reply(
-        'У домена этого адреса нет почтового сервера — письмо вернётся и навредит ящику. Уберите письмо кнопкой «Не писать».',
-        dropButton,
-      );
-      await context.answer('Нет почтового сервера');
+    const email = address?.email;
+    const composed = (await composedOf(seller, letter))?.composed;
+    if (composed === undefined || email === undefined) {
+      await context.answer('Письма нет — откройте /queue');
       return;
     }
     await record('shown');
-    const step = letter.step ?? 1;
+    // The letter alone: copying the message takes exactly what the company will read.
+    await context.reply(composed.text);
     await context.reply(
       [
-        `📮 ${address.email}`,
-        step === 1
-          ? 'Отправьте письмо выше с одного из ящиков и нажмите кнопку под ним.'
-          : 'Отправьте его ответом в той же переписке, что и первое письмо, и нажмите кнопку.',
+        `📮 ${email}`,
+        ...(composed.subject === undefined ? [] : [`Тема: ${composed.subject}`]),
+        (letter.step ?? 1) === 1
+          ? 'Скопируйте письмо из сообщения выше, отправьте с одного из ящиков и нажмите кнопку под ним.'
+          : 'Скопируйте письмо из сообщения выше, отправьте ответом в той же переписке, что и первое, и нажмите кнопку.',
         `Открыто адресов сегодня: ${String(views.shown + 1)} из ${String(ADDRESS_VIEWS_PER_DAY)}.`,
       ].join('\n'),
-      open.map((room) => [
-        callbackButton(
-          `✅ Отправил с ${room.mailbox.code} (осталось ${String(left(room))})`,
-          // Telegram keeps at most 64 bytes of a button: the letter and the mailbox wait by a key.
-          `${OUTREACH_QUEUE_PREFIX}:s:${remember(
-            {
-              kind: 'sent',
-              letterId: String(letter.id),
-              version: letter.version,
-              mailboxId: String(room.mailbox.id),
-              variant: shown,
-            },
-            seller,
-          )}`,
-        ),
-      ]),
+      [
+        [...copyButtons('📋 Адрес', email), ...copyButtons('📋 Тема', composed.subject)],
+        ...open.map((room) => [
+          callbackButton(
+            `✅ Отправил с ${room.mailbox.code} (осталось ${String(placesLeft(room))})`,
+            // Telegram keeps at most 64 bytes of a button: the letter and the mailbox wait by a key.
+            `${OUTREACH_QUEUE_PREFIX}:s:${pending.remember(
+              {
+                kind: 'sent',
+                letterId: String(letter.id),
+                version: letter.version,
+                mailboxId: String(room.mailbox.id),
+                variant: shown,
+              },
+              seller,
+            )}`,
+          ),
+        ]),
+      ],
     );
     await context.answer('Адрес');
   }
@@ -676,31 +693,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
             await scope.outreach.saveSender(seller, item.sender, seller, at);
             return `✅ Подпись сохранена:\n\n${signatureText(item.sender)}`;
           }
-          case 'mailbox_add': {
-            const number = await repos.outreachMailboxes.nextNumber();
-            const mailbox = createMailbox(
-              { code: mailboxCode(number), seller },
-              { id: outreachMailboxIdSchema.parse(uuidv7()), actor: seller, at },
-            );
-            await repos.outreachMailboxes.insert(mailbox);
-            await scope.outreach.saveMailboxAddress(mailbox.id, item.address, seller, at);
-            return `✅ Ящик ${mailbox.code} добавлен. Первую неделю — до 10 писем в день, вторую — 20, дальше 30.`;
-          }
-          case 'mailbox_pause':
-          case 'mailbox_resume': {
-            const mailbox = await repos.outreachMailboxes.getById(
-              outreachMailboxIdSchema.parse(item.mailboxId),
-            );
-            if (mailbox === undefined || mailbox.version !== item.version) return STALE;
-            const changed =
-              item.kind === 'mailbox_pause'
-                ? pauseMailbox(mailbox, 'owner', { actor: seller, at })
-                : resumeMailbox(mailbox, { actor: seller, at });
-            await repos.outreachMailboxes.update(changed, seller);
-            return item.kind === 'mailbox_pause'
-              ? `⏸ ${mailbox.code} на паузе.`
-              : `▶️ ${mailbox.code} снова работает.`;
-          }
           case 'sent': {
             const letter = await repos.outreachLetters.getById(
               outreachLetterIdSchema.parse(item.letterId),
@@ -712,61 +704,16 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
               return STALE;
             }
             const today = lettersDay(at);
-            const day = await scope.outreach.mailboxDay(mailbox.id, today, seller);
-            if (day.sentToday >= mailboxDailyCap(day.firstSentOn, today)) {
+            const load = await scope.outreach.mailboxDay(mailbox.id, today, seller);
+            if (placesLeft({ load, cap: mailboxDailyCap(load.firstSentOn, today) }) === 0) {
               return `⛔ ${mailbox.code} на сегодня заполнен. Выберите другой ящик или отправьте завтра.`;
             }
-            const step = letter.step ?? 1;
             // An answer may have come after the address opened: the letter that left is the shown one.
-            if (step === 1) {
+            if (letter.step === 1) {
               await scope.outreachVariants.choose(letter.id, item.variant, seller, at);
             }
-            await repos.outreachLetters.update(
-              sendLetter(letter, mailbox, { actor: seller, at }),
-              seller,
-            );
-            if (step === 1) {
-              await scope.outreachVariants.take(letter.id, seller, at);
-              const company = await repos.companies.getById(letter.companyId);
-              if (company?.status === 'queued') {
-                await repos.companies.update(
-                  moveCompany(company, 'contacted', { actor: seller, at }),
-                  seller,
-                );
-              }
-            }
-            if (step >= STEP_COUNT) return '✅ Отмечено. Это было последнее письмо цепочки.';
-            const facts = await scope.outreach.letterFacts(letter.id, seller);
-            const material = facts === undefined ? undefined : letterMaterial(facts, letter);
-            if (material === undefined) {
-              return '✅ Отмечено. Следующее письмо не готовится: у компании нет данных для него.';
-            }
-            const letters = await repos.outreachLetters.listByCompany(letter.companyId);
-            const firstSent = letters.find((item) => item.step === 1 && item.sentAt !== undefined);
-            const first = step === 1 ? today : lettersDay(firstSent?.sentAt ?? at);
-            const next = step === 1 ? 2 : 3;
-            const dueOn = nextStepDue(next, { first, second: step === 2 ? today : undefined });
-            const nextLetter = draftLetter(
-              {
-                companyId: letter.companyId,
-                seller: letter.seller,
-                kind: 'chain',
-                step: next,
-                template: CHAIN_TEMPLATE,
-                offerKind: letter.offerKind,
-                ...(letter.introVariant === undefined ? {} : { introVariant: letter.introVariant }),
-                dueOn,
-              },
-              { id: outreachLetterIdSchema.parse(uuidv7()), actor: OUTREACH_PLANNER, at },
-            );
-            await repos.outreachLetters.insert(nextLetter);
-            await scope.outreach.saveLetterText(
-              nextLetter.id,
-              { body: followUpBody(next, material) },
-              OUTREACH_PLANNER,
-              at,
-            );
-            return `✅ Отмечено. Письмо ${String(next)} встанет в очередь ${dueOn}, если компания не ответит.`;
+            const next = await chainLetterLeft(scope, letter, mailbox, { actor: seller, at });
+            return `✅ Отмечено. ${chainText(next)}`;
           }
           case 'edit': {
             const letter = await repos.outreachLetters.getById(
@@ -784,7 +731,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
               seller,
               at,
             );
-            return '✅ Текст сохранён. Откройте /queue — письмо уже в новом виде.';
+            return '✅ Текст сохранён, письмо уже в новом виде.';
           }
           case 'ask_model': {
             const letter = await repos.outreachLetters.getById(
@@ -850,15 +797,43 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     return result;
   }
 
+  /** «Отправить» or «Вернуть», confirmed: the result, then the way on. */
+  async function runSending(context: CallbackContext, seller: Actor, item: Sending): Promise<void> {
+    const doing = { actor: seller, at: deps.now() };
+    const { result } = await database.command<Pressed>(
+      {
+        name: `outreach.${item.kind}`,
+        idempotencyKey: `tg-callback-${context.callbackQueryId}`,
+        correlationId: `tg-update-${String(context.updateId)}`,
+      },
+      (scope) =>
+        item.kind === 'approve'
+          ? approve(scope, item, doing)
+          : takeBack(scope, item.letterId, doing),
+    );
+    const open = callbackButton('✉️ Открыть письмо', openLetterButton(item.letterId));
+    if (item.kind === 'take_back' || !result.done) {
+      await context.edit(result.text, [[open], [nextThingButton()]]);
+      return;
+    }
+    await context.edit(result.text, [[returnButton(item.letterId), nextThingButton()]]);
+    // The next letter comes by itself: a day of letters is one press after another.
+    const today = lettersDay(deps.now());
+    const [next] = await database.outreach.queue(seller, today, QUEUE_LIMIT, seller);
+    if (next === undefined) return;
+    const view = await queueView(seller, 0);
+    await context.reply(view.text, view.keyboard);
+  }
+
   async function ask(
     context: CommandContext | CallbackContext,
     seller: Actor,
-    item: Pending,
+    item: Pending | Sending,
     question: string,
     yes: string,
   ): Promise<void> {
-    const nonce = remember(item, seller);
-    await context.reply(`${question}\n\nПодтверждение действует 10 минут.`, confirm(nonce, yes));
+    const key = pending.remember(item, seller);
+    await context.reply(`${question}\n\nПодтверждение действует 10 минут.`, confirm(key, yes));
   }
 
   /** What a text shares with another company's first letter of the last 30 days (26.12). */
@@ -876,17 +851,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     ];
   }
 
-  /** Why no AI would answer now, before anybody waits for it. */
-  async function writerStopped(): Promise<string | undefined> {
-    if ((await loadAutomationControl(database.repositories)).status === 'paused') {
-      return '⏸ Автоматика на паузе, AI сейчас не пишет. Включить — /resume.';
-    }
-    const control = await database.modules.control(WRITER_MODULE);
-    return moduleStateOf(control) === 'on'
-      ? undefined
-      : '⏸ Агент «Черновики писем компаниям» выключен. Включить — /modules.';
-  }
-
   /** «Спросить другую AI»: which model wrote the letter now, and what the press brings. */
   async function askModelView(
     context: CallbackContext,
@@ -897,7 +861,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
     const [facts, variants, stopped] = await Promise.all([
       database.outreach.letterFacts(letterId, seller),
       database.outreachVariants.of(letterId, seller),
-      writerStopped(),
+      agentStopped(database, WRITER),
     ]);
     const refusal =
       facts === undefined
@@ -960,6 +924,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
 
   return {
     letterCard: (seller, letterId) => card(seller, letterId),
+    nextLetter: (seller) => queueView(seller, 0),
 
     async signature(context) {
       const seller = deps.seller(context.userId);
@@ -986,75 +951,6 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       );
     },
 
-    async mailbox(context) {
-      const seller = deps.seller(context.userId);
-      const [action = '', value = ''] = context.args.trim().split(/\s+/);
-      if (action === '') {
-        const today = lettersDay(deps.now());
-        const list = await rooms(seller, today);
-        if (list.length === 0) {
-          await context.reply(`📫 Ящиков для писем нет.\n${MAILBOX_USAGE}`);
-          return;
-        }
-        const lines = ['📫 Ящики для писем'];
-        for (const room of list) {
-          const address = await database.outreach.mailboxAddress(room.mailbox.id, seller);
-          const state =
-            room.mailbox.status === 'active'
-              ? `работает · сегодня ${String(room.sent)} из ${String(room.cap)}`
-              : `на паузе: ${room.mailbox.pauseReason === 'owner' ? 'вами' : room.mailbox.pauseReason === 'bounces' ? 'возвраты писем' : 'жалоба на спам'}`;
-          lines.push(`${room.mailbox.code} · ${address ?? '—'} · ${state}`);
-        }
-        lines.push('', MAILBOX_USAGE);
-        await context.reply(lines.join('\n'));
-        return;
-      }
-      if (seller.type !== 'owner') {
-        await context.reply('Ящики добавляет и ставит на паузу только владелец.');
-        return;
-      }
-      if (action === 'add') {
-        const address = value.trim().toLowerCase();
-        if (address.length > 254 || !ADDRESS_PATTERN.test(address)) {
-          await context.reply(`Адрес не похож на почту.\n${MAILBOX_USAGE}`);
-          return;
-        }
-        await ask(
-          context,
-          seller,
-          { kind: 'mailbox_add', address },
-          `📫 Добавить ящик ${address}? С него будете отправлять письма вы.`,
-          '📫 Добавить',
-        );
-        return;
-      }
-      if (action === 'pause' || action === 'resume') {
-        const code = value.trim().toUpperCase();
-        const mailbox = mailboxCodeSchema.safeParse(code).success
-          ? await database.repositories.outreachMailboxes.getByCode(code)
-          : undefined;
-        if (mailbox === undefined) {
-          await context.reply(`Ящика ${code || '—'} нет. ${MAILBOX_USAGE}`);
-          return;
-        }
-        await ask(
-          context,
-          seller,
-          {
-            kind: action === 'pause' ? 'mailbox_pause' : 'mailbox_resume',
-            mailboxId: String(mailbox.id),
-            version: mailbox.version,
-          },
-          action === 'pause'
-            ? `⏸ Поставить ${mailbox.code} на паузу?`
-            : `▶️ Снять ${mailbox.code} с паузы?`,
-          'Да',
-        );
-        return;
-      }
-      await context.reply(MAILBOX_USAGE);
-    },
-
     async queue(context) {
       const seller = deps.seller(context.userId);
       const view = await queueView(seller, 0);
@@ -1076,12 +972,20 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         company === undefined
           ? []
           : await database.repositories.outreachLetters.listByCompany(company.id);
-      const letter = letters.find(
+      // The draft of an answer to a client is corrected on its own card, not here.
+      const own = letters.filter(
         (item) =>
-          item.status === 'draft' &&
-          (seller.type === 'owner' ||
-            (item.seller.type === seller.type && item.seller.id === seller.id)),
+          item.kind === 'chain' && (seller.type === 'owner' || sameActor(item.seller, seller)),
       );
+      const waiting = own.find((item) => item.status === 'approved');
+      if (waiting !== undefined) {
+        await context.reply(
+          `Письмо ${code} уже одобрено. Чтобы изменить текст, сначала верните его.`,
+          [[returnButton(waiting.id)]],
+        );
+        return;
+      }
+      const letter = own.find((item) => item.status === 'draft');
       const facts =
         letter === undefined ? undefined : await database.outreach.letterFacts(letter.id, seller);
       const material =
@@ -1131,13 +1035,8 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
       const seller = deps.seller(context.userId);
       const [action = '', first = '', second = ''] = context.data.split(':');
       if (action === 'y' || action === 'c') {
-        const entry = pending.get(first);
-        pending.delete(first);
-        if (
-          entry === undefined ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.take(first, seller);
+        if (item === undefined) {
           await context.edit(STALE);
           return;
         }
@@ -1145,28 +1044,25 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           await context.edit('Отменено.');
           return;
         }
-        await context.edit(await runConfirmed(context, seller, entry.item));
-        if (entry.item.kind === 'choose') {
-          const view = await card(seller, outreachLetterIdSchema.parse(entry.item.letterId));
+        if (item.kind === 'approve' || item.kind === 'take_back') {
+          await runSending(context, seller, item);
+          return;
+        }
+        await context.edit(await runConfirmed(context, seller, item), underResult(item));
+        if (item.kind === 'choose') {
+          const view = await card(seller, outreachLetterIdSchema.parse(item.letterId));
           await context.reply(view.text, view.keyboard);
         }
         return;
       }
       if (action === 'r') {
-        const entry = pending.get(first);
-        pending.delete(first);
-        const reason = EDIT_REASONS.find((item) => item === second);
-        if (
-          entry === undefined ||
-          reason === undefined ||
-          (entry.item.kind !== 'edit' && entry.item.kind !== 'rewrite') ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.take(first, seller);
+        const reason = EDIT_REASONS.find((value) => value === second);
+        if (reason === undefined || (item?.kind !== 'edit' && item?.kind !== 'rewrite')) {
           await context.edit(STALE);
           return;
         }
-        await context.edit(await runConfirmed(context, seller, entry.item, reason));
+        await context.edit(await runConfirmed(context, seller, item, reason), underResult(item));
         return;
       }
       if (action === 'n') {
@@ -1176,17 +1072,11 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         return;
       }
       if (action === 's') {
-        const entry = pending.get(first);
-        if (
-          entry === undefined ||
-          entry.item.kind !== 'sent' ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
+        const item = pending.peek(first, seller);
+        if (item?.kind !== 'sent') {
           await context.answer('Кнопка устарела — откройте адрес снова');
           return;
         }
-        const item = entry.item;
         const mailbox = await database.repositories.outreachMailboxes.getById(
           outreachMailboxIdSchema.parse(item.mailboxId),
         );
@@ -1213,6 +1103,21 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
         await context.answer('Неизвестная кнопка.');
         return;
       }
+      if (action === 't') {
+        await sendView(context, seller, id.data, second);
+        return;
+      }
+      if (action === 'b') {
+        await ask(
+          context,
+          seller,
+          { kind: 'take_back', letterId: id.data },
+          '↩️ Вернуть письмо в черновики? Оно не уйдёт, пока вы не отправите его снова.',
+          '↩️ Вернуть',
+        );
+        await context.answer('Подтвердите');
+        return;
+      }
       if (action === 'a') {
         // A card sent before the variants has no number: it shows the first text.
         await addressView(context, seller, id.data, Number.parseInt(second, 10) || 1);
@@ -1233,7 +1138,7 @@ export function createOutreachQueueFlow(deps: OutreachQueueDeps): OutreachQueueF
           return;
         }
         await context.reply(
-          'Скопируйте сообщение ниже, поправьте текст и пришлите. Подпись, строку с ценой, P.S. и отписку бот добавит сам. Код проверит: английский, до 120 слов, без ссылок и чисел, которых нет в находках.',
+          `Скопируйте сообщение ниже, поправьте текст и пришлите. Подпись, строку с ценой, P.S. и отписку бот добавит сам. Код проверит: английский, до ${String(OUTREACH_LIMITS.bodyWords)} слов, без ссылок и чисел, которых нет в находках.`,
         );
         await context.reply(
           [

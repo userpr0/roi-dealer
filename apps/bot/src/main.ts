@@ -142,6 +142,8 @@ async function main(): Promise<void> {
       callbacks: commandCenter.callbacks,
       // Photos of own objects (phase 36).
       photo: commandCenter.photo,
+      // A client's letter the owner pastes (step 2b-3c).
+      text: commandCenter.text,
       client,
       logger,
       ...(me.username === undefined ? {} : { botUsername: me.username }),

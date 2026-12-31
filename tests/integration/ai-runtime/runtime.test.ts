@@ -309,7 +309,7 @@ describe('model changes by tests (09b, ADR-0014)', () => {
       logger,
       callbacks: [{ prefix: MODELS_PREFIX, handler: flow.handleButton }],
     });
-    const [admit] = (view.keyboard ?? []).flat().map((button) => button.callback_data);
+    const [admit] = (view.keyboard ?? []).flat().flatMap((button) => button.callback_data ?? []);
     expect(admit).toMatch(/^md:a:[0-9a-f]{16}$/);
     await chat.press(admit ?? expect.unreachable());
     expect(chat.last()?.text).toContain(`✅ Допустить ${candidate.id} к реальным задачам?`);
@@ -586,8 +586,11 @@ describe('limits and the kill switch (D-007, §2.6)', () => {
     const from = toTimestamp(new Date(startOfUtcDay(Date.now())));
     const used = await db.aiCalls.spend({ from, task: 'redact-names', purpose: 'task' });
     const day = await db.aiCalls.spend({ from });
-    // Today's allowance where redact-names (10%) has no room for one more call; the day has.
-    const allowance = (used.costMicroUsd + redactNamesTask.maxCostMicroUsd) * 10 - 10;
+    // Today's allowance where the share of redact-names has no room for one more call; the day has.
+    const allowance =
+      Math.floor(
+        (used.costMicroUsd + redactNamesTask.maxCostMicroUsd) / redactNamesTask.dailyShare,
+      ) - 100;
     expect(allowance).toBeGreaterThan(day.costMicroUsd + 2 * redactNamesTask.maxCostMicroUsd);
     const tight = runtime({
       limits: { monthlyMicroUsd: 1_000 * USD, dailyCapMicroUsd: allowance },

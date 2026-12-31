@@ -17,6 +17,7 @@ export {
   MEASUREMENT_NOTE,
   NO_FORM_NOTE,
   NOT_FOUND,
+  mailboxReturnPage,
   noticePage,
   previewPage,
   privacyPage,

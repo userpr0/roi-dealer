@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   callbackButton,
+  copyButtons,
+  linkButton,
   createOwnerCommandRouter,
   createOwnerNotifier,
   parseCommand,
@@ -11,6 +13,7 @@ import {
   type RejectedAttempt,
   type TelegramUpdate,
   type PhotoContext,
+  type TextContext,
 } from '@roi-dealer/telegram';
 import { createCapturingLogger } from '../../support/logger.js';
 
@@ -52,7 +55,11 @@ function press(
   };
 }
 
-function setup(commands?: BotCommandDefinition[], callbacks?: CallbackHandlerDefinition[]) {
+function setup(
+  commands?: BotCommandDefinition[],
+  callbacks?: CallbackHandlerDefinition[],
+  text?: (context: TextContext) => Promise<boolean>,
+) {
   const { logger, records } = createCapturingLogger('bot');
   const sendMessage = vi.fn<(params: { chatId: number; text: string }) => Promise<void>>(() =>
     Promise.resolve(),
@@ -75,6 +82,7 @@ function setup(commands?: BotCommandDefinition[], callbacks?: CallbackHandlerDef
     commands: commands ?? [{ name: 'status', description: 'Status', handler: status }],
     callbacks: callbacks ?? [{ prefix: 'ap', handler: confirm }],
     client: { sendMessage, editMessageText, answerCallbackQuery },
+    ...(text === undefined ? {} : { text: { handler: text } }),
     logger,
     botUsername: 'roi_bot',
     unknownCommandReply: 'unknown',
@@ -193,6 +201,65 @@ describe('createOwnerCommandRouter', () => {
     expect(
       toBotCommands([{ name: 'status', description: 'Status', handler: () => Promise.resolve() }]),
     ).toEqual([{ command: 'status', description: 'Status' }]);
+  });
+});
+
+describe('plain messages of the owner (step 2b-3c)', () => {
+  const WORDS = 'Yes please, send me the review';
+
+  it('gives them to the text handler and never logs their words', async () => {
+    const handler = vi.fn(async (context: TextContext) => {
+      await context.reply(`took ${String(context.text.length)} characters`);
+      return true;
+    });
+    const { router, sendMessage, records } = setup(undefined, undefined, handler);
+
+    await router(update(WORDS));
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toMatchObject({
+      chatId: OWNER,
+      userId: OWNER,
+      updateId: 55,
+      text: WORDS,
+    });
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      chatId: OWNER,
+      text: `took ${String(WORDS.length)} characters`,
+    });
+    expect(JSON.stringify(records)).not.toContain('review');
+  });
+
+  it('answers with the hint when nobody waits for a text', async () => {
+    const { router, sendMessage } = setup(undefined, undefined, () => Promise.resolve(false));
+    await router(update('hello'));
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ chatId: OWNER, text: 'unknown' });
+  });
+
+  it('keeps commands, strangers and groups away from the handler', async () => {
+    const handler = vi.fn(() => Promise.resolve(true));
+    const { router, sendMessage, status } = setup(undefined, undefined, handler);
+
+    await router(update('/status'));
+    await router(update('/deploy'));
+    await router(update(WORDS, 666));
+    await router(update(WORDS, OWNER, 'group'));
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledOnce();
+    expect(sendMessage.mock.calls.map(([params]) => params.text)).toEqual(['status ok', 'unknown']);
+  });
+
+  it('replies with a generic failure when the handler throws', async () => {
+    const { router, sendMessage, records } = setup(undefined, undefined, () =>
+      Promise.reject(new Error('database unavailable')),
+    );
+    await router(update(WORDS));
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ chatId: OWNER, text: 'failed' });
+    expect(records).toContainEqual(
+      expect.objectContaining({ level: 'error', message: 'telegram text failed' }),
+    );
+    expect(JSON.stringify(records)).not.toContain('review');
   });
 });
 
@@ -357,6 +424,34 @@ describe('callbackButton', () => {
       expect(() => callbackButton('x', data)).toThrow(/callback data/);
     },
   );
+});
+
+describe('copyButtons', () => {
+  it('copies a text in one tap when it fits a button', () => {
+    expect(copyButtons('📋', 'info@sunny.example')).toEqual([
+      { text: '📋', copy_text: { text: 'info@sunny.example' } },
+    ]);
+    expect(copyButtons('📋', 'x'.repeat(256))).toHaveLength(1);
+  });
+
+  it.each([undefined, '', '  ', 'x'.repeat(257)])('shows no button for %j', (copied) => {
+    expect(copyButtons('📋', copied)).toEqual([]);
+  });
+});
+
+describe('linkButton', () => {
+  it('opens a page over https and nothing else', () => {
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?state=x';
+    expect(linkButton('🔗 Войти в Google', url)).toEqual({ text: '🔗 Войти в Google', url });
+    for (const bad of [
+      'http://accounts.google.com/',
+      'tg://user?id=1',
+      'javascript:alert(1)',
+      '',
+    ]) {
+      expect(() => linkButton('x', bad)).toThrow('https');
+    }
+  });
 });
 
 describe('createOwnerNotifier', () => {

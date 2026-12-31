@@ -100,6 +100,38 @@ describe('worker process', () => {
   });
 });
 
+describe('worker process with the application of our Google Cloud project (ADR-0031)', () => {
+  it('opens the mail desk, tells the bot so and never logs the secret', async () => {
+    const test = await createTestDatabase();
+    const service = startService('apps/worker/src/main.ts', {
+      NODE_ENV: 'test',
+      DATABASE_URL: test.url,
+      PUBLIC_API_URL: 'https://api.example',
+      GMAIL_CLIENT_ID: 'fixture-client.apps.googleusercontent.com',
+      GMAIL_CLIENT_SECRET: 'fixture-secret-of-the-application',
+      GOV_UK_URL: 'http://127.0.0.1:9',
+      WIKIMEDIA_API_URL: 'http://127.0.0.1:9/api/rest_v1',
+      OVERTURE_BUCKET_URL: 'http://127.0.0.1:9/',
+    });
+    try {
+      await service.waitForLog((line) => line['message'] === 'the mail desk is open');
+      await vi.waitFor(async () => {
+        expect(await test.database.services.heartbeats()).toEqual([
+          expect.objectContaining({
+            setup: expect.objectContaining({ mailboxes: true }) as unknown,
+          }),
+        ]);
+      });
+      service.child.kill('SIGTERM');
+      await expect(service.waitForExit()).resolves.toEqual({ code: 0, signal: null });
+      expect(JSON.stringify(service.logs) + service.stderr()).not.toContain('fixture-');
+    } finally {
+      service.kill();
+      await test.drop();
+    }
+  });
+});
+
 describe('worker process with a database (PHASE 05)', () => {
   it('asks the owner for access, collects evidence after the grant and stops cleanly', async () => {
     const test = await createTestDatabase();
@@ -137,7 +169,7 @@ describe('worker process with a database (PHASE 05)', () => {
           expect.objectContaining({
             service: 'worker',
             version: 'f00dfee',
-            setup: { ai: [], ai_free: [], site_robot: false },
+            setup: { ai: [], ai_free: [], site_robot: false, mailboxes: false },
           }),
         ]);
       });

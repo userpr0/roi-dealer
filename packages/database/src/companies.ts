@@ -1,4 +1,5 @@
 import {
+  clientTextsSince,
   DomainError,
   LETTER_TEXT_RETENTION_DAYS,
   LOST_COMPANY_RETENTION_DAYS,
@@ -271,9 +272,13 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
     eraseContact: (companyId, actor) =>
       translated(async () => {
         await authorize(executor, actor, 'company.contacts');
-        // The texts of its letters go with the contacts: they name the company (phase 44 part 2b).
+        // The texts of its letters and its own words go with the contacts (phase 44 part 2b).
         await executor`
           delete from outreach_letter_texts t using outreach_letters l
+          where l.id = t.letter_id and l.company_id = ${companyId}
+        `;
+        await executor`
+          delete from outreach_client_texts t using outreach_letters l
           where l.id = t.letter_id and l.company_id = ${companyId}
         `;
         const rows = await executor`
@@ -288,6 +293,10 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
         const address = email.trim().toLowerCase();
         await executor`
           delete from outreach_letter_texts t using outreach_letters l, company_contacts c
+          where l.id = t.letter_id and c.company_id = l.company_id and lower(c.email) = ${address}
+        `;
+        await executor`
+          delete from outreach_client_texts t using outreach_letters l, company_contacts c
           where l.id = t.letter_id and c.company_id = l.company_id and lower(c.email) = ${address}
         `;
         const rows = await executor`
@@ -316,13 +325,27 @@ export function createCompanyQueries(executor: Executor): CompanyQueries {
               or k.status = 'do_not_contact')
           returning c.company_id
         `;
-        // Texts of letters: with the contacts, of cancelled drafts, and 30 days after sending.
+        // Texts of letters: with the contacts, of cancelled drafts, and 30 days after sending. An
+        // answer to a client lives as long as the client's words: until it leaves, and no longer
+        // than `CLIENT_TEXT_RETENTION_HOURS` (step 2b-3c).
+        const companies = rows.map((row) => row.company_id);
+        const wordsBefore = clientTextsSince(now);
         await executor`
           delete from outreach_letter_texts t using outreach_letters l
           where l.id = t.letter_id
-            and (l.company_id = any(${rows.map((row) => row.company_id)}::uuid[])
+            and (l.company_id = any(${companies}::uuid[])
               or l.status = 'cancelled'
-              or (l.sent_at is not null and l.sent_at < ${textsBefore}))
+              or (l.sent_at is not null and l.sent_at < ${textsBefore})
+              or (l.kind = 'answer' and (l.status not in ('draft', 'approved') or not exists (
+                select 1 from outreach_client_texts w
+                where w.letter_id = l.id and w.recorded_at >= ${wordsBefore}
+              ))))
+        `;
+        await executor`
+          delete from outreach_client_texts t using outreach_letters l
+          where l.id = t.letter_id
+            and (l.company_id = any(${companies}::uuid[])
+              or l.status not in ('draft', 'approved') or t.recorded_at < ${wordsBefore})
         `;
         return rows.length;
       }),

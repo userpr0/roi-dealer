@@ -90,7 +90,13 @@ afterAll(async () => {
   await test.drop();
 });
 
-const chat = () => ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
+const chat = () =>
+  ownerRouter({
+    logger,
+    commands: center.commands,
+    callbacks: center.callbacks,
+    text: center.text,
+  });
 type Chat = ReturnType<typeof chat>;
 
 async function mailbox(): Promise<OutreachMailbox> {
@@ -240,21 +246,29 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     const yes = owner.buttons().find((data) => data.startsWith('oo:y:')) ?? '';
     const said = await press(owner, 'y');
     expect(said).toContain(`💬 ${company.code}: ответили. Других писем цепочки не будет.`);
-    // The next step after a «yes» (D-105): the answer, the gift, the first paid job.
-    expect(said).toContain('Thank you! I will send the review and the five pictures');
-    expect(said).toContain(`«подарок для ${company.code}, сайт https://www.answer-a.example/»`);
-    expect(said).toContain('To start: fixing up to 3 of the issues from the review');
+    // The next step (step 2b-3c): the bot waits for the client's letter.
+    expect(said).toContain('пришлите сюда письмо клиента следующим сообщением');
     expect(await statusOf(company.id)).toBe('replied');
     expect(await letterStatus(second)).toBe('cancelled');
-    // The result carries the next step.
-    expect(owner.buttons().map((data) => data.split(':')[1])).toEqual(['a', 'd', 'i', 's', 'p']);
+    // The result carries the next step: the draft and the ready lines, then the marks.
+    expect(owner.buttons().map((data) => data.split(':').slice(0, 2).join(':'))).toEqual([
+      'or:p',
+      'or:l',
+      'oo:a',
+      'oo:d',
+      'oo:i',
+      'oo:s',
+      'oo:p',
+    ]);
 
     // The same question pressed again changes nothing; a button of the old card shows the new one.
     await owner.press(yes);
     expect(owner.last()?.text).toContain('Карточка устарела');
     await owner.press(stale);
     expect(owner.last()?.text).toContain('Ждёт вашего ответа 0 мин.');
-    expect(owner.last()?.text).toContain('🎁 Согласились на разбор и картинки?');
+    expect(owner.last()?.text).toContain(
+      `«подарок для ${company.code}, сайт https://www.answer-a.example/»`,
+    );
     expect(await statusOf(company.id)).toBe('replied');
 
     clockMs += 70 * MINUTE_MS;
@@ -290,7 +304,8 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(await mark(owner, company.code, 'i')).toContain('не интересно. Больше не пишем.');
     expect(await statusOf(company.id)).toBe('lost');
     expect(await letterStatus(second)).toBe('cancelled');
-    expect(owner.buttons()).toEqual([]);
+    // Nothing more about this company: only «Следующее дело».
+    expect(owner.buttons()).toEqual(['dy:n']);
 
     expect(await mark(owner, company.code, 'r')).toContain('ответили');
     expect(await statusOf(company.id)).toBe('replied');
@@ -497,8 +512,8 @@ describe('what a company answered (phase 44 part 2b, step 2b-3b)', () => {
     expect(lines[0]).toMatch(
       /^✉️ Письма недели: отправлено \d+, ответили \d+, сделки 4 → \/outreach$/,
     );
-    expect(lines[1]).toBe('✏️ Правки недели: писем никто не менял.');
-    expect(lines[2]).toContain('postmaster.google.com');
+    expect(lines[1]).toContain('postmaster.google.com');
+    expect(lines).toHaveLength(2);
     const logged = JSON.stringify(records);
     expect(logged).not.toMatch(/Sunny|\.example|\+1813/);
     // The journal of commands is never deleted, so no contact may stand in its results.

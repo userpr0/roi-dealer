@@ -38,7 +38,9 @@ import {
   type InlineKeyboard,
   type InlineKeyboardButton,
 } from '@roi-dealer/telegram';
+import { nextThingButton } from './day-button.js';
 import { CONFIRMATION_TTL_MS } from './kill-switch.js';
+import type { ChatMessage } from './letter-variants.js';
 import { shorten } from './texts.js';
 
 /*
@@ -51,6 +53,7 @@ import { shorten } from './texts.js';
 /** Buttons: `cl:<action>:…` (statuses, contacts, refusal, work, confirmations). */
 export const CLIENTS_PREFIX = 'cl';
 const MAX_PENDING = 30;
+const DAY_MS = 86_400_000;
 const SHOWN_CLIENTS = 8;
 
 export const CLIENT_STATUS_LABELS: Readonly<Record<ClientStatus, string>> = {
@@ -306,6 +309,34 @@ export interface ClientsFlow {
   readonly clients: (context: CommandContext) => Promise<void>;
   readonly work: (context: CommandContext) => Promise<void>;
   readonly handleButton: (context: CallbackContext) => Promise<void>;
+  /** The works that wait for a person now, with the next step of each (/day). */
+  readonly openWorks: () => Promise<ChatMessage>;
+}
+
+/** A work that waits for a person: for the contract and the prepayment, or for the work itself. */
+export interface OpenWork {
+  readonly client: Client;
+  readonly work: Engagement;
+}
+
+/** The open works of the clients of a deal, the longest wait first. */
+export async function listOpenWorks({
+  repositories,
+}: Pick<Database, 'repositories'>): Promise<OpenWork[]> {
+  const clients = new Map(
+    (await repositories.clients.listByStatuses(['won', 'active'])).map((client) => [
+      client.id,
+      client,
+    ]),
+  );
+  const works = await repositories.engagements.listByClients([...clients.keys()]);
+  return works
+    .flatMap((work) => {
+      const client = clients.get(work.clientId);
+      const open = work.status === 'proposed' || work.status === 'active';
+      return client === undefined || !open ? [] : [{ client, work }];
+    })
+    .sort((one, other) => timestampMs(one.work.updatedAt) - timestampMs(other.work.updatedAt));
 }
 
 type Pending =
@@ -367,7 +398,43 @@ export function createClientsFlow(deps: ClientsFlowDeps): ClientsFlow {
   ];
   const expires = (): number => nowMs() + CONFIRMATION_TTL_MS;
 
-  async function clientsView(actor: Actor): Promise<{ text: string; keyboard: InlineKeyboard }> {
+  /** The next states of a work, each on its button. */
+  const workMoves = (work: Engagement, name: string): InlineKeyboardButton[] =>
+    engagementLifecycle
+      .nextStates(work.status)
+      .map((status) =>
+        callbackButton(
+          `${name} → ${ENGAGEMENT_STATUS_LABELS[status]}`,
+          `${CLIENTS_PREFIX}:w:${work.id}:${String(work.version)}:${ENGAGEMENT_CODES[status]}`,
+        ),
+      );
+
+  async function openWorksView(): Promise<ChatMessage> {
+    const works = await listOpenWorks(database);
+    if (works.length === 0) return { text: '🧾 Открытых работ нет.', keyboard: [] };
+    const shown = works.slice(0, SHOWN_CLIENTS);
+    const lines = ['🧾 Работы клиентов, дольше всех ждут — первыми'];
+    for (const { client, work } of shown) {
+      const days = Math.floor((nowMs() - timestampMs(work.updatedAt)) / DAY_MS);
+      lines.push(
+        `${client.code} · ${shorten(work.package, 60)} · ${formatUsd(usd(work.priceCents))}`,
+        `   ${
+          work.status === 'proposed'
+            ? `ждёт договора и предоплаты. Деньги пришли — /income <сумма> прямой ${client.code} предоплата`
+            : 'в работе. Готово — отдайте клиенту и нажмите «сдана»'
+        }${days === 0 ? '' : ` · ${String(days)} дн.`}`,
+      );
+    }
+    if (works.length > shown.length) {
+      lines.push(`… и ещё ${String(works.length - shown.length)} — в /clients.`);
+    }
+    return {
+      text: lines.join('\n'),
+      keyboard: shown.map(({ client, work }) => workMoves(work, client.code)),
+    };
+  }
+
+  async function clientsView(actor: Actor): Promise<ChatMessage> {
     const current = nowMs();
     const [funnel, money, open] = await Promise.all([
       database.clients.funnel(actor),
@@ -450,7 +517,7 @@ export function createClientsFlow(deps: ClientsFlowDeps): ClientsFlow {
     return { text: lines.join('\n'), keyboard };
   }
 
-  async function workView(client: Client): Promise<{ text: string; keyboard: InlineKeyboard }> {
+  async function workView(client: Client): Promise<ChatMessage> {
     const works = await database.repositories.engagements.listByClients([client.id]);
     if (works.length === 0) {
       return { text: `🧾 У ${client.code} работ нет.\n\n${WORK_USAGE}`, keyboard: [] };
@@ -461,14 +528,7 @@ export function createClientsFlow(deps: ClientsFlowDeps): ClientsFlow {
       lines.push(
         `${shorten(work.package, 60)} · ${formatUsd(usd(work.priceCents))} · ${ENGAGEMENT_STATUS_LABELS[work.status]}`,
       );
-      const moves = engagementLifecycle
-        .nextStates(work.status)
-        .map((status) =>
-          callbackButton(
-            `${shorten(work.package, 18)} → ${ENGAGEMENT_STATUS_LABELS[status]}`,
-            `${CLIENTS_PREFIX}:w:${work.id}:${String(work.version)}:${ENGAGEMENT_CODES[status]}`,
-          ),
-        );
+      const moves = workMoves(work, shorten(work.package, 18));
       if (moves.length > 0) keyboard.push(moves);
     }
     return { text: lines.join('\n'), keyboard };
@@ -558,6 +618,8 @@ export function createClientsFlow(deps: ClientsFlowDeps): ClientsFlow {
   }
 
   return {
+    openWorks: openWorksView,
+
     async client(context) {
       if (context.args.trim() === '') {
         await context.reply(CLIENT_FORM);
@@ -643,7 +705,7 @@ export function createClientsFlow(deps: ClientsFlowDeps): ClientsFlow {
         const text = await runConfirmed(context, item);
         pending.delete(first ?? '');
         context.logger.info('owner client command', { kind: item.kind });
-        await context.edit(text);
+        await context.edit(text, [[nextThingButton()]]);
         await context.answer('Готово');
         return;
       }

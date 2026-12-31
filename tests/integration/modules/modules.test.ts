@@ -194,12 +194,14 @@ describe('/modules (phase 41)', () => {
     const chat = ownerRouter({ logger, commands: center.commands, callbacks: center.callbacks });
     await chat.send('/modules');
     const view = chat.last()?.text ?? '';
-    expect(view).toContain('🧩 Модули — 26: с выключателем 16');
+    expect(view).toContain('🧩 Модули — 29: с выключателем 18');
     expect(view).toContain('Агенты');
     // Phase 44: the company base from Overture and the site robot, each with its switch.
     expect(view).toContain('Роботы');
     expect(chat.buttons()).toContain('mo:p:source:overture-places');
     expect(chat.buttons()).toContain('mo:p:robot:site-check');
+    // Step 2b-4: the mailboxes in the system have their switch, too.
+    expect(chat.buttons()).toContain('mo:p:robot:mailbox');
     expect(view).toContain('• Сторож трат · v1 · не выключается');
     expect(view).toContain('• Бот-пульт владельца · v1 · смотрит сторож (/status)');
     expect(chat.buttons()).toContain('mo:p:pulse:wikimedia-pageviews');

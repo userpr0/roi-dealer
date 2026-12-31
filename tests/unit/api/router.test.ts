@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAILBOX_CALLBACK_PATH } from '@roi-dealer/domain';
 import { createHealthRegistry } from '@roi-dealer/observability';
 import { loadApiConfig } from '../../../apps/api/src/config.js';
 import {
@@ -46,6 +47,44 @@ describe('api router', () => {
       status: 404,
       body: { error: 'not_found' },
     });
+  });
+});
+
+describe('the return from the sign-in of a mailbox (ADR-0031)', () => {
+  const returns: unknown[] = [];
+  const page = { status: 200, html: '<p>ok</p>' };
+  const router = createRouter({
+    health: createHealthRegistry({ service: 'api' }),
+    site: {
+      preview: () => Promise.resolve(page),
+      landing: () => Promise.resolve(page),
+      privacy: () => page,
+      mailboxReturn: (state, code) => {
+        returns.push([state, code]);
+        return Promise.resolve(page);
+      },
+    },
+  });
+
+  it('hands over Google’s answer; a program that only looks does not use the link up', async () => {
+    const path = MAILBOX_CALLBACK_PATH;
+    const query = { state: 's', code: 'c' };
+    for (const method of ['HEAD', 'POST']) {
+      await expect(router({ method, path, query })).resolves.toMatchObject({
+        status: 405,
+        headers: { allow: 'GET' },
+      });
+    }
+    await expect(router({ method: 'GET', path, query })).resolves.toMatchObject({
+      status: 200,
+      html: page.html,
+    });
+    // The person refused: Google sends an error instead of a code.
+    await router({ method: 'GET', path, query: { state: 's', error: 'access_denied' } });
+    expect(returns).toEqual([
+      ['s', 'c'],
+      ['s', undefined],
+    ]);
   });
 });
 

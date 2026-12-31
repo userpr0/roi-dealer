@@ -287,6 +287,8 @@ export {
 export {
   createOutreachResultQueries,
   OUTREACH_CUTS,
+  type AnswerKind,
+  type AnswerKindCount,
   type Conversation,
   type ConversationSearch,
   type EditEntry,
@@ -298,12 +300,32 @@ export {
   type OutreachNumbers,
   type OutreachResultQueries,
   type ResultsPeriod,
+  type VersionResult,
 } from './outreach-results.js';
 export {
+  createMailboxQueries,
+  type ApprovedLetter,
+  type GmailIds,
+  type MailboxNews,
+  type MailboxQueries,
+  type MailboxSignIn,
+  type NewsReason,
+  type StoredMailboxKey,
+} from './mailboxes.js';
+export {
+  createOutreachReplyQueries,
+  type OpenReply,
+  type OutreachReplyQueries,
+  type ReplyRequest,
+  type WaitingCompany,
+} from './outreach-replies.js';
+export {
   createOutreachVariantQueries,
+  type FailedPress,
   type LetterAuthor,
   type LetterVariant,
   type LetterVariants,
+  type ModelChoice,
   type OutreachVariantQueries,
   type VariantAnswer,
   type VariantRequest,

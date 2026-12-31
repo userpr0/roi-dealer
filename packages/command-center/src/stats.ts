@@ -8,6 +8,7 @@ import {
 } from '@roi-dealer/domain';
 import type { CycleCounts, Database } from '@roi-dealer/database';
 import { monthReport } from '@roi-dealer/economics';
+import type { Logger } from '@roi-dealer/observability';
 import type { InlineKeyboard } from '@roi-dealer/telegram';
 import { COST_LABELS } from './economics.js';
 import {
@@ -19,6 +20,7 @@ import {
 } from './experiments.js';
 import { buildDigest } from './digest.js';
 import { formatKyivDate } from './kyiv-time.js';
+import { weeklyImprovement } from './improvement.js';
 import { outreachWeekLines } from './outreach-report.js';
 import { forecastReviewLine } from './roi.js';
 import { weeklyRadarText } from './radar.js';
@@ -171,19 +173,27 @@ export function isReviewDay(kyivDate: string): boolean {
   return new Date(`${kyivDate}T12:00:00.000Z`).getUTCDay() === 1;
 }
 
+export interface WeeklyReviewDelivery {
+  readonly deliver: (text: string) => Promise<void>;
+  /** Without it the review has no proposals with buttons. */
+  readonly deliverCard?: ((text: string, keyboard?: InlineKeyboard) => Promise<void>) | undefined;
+  readonly logger: Logger;
+  /** The owner's open items (/todo, D-098), checked before the transaction. */
+  readonly todo?: string | undefined;
+}
+
 /**
  * Sends the weekly review on Monday instead of the daily digest (D-014 п.12), once: the command
  * key is the digest's `digest-<date>`. The summary and the daily digest go as one message, then
- * one message per proposal with its buttons (when cards can be delivered).
+ * «Что улучшить» (D-117), the radar and one message per proposal with its buttons (when cards can
+ * be delivered). What follows the summary is prepared before anything is sent: a part that cannot
+ * be prepared is named in the summary and left out, so it neither stops nor repeats the review.
  */
 export async function sendWeeklyReview(
   database: Database,
   date: string,
   nowMs: number,
-  deliver: (text: string) => Promise<void>,
-  deliverCard?: (text: string, keyboard?: InlineKeyboard) => Promise<void>,
-  /** The owner's open items (/todo, D-098), checked before the transaction. */
-  todo?: string,
+  { deliver, deliverCard, logger, todo }: WeeklyReviewDelivery,
 ): Promise<'sent' | 'already_sent'> {
   const key = `digest-${date}`;
   const { outcome } = await database.command(
@@ -200,14 +210,38 @@ export async function sendWeeklyReview(
         nowMs,
         todo,
       );
-      await deliver(`${await weeklyReviewText(database, nowMs)}\n\n${daily}`);
-      // The weekly radar of the scouts (D-052), when they have topics.
-      const radar = await weeklyRadarText(database, nowMs);
-      if (radar !== undefined) await deliver(radar);
-      if (deliverCard !== undefined) {
-        for (const proposal of await weeklyProposals(database, nowMs)) {
-          await deliverCard(proposal.text, proposal.keyboard);
+      const review = await weeklyReviewText(database, nowMs);
+      const failed: string[] = [];
+      const part = async <T>(title: string, prepare: () => Promise<T>): Promise<T | undefined> => {
+        try {
+          return await prepare();
+        } catch (error) {
+          failed.push(title);
+          logger.error('a part of the weekly review failed', { part: title, error });
+          return undefined;
         }
+      };
+      const improvement = await part('«Что улучшить»', () => weeklyImprovement(database, nowMs));
+      // The weekly radar of the scouts (D-052), when they have topics.
+      const radar = await part('радар недели', () => weeklyRadarText(database, nowMs));
+      const proposals =
+        deliverCard === undefined
+          ? undefined
+          : await part('предложения по тестам', () => weeklyProposals(database, nowMs));
+
+      await deliver(
+        [
+          review,
+          ...(failed.length === 0
+            ? []
+            : [`⚠️ Не посчиталось: ${failed.join(', ')}. Остальное верно; перешлите это Claude.`]),
+          daily,
+        ].join('\n\n'),
+      );
+      if (improvement !== undefined) await deliver(improvement);
+      if (radar !== undefined) await deliver(radar);
+      for (const proposal of proposals ?? []) {
+        await deliverCard?.(proposal.text, proposal.keyboard);
       }
       return { sentAt: toTimestamp(new Date(nowMs)) };
     },

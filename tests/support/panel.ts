@@ -72,5 +72,5 @@ export function createPanelDriver(center: CommandCenter, logger: Logger, ownerTe
 }
 
 export function buttons(message: PanelMessage | undefined): string[] {
-  return (message?.keyboard ?? []).flat().map((button) => button.callback_data);
+  return (message?.keyboard ?? []).flat().flatMap((button) => button.callback_data ?? []);
 }

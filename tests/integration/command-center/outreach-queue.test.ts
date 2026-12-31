@@ -189,8 +189,7 @@ async function pressAndConfirm(owner: ReturnType<typeof chat>, prefix: string): 
 
 /** Why letters were changed so far. */
 const edits = async () =>
-  (await db.outreachResults.editStats({ from: time(0), to: time(T0 + 30 * DAY_MS) }, OWNER))
-    .reasons;
+  (await db.outreachResults.editStats('chain', OWNER)).flatMap((version) => version.reasons);
 
 describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => {
   it('asks for the signature and a mailbox first, then shows the card composed by code', async () => {
@@ -264,6 +263,8 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
 
     const dueOn = nextStepDue(2, { first: TODAY });
     expect(done).toContain(`Письмо 2 встанет в очередь ${dueOn}`);
+    // «Следующее дело» (/day) goes on without a command.
+    expect(owner.buttons()).toEqual(['dy:n']);
     const letters = await db.repositories.outreachLetters.listByCompany(
       sent?.companyId ?? expect.unreachable(),
     );
@@ -317,6 +318,10 @@ describe('the seller’s queue of letters (phase 44 part 2b, step 2b-3)', () => 
     expect(await pressReason(owner, 'generic')).toContain('✅ Текст сохранён');
     expect(await db.outreach.letterText(outreachLetterIdSchema.parse(id), OWNER)).toEqual({ body });
     expect(await edits()).toEqual([{ reason: 'generic', count: 1 }]);
+    await owner.press(owner.button('Открыть письмо'));
+    expect(owner.last()?.text).toContain(
+      'Just making sure my note about your website reached you.',
+    );
   });
 
   it('stops a letter: «rewrite» returns the company to the writer, «do not write» drops it', async () => {

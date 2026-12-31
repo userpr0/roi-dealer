@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import type {
   Conversation,
   ConversationSearch,
@@ -6,49 +5,52 @@ import type {
   TransactionScope,
 } from '@roi-dealer/database';
 import {
-  cancelLetter,
   clientCode,
   clientIdSchema,
-  COMPANY_AFTER_OUTCOME,
   companyCode,
   companyIdSchema,
   createClient,
   createEngagement,
   draftLetter,
+  EDIT_REASONS,
   engagementIdSchema,
-  GIFT_ITEMS,
   introOffer,
   introOfferLine,
   lettersDay,
-  mailboxPauseReason,
-  markLetter,
   moveClient,
   moveCompany,
   outreachLetterIdSchema,
-  pauseMailbox,
   replyWait,
   sendLetter,
   timestampMs,
   type Actor,
-  type Company,
   type CompanyId,
   type CompanyStatus,
-  type OutreachLetter,
-  type OutreachMailbox,
+  type EditReason,
+  type OutreachLetterId,
   type Timestamp,
 } from '@roi-dealer/domain';
-import { KNOWN_MAIL_DOMAINS, OUTREACH_GUARD } from '@roi-dealer/outreach';
+import {
+  cancelOpenLetters,
+  KNOWN_MAIL_DOMAINS,
+  markCompany,
+  openConversation,
+  type OpenConversation,
+} from '@roi-dealer/outreach';
 import { uuidv7 } from '@roi-dealer/shared';
 import {
   callbackButton,
   type CallbackContext,
+  type CallbackButton,
   type CommandContext,
   type InlineKeyboard,
   type InlineKeyboardButton,
 } from '@roi-dealer/telegram';
 import { areaLabel, COMPANY_STATUS_LABELS, nicheLabel } from './companies.js';
-import { CONFIRMATION_TTL_MS } from './kill-switch.js';
+import { createConfirmations } from './confirmations.js';
+import { nextThingButton } from './day-button.js';
 import { formatKyivDate } from './kyiv-time.js';
+import type { ChatMessage } from './letter-variants.js';
 import {
   bundleHelp,
   firstPrices,
@@ -57,6 +59,21 @@ import {
   type DealTerms,
   type DealWork,
 } from './outreach-deals.js';
+import {
+  bouncesPauseText,
+  companyButton,
+  dealButton,
+  editReasonRows,
+  MARKS,
+  markButton,
+  MARKS_OF,
+  OUTREACH_OUTCOMES_PREFIX,
+  WAIT_MARKS,
+  waitText,
+  type Mark,
+} from './outreach-marks.js';
+import type { OutreachRepliesFlow } from './outreach-replies.js';
+import { leavingAnswer } from './outreach-sending.js';
 import { shorten } from './texts.js';
 
 /*
@@ -65,14 +82,13 @@ import { shorten } from './texts.js';
  * they answered, I answered them, not interested, do not write, a complaint, a returned letter, a
  * deal. Every mark is confirmed and runs as one idempotent command; any of them stops the chain. A
  * refusal deletes the address for good, a complaint or returned letters pause the mailbox at once.
- * After a "yes" the bot says how the gift is prepared (D-105: a review of the site and five
- * pictures) and gives the line of the first paid job. A deal makes the client and their work with
- * the price from code (/deal). Only codes are stored: never the words of an answer.
+ * After «Ответили» the bot waits for the client's letter and drafts the answer (`outreach-replies.ts`,
+ * step 2b-3c); «Ответил клиенту» asks whether the draft went out as it was, corrected or in the
+ * seller's own words — whose text people send and why they change it is what the letters learn from.
+ * A deal makes the client and their work with the price from code (/deal). Only codes are stored
+ * here: never the words of an answer.
  */
 
-/** Buttons: `oo:<action>:<company>:<version>`, `oo:<y|c>:<nonce>`. */
-export const OUTREACH_OUTCOMES_PREFIX = 'oo';
-const MAX_PENDING = 30;
 const MAX_MATCHES = 5;
 const MAX_WAITING = 10;
 const CHAIN_LETTERS = 3;
@@ -85,32 +101,6 @@ export const REPLY_USAGE = [
   '/reply P-000123',
 ].join('\n');
 
-/** What a seller marks, by the letter of its button. */
-const MARKS = {
-  r: 'replied',
-  a: 'answered',
-  i: 'not_interested',
-  s: 'stop',
-  p: 'complaint',
-  b: 'bounced',
-} as const;
-type Mark = (typeof MARKS)[keyof typeof MARKS];
-
-const MARK_BUTTONS: Readonly<Record<Mark, { readonly action: string; readonly label: string }>> = {
-  replied: { action: 'r', label: '💬 Ответили' },
-  answered: { action: 'a', label: '✅ Ответил клиенту' },
-  not_interested: { action: 'i', label: '🙅 Не интересно' },
-  stop: { action: 's', label: '🚫 Не пишите' },
-  complaint: { action: 'p', label: '⚠️ Жалоба на спам' },
-  bounced: { action: 'b', label: '↩️ Вернулось' },
-};
-
-/** The marks a company may get now; a client and a refusal get none. */
-const MARKS_OF: Readonly<Partial<Record<CompanyStatus, readonly Mark[]>>> = {
-  contacted: ['replied', 'bounced', 'not_interested', 'stop', 'complaint'],
-  replied: ['answered', 'not_interested', 'stop', 'complaint'],
-  lost: ['replied', 'stop', 'complaint'],
-};
 const DEAL_FROM: readonly CompanyStatus[] = ['contacted', 'replied'];
 
 /** What to look for, from the seller's words after /reply. */
@@ -134,26 +124,10 @@ export function replySearch(text: string): ConversationSearch | undefined {
   return words.length < 3 ? undefined : { by: 'name', value: words };
 }
 
-/** «12 мин», «2 ч 10 мин», «3 дн.» */
-export function waitText(minutes: number): string {
-  if (minutes < 60) return `${String(minutes)} мин`;
-  const hours = Math.floor(minutes / 60);
-  if (hours >= 48) return `${String(Math.floor(hours / 24))} дн.`;
-  const rest = minutes % 60;
-  return rest === 0 ? `${String(hours)} ч` : `${String(hours)} ч ${String(rest)} мин`;
-}
-
-const WAIT_MARKS = { ok: '💬', nudge: '⏰', escalate: '🔴' } as const;
-
-interface View {
-  readonly text: string;
-  readonly keyboard: InlineKeyboard;
-}
-
 type Pending =
   | {
       readonly kind: 'mark';
-      readonly mark: Mark;
+      readonly mark: Exclude<Mark, 'answered'>;
       readonly companyId: string;
       readonly version: number;
     }
@@ -164,87 +138,47 @@ type Pending =
       readonly works: readonly DealWork[];
       /** A payment at will for the gift: the work is already with the client (D-105). */
       readonly gift: boolean;
+    }
+  | {
+      readonly kind: 'answered';
+      readonly companyId: string;
+      readonly version: number;
+      /** The draft of the answer in the bot. */
+      readonly draft?: SeenDraft | undefined;
     };
 
-interface Remembered {
-  readonly item: Pending;
-  readonly seller: string;
-  readonly expiresAtMs: number;
+interface SeenDraft {
+  readonly letterId: OutreachLetterId;
+  /** The variant whose text the person saw. */
+  readonly variant: number;
 }
+
+/** What the seller sent to the client: the draft, corrected or not, or their own words. */
+type SentAnswer = 'own' | { readonly draft: SeenDraft; readonly edited?: EditReason | undefined };
 
 export interface OutreachOutcomesDeps {
   readonly database: Database;
   readonly now: () => Timestamp;
   /** The seller who pressed: the owner now; team members with phase 40. */
   readonly seller: (telegramUserId: number) => Actor;
+  /** The drafts of answers to clients (step 2b-3c). */
+  readonly replies: Pick<OutreachRepliesFlow, 'askForLetter' | 'offer'>;
 }
 
 export interface OutreachOutcomesFlow {
   readonly reply: (context: CommandContext) => Promise<void>;
   readonly deal: (context: CommandContext) => Promise<void>;
   readonly handleButton: (context: CallbackContext) => Promise<void>;
-}
-
-const actorKey = (actor: Actor): string => `${actor.type}:${actor.id}`;
-
-/** What a confirmed mark works on, read again inside its transaction. */
-interface Marked {
-  readonly company: Company;
-  readonly conversation: Conversation;
-  readonly letter: OutreachLetter;
-  readonly mailbox: OutreachMailbox;
-}
-
-/** No more letters of the chain: its drafts are cancelled. */
-async function stopChain(
-  scope: TransactionScope,
-  companyId: CompanyId,
-  actor: Actor,
-  at: Timestamp,
-): Promise<void> {
-  const letters = await scope.repositories.outreachLetters.listByCompany(companyId);
-  for (const letter of letters) {
-    if (letter.status !== 'draft') continue;
-    await scope.repositories.outreachLetters.update(cancelLetter(letter, { actor, at }), actor);
-  }
-}
-
-/** The company said no: its address goes to «do not write», every contact with it is deleted. */
-async function forgetAddress(
-  scope: TransactionScope,
-  { company, letter }: Marked,
-  actor: Actor,
-  at: Timestamp,
-): Promise<void> {
-  const address = await scope.outreach.letterAddress(letter.id, actor);
-  if (address?.email !== undefined) {
-    await scope.clients.refuse(address.email, actor, at);
-    await scope.companies.forgetEmail(address.email, actor);
-  }
-  await scope.companies.eraseContact(company.id, actor);
+  /** The card of a company that waits for an answer; none once it does not wait (/day). */
+  readonly waitingCard: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage | undefined>;
+  /** What to do after an answer left by itself: the gift the client was promised (step 2b-4). */
+  readonly afterAnswer: (seller: Actor, companyId: CompanyId) => Promise<ChatMessage>;
 }
 
 export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): OutreachOutcomesFlow {
-  const { database } = deps;
-  const pending = new Map<string, Remembered>();
+  const { database, replies } = deps;
   const nowMs = (): number => timestampMs(deps.now());
-
-  function remember(item: Pending, seller: Actor): string {
-    const current = nowMs();
-    for (const [nonce, entry] of pending) if (entry.expiresAtMs <= current) pending.delete(nonce);
-    while (pending.size >= MAX_PENDING) {
-      const oldest = pending.keys().next().value;
-      if (oldest === undefined) break;
-      pending.delete(oldest);
-    }
-    const nonce = randomBytes(8).toString('hex');
-    pending.set(nonce, {
-      item,
-      seller: actorKey(seller),
-      expiresAtMs: current + CONFIRMATION_TTL_MS,
-    });
-    return nonce;
-  }
+  const pending = createConfirmations<Pending>(nowMs);
 
   async function ask(
     context: CommandContext | CallbackContext,
@@ -253,13 +187,62 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     question: string,
     yes: string,
   ): Promise<void> {
-    const nonce = remember(item, seller);
+    const key = pending.remember(item, seller);
     await context.reply(`${question}\n\nПодтверждение действует 10 минут.`, [
       [
-        callbackButton(yes, `${OUTREACH_OUTCOMES_PREFIX}:y:${nonce}`),
-        callbackButton('Отмена', `${OUTREACH_OUTCOMES_PREFIX}:c:${nonce}`),
+        callbackButton(yes, `${OUTREACH_OUTCOMES_PREFIX}:y:${key}`),
+        callbackButton('Отмена', `${OUTREACH_OUTCOMES_PREFIX}:c:${key}`),
       ],
     ]);
+  }
+
+  /**
+   * «Ответил клиенту». With a draft in the bot one press says what went out: whose words people send
+   * and why they change them is what the instructions learn from.
+   */
+  async function askAnswered(
+    context: CallbackContext,
+    seller: Actor,
+    item: Conversation,
+    shown: number,
+  ): Promise<void> {
+    const answered = {
+      kind: 'answered' as const,
+      companyId: String(item.companyId),
+      version: item.version,
+    };
+    if ((await leavingAnswer(database, item.companyId)) !== undefined) {
+      const { lines, buttons } = await replies.offer(item, seller);
+      await context.reply(lines.join('\n'), [buttons]);
+      return;
+    }
+    const open = await database.outreachReplies.openReply(item.companyId, seller, deps.now());
+    if (open?.written !== true) {
+      await ask(
+        context,
+        seller,
+        answered,
+        `✅ Вы ответили ${companyName(item)} в той же переписке?`,
+        'Да',
+      );
+      return;
+    }
+    // The card of a draft names the variant it shows; from the company's card the last one counts.
+    const { current = 1 } = await database.outreachVariants.of(open.letterId, seller);
+    const variant = shown > 0 ? shown : current;
+    const key = pending.remember(
+      { ...answered, draft: { letterId: open.letterId, variant } },
+      seller,
+    );
+    await context.reply(
+      `✅ Что вы отправили ${companyName(item)}?\n\nПосле ответа письмо клиента и черновик удалятся. Кнопки действуют 10 минут.`,
+      [
+        [callbackButton('📋 Черновик как есть', `${OUTREACH_OUTCOMES_PREFIX}:k:${key}`)],
+        [callbackButton('✏️ Черновик с правками', `${OUTREACH_OUTCOMES_PREFIX}:e:${key}`)],
+        [callbackButton('🙋 Написал сам', `${OUTREACH_OUTCOMES_PREFIX}:w:${key}`)],
+        [callbackButton('Отмена', `${OUTREACH_OUTCOMES_PREFIX}:c:${key}`)],
+      ],
+    );
   }
 
   async function conversationOf(
@@ -274,22 +257,16 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return found;
   }
 
-  function buttonsOf(item: Conversation): InlineKeyboard {
-    const target = `${String(item.companyId)}:${String(item.version)}`;
-    const buttons: InlineKeyboardButton[] = (MARKS_OF[item.status] ?? []).map((mark) =>
-      callbackButton(
-        MARK_BUTTONS[mark].label,
-        `${OUTREACH_OUTCOMES_PREFIX}:${MARK_BUTTONS[mark].action}:${target}`,
-      ),
+  /** The buttons of a company's card; `first` — the draft of an answer, when it waits for one. */
+  function buttonsOf(
+    item: Conversation,
+    first: readonly InlineKeyboardButton[] = [],
+  ): InlineKeyboard {
+    const buttons: CallbackButton[] = (MARKS_OF[item.status] ?? []).map((mark) =>
+      markButton(mark, item),
     );
-    if (DEAL_FROM.includes(item.status)) {
-      buttons.splice(
-        1,
-        0,
-        callbackButton('🤝 Договорились', `${OUTREACH_OUTCOMES_PREFIX}:d:${target}`),
-      );
-    }
-    const rows: InlineKeyboardButton[][] = [];
+    if (DEAL_FROM.includes(item.status)) buttons.splice(1, 0, dealButton(item));
+    const rows: (readonly InlineKeyboardButton[])[] = first.length === 0 ? [] : [first];
     for (let index = 0; index < buttons.length; index += 2) {
       rows.push(buttons.slice(index, index + 2));
     }
@@ -297,21 +274,15 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   /**
-   * What to do after a "yes" (D-105): the answer first, then the gift and the first paid job.
-   * Shown and never stored with a command: it names the company's site.
+   * The line for Claude after the client agreed to the gift (D-105). Shown and never stored with a
+   * command: it names the company's site.
    */
-  async function giftLines(item: Conversation, seller: Actor): Promise<string[]> {
+  async function giftLine(item: Conversation, seller: Actor): Promise<string> {
     const site = (await database.companies.contact(item.companyId, seller))?.site;
-    return [
-      '🎁 Согласились на разбор и картинки? Ответьте сразу:',
-      `Thank you! I will send the ${GIFT_ITEMS[item.offerKind].name} and the five pictures within one business day.`,
-      `Потом напишите Claude: «подарок для ${item.companyCode}, ${site === undefined ? 'сайта нет' : `сайт ${site}`}» — он всё сделает.`,
-      'К подарку добавьте строку о первой работе:',
-      introOfferLine(introOffer(item.companyCode, item.offerKind)),
-    ];
+    return `«подарок для ${item.companyCode}, ${site === undefined ? 'сайта нет' : `сайт ${site}`}»`;
   }
 
-  async function card(item: Conversation, seller: Actor): Promise<View> {
+  async function card(item: Conversation, seller: Actor): Promise<ChatMessage> {
     const mailbox = await database.repositories.outreachMailboxes.getById(item.mailboxId);
     const offer = introOffer(item.companyCode, item.offerKind);
     const least = `$${String(offer.priceCents / 100)}`;
@@ -319,6 +290,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       item.status === 'replied' && item.answeredAt !== undefined
         ? replyWait(item.answeredAt, deps.now())
         : undefined;
+    const answer = await replies.offer(item, seller);
     const lines = [
       `💬 ${item.companyCode}${item.business === undefined ? '' : ` · ${shorten(item.business, 60)}`}`,
       `${nicheLabel(item.niche)} · ${areaLabel(item.area)} · ${COMPANY_STATUS_LABELS[item.status]}`,
@@ -328,8 +300,9 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         ? []
         : [
             `${WAIT_MARKS[wait.level]} Ждёт вашего ответа ${waitText(wait.minutes)}.`,
+            ...answer.lines,
             '',
-            ...(await giftLines(item, seller)),
+            `🎁 Согласились на разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день.`,
           ]),
       '',
     ];
@@ -343,10 +316,10 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         'Что ответила компания? «No», «stop», «unsubscribe», «remove» — это «Не пишите». Автоответ («out of office») — не ответ.',
       );
     }
-    return { text: lines.join('\n').trimEnd(), keyboard: buttonsOf(item) };
+    return { text: lines.join('\n').trimEnd(), keyboard: buttonsOf(item, answer.buttons) };
   }
 
-  async function waitingView(seller: Actor): Promise<View> {
+  async function waitingView(seller: Actor): Promise<ChatMessage> {
     const waiting = await database.outreachResults.conversations(
       { by: 'waiting' },
       MAX_WAITING,
@@ -367,17 +340,14 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       lines.push(
         `${WAIT_MARKS[wait?.level ?? 'ok']} ${item.companyCode} · ${name}${wait === undefined ? '' : ` · ${waitText(wait.minutes)}`}`,
       );
-      const button = callbackButton(
-        item.companyCode,
-        `${OUTREACH_OUTCOMES_PREFIX}:v:${String(item.companyId)}`,
-      );
+      const button = companyButton(item.companyCode, item.companyId);
       const last = rows.at(-1);
       if (last === undefined || last.length >= 3) rows.push([button]);
       else last.push(button);
     }
     lines.push(
       '',
-      'Ответьте в Gmail в той же переписке, лучше за час, и нажмите код компании → «Ответил клиенту».',
+      'Нажмите код компании: пришлёте письмо клиента — подготовлю ответ. Лучше ответить за час.',
       '',
       REPLY_USAGE,
     );
@@ -400,7 +370,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   /** The prices of the first job, for «Договорились» and a bare /deal. */
-  function dealView(item: Conversation): View {
+  function dealView(item: Conversation): ChatMessage {
     const offer = introOffer(item.companyCode, item.offerKind);
     const target = `${String(item.companyId)}:${String(item.version)}`;
     return {
@@ -462,31 +432,30 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     );
   }
 
-  /** What the confirmed mark changes; returns the words for the seller. */
-  async function applyMark(
+  /**
+   * The seller answered the client: the draft they sent, or an answer in their own words, is a sent
+   * letter now; the client's words and every draft are deleted with it.
+   */
+  async function applyAnswered(
     scope: TransactionScope,
-    marked: Marked,
-    mark: Mark,
+    { company, conversation, letter, mailbox }: OpenConversation,
+    sent: SentAnswer,
     actor: Actor,
     at: Timestamp,
   ): Promise<string> {
-    const { company, conversation, letter, mailbox } = marked;
-    const { companies, outreachLetters, outreachMailboxes } = scope.repositories;
-    const code = company.code;
-    const move = (status: CompanyStatus) =>
-      companies.update(moveCompany(company, status, { actor, at }), actor);
-    const record = (outcome: 'replied' | 'not_interested' | 'stop' | 'complaint') =>
-      scope.outreachResults.recordOutcome({ letterId: letter.id, outcome }, actor, at);
-    const pause = async (reason: 'bounces' | 'complaint'): Promise<boolean> => {
-      if (mailbox.status !== 'active') return false;
-      await outreachMailboxes.update(
-        pauseMailbox(mailbox, reason, { actor: OUTREACH_GUARD, at }),
-        OUTREACH_GUARD,
-      );
-      return true;
-    };
-
-    if (mark === 'answered') {
+    const { companies, outreachLetters } = scope.repositories;
+    // An approved answer is on its way: the worker marks it when it leaves.
+    if ((await leavingAnswer(scope, company.id)) !== undefined) {
+      return `📤 ${company.code}: ваш ответ уже уходит сам, отмечать не нужно.`;
+    }
+    // A draft whose day is over cannot be chosen any more: the answer counts as the seller's own.
+    const draft =
+      sent !== 'own' &&
+      (await scope.outreachVariants.choose(sent.draft.letterId, sent.draft.variant, actor, at))
+        ? await outreachLetters.getById(sent.draft.letterId)
+        : undefined;
+    if (sent === 'own' || draft === undefined) {
+      await cancelOpenLetters(scope, company.id, { actor, at }, ['answer']);
       const answer = draftLetter(
         {
           companyId: company.id,
@@ -501,70 +470,67 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       );
       await outreachLetters.insert(answer);
       await outreachLetters.update(sendLetter(answer, mailbox, { actor, at }), actor);
-      await move('contacted');
-      const waited =
-        conversation.answeredAt === undefined
-          ? ''
-          : ` через ${waitText(replyWait(conversation.answeredAt, at).minutes)}`;
-      return `✅ ${code}: вы ответили${waited}. Напишут снова — кнопка ниже.`;
+    } else {
+      await outreachLetters.update(sendLetter(draft, mailbox, { actor, at }), actor);
+      await scope.outreachVariants.take(draft.id, actor, at);
+      if (sent.edited !== undefined) {
+        await scope.outreachResults.recordEdit(
+          { letterId: draft.id, action: 'edit', reason: sent.edited },
+          actor,
+          at,
+        );
+      }
+      await scope.outreachReplies.forgetTexts(draft.id, actor);
     }
+    await companies.update(moveCompany(company, 'contacted', { actor, at }), actor);
+    const waited =
+      conversation.answeredAt === undefined
+        ? ''
+        : ` через ${waitText(replyWait(conversation.answeredAt, at).minutes)}`;
+    return `✅ ${company.code}: вы ответили${waited}. Напишут снова — кнопка ниже.`;
+  }
 
-    await stopChain(scope, company.id, actor, at);
-    if (mark === 'bounced') {
-      await outreachLetters.update(markLetter(letter, 'bounced', { actor, at }), actor);
-      await move('lost');
-      const recent = await scope.outreach.mailboxRecent(mailbox.id, mailbox.updatedAt, actor);
-      const reason = mailboxPauseReason(recent.letters, recent.complaints);
-      const paused = reason !== undefined && (await pause(reason));
-      return [
-        `↩️ ${code}: письмо вернулось, этот адрес больше не берём.`,
-        ...(paused
-          ? [
-              `⛔ ${mailbox.code} на паузе: вернулось больше 2 % последних писем. Не отправляйте с него ничего и напишите Claude — разберём базу. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
-            ]
-          : []),
-      ].join('\n');
+  /** What the confirmed mark changes; returns the words for the seller. */
+  async function applyMark(
+    scope: TransactionScope,
+    marked: OpenConversation,
+    mark: Exclude<Mark, 'answered'>,
+    actor: Actor,
+    at: Timestamp,
+  ): Promise<string> {
+    const { company, mailbox } = marked;
+    const code = company.code;
+    const { paused } = await markCompany(scope, marked, mark, { actor, at });
+    switch (mark) {
+      case 'bounced':
+        return [
+          `↩️ ${code}: письмо вернулось, этот адрес больше не берём.`,
+          ...(paused ? [bouncesPauseText(mailbox.code)] : []),
+        ].join('\n');
+      case 'replied':
+        return `💬 ${code}: ответили. Других писем цепочки не будет.`;
+      case 'not_interested':
+        return `🙅 ${code}: не интересно. Больше не пишем.`;
+      case 'stop':
+        return `🚫 ${code}: адрес удалён и в списке «не писать» навсегда.`;
+      case 'complaint':
+        return [
+          `⚠️ ${code}: жалоба записана, адрес удалён и в списке «не писать» навсегда.`,
+          `⛔ ${mailbox.code} на паузе: не отправляйте с него новых писем. Напишите Claude — разберём, что пошло не так. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
+        ].join('\n');
     }
-    if (mark === 'replied') {
-      await record('replied');
-      await move(COMPANY_AFTER_OUTCOME.replied);
-      return [
-        `💬 ${code}: ответили. Других писем цепочки не будет.`,
-        'Ответьте в Gmail в той же переписке — лучше за час. Текст компании без имени и почты можно прислать Claude: он подготовит ответ.',
-        'Отправили — нажмите «Ответил клиенту».',
-      ].join('\n');
-    }
-    if (mark === 'not_interested') {
-      await record('not_interested');
-      await move(COMPANY_AFTER_OUTCOME.not_interested);
-      return `🙅 ${code}: не интересно. Больше не пишем.`;
-    }
-    if (mark === 'complaint' && letter.status === 'sent') {
-      await outreachLetters.update(markLetter(letter, 'complained', { actor, at }), actor);
-    }
-    await forgetAddress(scope, marked, actor, at);
-    await record(mark);
-    await move(COMPANY_AFTER_OUTCOME[mark]);
-    if (mark === 'stop') {
-      return `🚫 ${code}: адрес удалён и в списке «не писать» навсегда.`;
-    }
-    await pause('complaint');
-    return [
-      `⚠️ ${code}: жалоба записана, адрес удалён и в списке «не писать» навсегда.`,
-      `⛔ ${mailbox.code} на паузе: не отправляйте с него новых писем. Напишите Claude — разберём, что пошло не так. Снимает паузу владелец: /mailbox resume ${mailbox.code}.`,
-    ].join('\n');
   }
 
   /** The company became a client: the client with its contact, the works and the journal's line. */
   async function applyDeal(
     scope: TransactionScope,
-    { company, letter }: Marked,
+    { company, letter }: OpenConversation,
     { works, gift }: { readonly works: readonly DealWork[]; readonly gift: boolean },
     actor: Actor,
     at: Timestamp,
   ): Promise<string> {
     const repos = scope.repositories;
-    await stopChain(scope, company.id, actor, at);
+    await cancelOpenLetters(scope, company.id, { actor, at });
     let current = company;
     for (const status of ['replied', 'won'] as const) {
       if (current.status === status) continue;
@@ -637,72 +603,71 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     context: CallbackContext,
     seller: Actor,
     item: Pending,
+    sent: SentAnswer = 'own',
   ): Promise<string> {
     const { result } = await database.command(
       {
-        name: item.kind === 'deal' ? 'outreach.deal' : `outreach.${item.mark}`,
+        name: `outreach.${item.kind === 'mark' ? item.mark : item.kind}`,
         idempotencyKey: `tg-callback-${context.callbackQueryId}`,
         correlationId: `tg-update-${String(context.updateId)}`,
       },
       async (scope) => {
         const at = deps.now();
         const companyId = companyIdSchema.parse(item.companyId);
-        const [conversation] = await scope.outreachResults.conversations(
-          { by: 'company', companyId },
-          1,
-          seller,
-        );
-        if (conversation === undefined || conversation.version !== item.version) return STALE;
-        const [company, letter, mailbox] = [
-          await scope.repositories.companies.getById(companyId),
-          await scope.repositories.outreachLetters.getById(conversation.letterId),
-          await scope.repositories.outreachMailboxes.getById(conversation.mailboxId),
-        ];
-        if (company === undefined || letter === undefined || mailbox === undefined) return STALE;
-        const marked: Marked = { company, conversation, letter, mailbox };
+        const marked = await openConversation(scope, companyId, seller);
+        if (marked?.company.version !== item.version) return STALE;
+        const { company } = marked;
         if (item.kind === 'deal') {
           return DEAL_FROM.includes(company.status)
             ? applyDeal(scope, marked, item, seller, at)
             : STALE;
         }
-        return MARKS_OF[company.status]?.includes(item.mark) === true
-          ? applyMark(scope, marked, item.mark, seller, at)
-          : STALE;
+        const mark = item.kind === 'answered' ? item.kind : item.mark;
+        if (MARKS_OF[company.status]?.includes(mark) !== true) return STALE;
+        return mark === 'answered'
+          ? applyAnswered(scope, marked, sent, seller, at)
+          : applyMark(scope, marked, mark, seller, at);
       },
     );
     return result;
   }
 
+  /** The answer is with the client: the promised gift comes next. */
+  const giftStep = async (item: Conversation, seller: Actor): Promise<string> =>
+    `🎁 Обещали разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`;
+
   /** What stands under the result: the next step with the same company. */
-  async function nextStep(companyId: string, seller: Actor): Promise<View> {
+  async function nextStep(companyId: string, seller: Actor): Promise<ChatMessage> {
     const item = await conversationOf(companyIdSchema.parse(companyId), seller);
     if (item?.status === 'replied') {
+      const { buttons } = await replies.offer(item, seller);
       return {
-        text: `\n\n${(await giftLines(item, seller)).join('\n')}`,
-        keyboard: buttonsOf(item),
+        text: `\n\n${(await replies.askForLetter(item, seller)).join('\n')}`,
+        keyboard: buttonsOf(item, buttons),
       };
     }
-    if (item?.status !== 'contacted') return { text: '', keyboard: [] };
+    if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
     return {
-      text: '',
+      text: `\n\n${await giftStep(item, seller)}`,
       keyboard: [
-        [
-          callbackButton(
-            `💬 ${item.companyCode}: написали снова`,
-            `${OUTREACH_OUTCOMES_PREFIX}:v:${String(item.companyId)}`,
-          ),
-        ],
+        [companyButton(`💬 ${item.companyCode}: написали снова`, item.companyId)],
+        [nextThingButton()],
       ],
     };
   }
 
-  function markQuestion(item: Conversation, mark: Mark, mailbox: string): string {
-    const code = `${item.companyCode}${item.business === undefined ? '' : ` (${shorten(item.business, 60)})`}`;
+  const companyName = (item: Conversation): string =>
+    `${item.companyCode}${item.business === undefined ? '' : ` (${shorten(item.business, 60)})`}`;
+
+  function markQuestion(
+    item: Conversation,
+    mark: Exclude<Mark, 'answered'>,
+    mailbox: string,
+  ): string {
+    const code = companyName(item);
     switch (mark) {
       case 'replied':
         return `💬 ${code} ответила — человек, а не автоответ? Других писем цепочки не будет, пойдёт счёт времени до вашего ответа.`;
-      case 'answered':
-        return `✅ Вы ответили ${code} в той же переписке?`;
       case 'not_interested':
         return `🙅 ${code} вежливо отказалась: «не сейчас», «уже есть подрядчик»? Больше не пишем.\nЕсли в ответе «no», «stop», «unsubscribe» или «remove» — отмените и нажмите «Не пишите»: так мы обещали в письме.`;
       case 'stop':
@@ -714,7 +679,64 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     }
   }
 
+  /** The buttons with a key: yes, no, or what went out to the client. */
+  async function handleAnswer(
+    context: CallbackContext,
+    seller: Actor,
+    action: 'y' | 'c' | 'k' | 'e' | 'w',
+    key: string,
+    reasonKey: string,
+  ): Promise<void> {
+    const reason = EDIT_REASONS.find((value) => value === reasonKey);
+    const asked = pending.peek(key, seller);
+    if (action === 'e' && reason === undefined && asked?.kind === 'answered') {
+      await context.edit(
+        '✏️ Что пришлось поправить? По причинам улучшаем инструкцию AI.',
+        editReasonRows(
+          (value) => `${OUTREACH_OUTCOMES_PREFIX}:e:${key}:${value}`,
+          `${OUTREACH_OUTCOMES_PREFIX}:c:${key}`,
+        ),
+      );
+      return;
+    }
+    const item = pending.take(key, seller);
+    if (item === undefined) {
+      await context.edit(STALE);
+      return;
+    }
+    if (action === 'c') {
+      await context.edit('Отменено. Ничего не изменено.');
+      return;
+    }
+    const draft = item.kind === 'answered' ? item.draft : undefined;
+    const sent: SentAnswer =
+      draft === undefined || action === 'w' || action === 'y'
+        ? 'own'
+        : { draft, ...(action === 'e' ? { edited: reason } : {}) };
+    const text = await runConfirmed(context, seller, item, sent);
+    context.logger.info('outreach outcome', {
+      kind: item.kind === 'mark' ? item.mark : item.kind,
+    });
+    const next = await nextStep(item.companyId, seller);
+    await context.edit(`${text}${text === STALE ? '' : next.text}`, next.keyboard);
+  }
+
   return {
+    async waitingCard(seller, companyId) {
+      const item = await conversationOf(companyId, seller);
+      return item?.status === 'replied' ? card(item, seller) : undefined;
+    },
+
+    async afterAnswer(seller, companyId) {
+      const item = await conversationOf(companyId, seller);
+      // The client may have written again meanwhile: that letter has its own card.
+      if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
+      return {
+        text: await giftStep(item, seller),
+        keyboard: [[companyButton(`💬 ${item.companyCode}`, item.companyId), nextThingButton()]],
+      };
+    },
+
     async reply(context) {
       const seller = deps.seller(context.userId);
       if (context.args.trim() === '') {
@@ -755,9 +777,9 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
           ),
         ].join('\n'),
         shown.map((item) => [
-          callbackButton(
+          companyButton(
             `${item.companyCode} · ${shorten(item.business ?? nicheLabel(item.niche), 30)}`,
-            `${OUTREACH_OUTCOMES_PREFIX}:v:${String(item.companyId)}`,
+            item.companyId,
           ),
         ]),
       );
@@ -786,27 +808,8 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     async handleButton(context) {
       const seller = deps.seller(context.userId);
       const [action = '', first = '', second = '', third = ''] = context.data.split(':');
-      if (action === 'y' || action === 'c') {
-        const entry = pending.get(first);
-        pending.delete(first);
-        if (
-          entry === undefined ||
-          entry.expiresAtMs <= nowMs() ||
-          entry.seller !== actorKey(seller)
-        ) {
-          await context.edit(STALE);
-          return;
-        }
-        if (action === 'c') {
-          await context.edit('Отменено. Ничего не изменено.');
-          return;
-        }
-        const text = await runConfirmed(context, seller, entry.item);
-        context.logger.info('outreach outcome', {
-          kind: entry.item.kind === 'deal' ? 'deal' : entry.item.mark,
-        });
-        const next = await nextStep(entry.item.companyId, seller);
-        await context.edit(`${text}${text === STALE ? '' : next.text}`, next.keyboard);
+      if (action === 'y' || action === 'c' || action === 'k' || action === 'e' || action === 'w') {
+        await handleAnswer(context, seller, action, first, second);
         return;
       }
       const id = companyIdSchema.safeParse(first);
@@ -824,6 +827,11 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         const view = await card(item, seller);
         await context.reply(view.text, view.keyboard);
         await context.answer(action === 'v' ? item.companyCode : 'Карточка обновилась');
+        return;
+      }
+      if (mark === 'answered') {
+        await askAnswered(context, seller, item, Number.parseInt(third, 10) || 0);
+        await context.answer('Подтвердите');
         return;
       }
       if (mark !== undefined) {

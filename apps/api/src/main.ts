@@ -6,6 +6,7 @@ import {
   type Database,
 } from '@roi-dealer/database';
 import { toTimestamp, type NewPrincipal } from '@roi-dealer/domain';
+import { returnFromGoogle } from '@roi-dealer/outreach';
 import { handleLemonSqueezyWebhook, PAYMENTS_ACCESS } from '@roi-dealer/payments';
 import { createHealthRegistry, createLogger, type Logger } from '@roi-dealer/observability';
 import {
@@ -19,6 +20,7 @@ import {
   createSiteTracker,
   createSubmissionLimiter,
   landingPage,
+  mailboxReturnPage,
   previewPage,
   privacyPage,
   robotPage,
@@ -106,6 +108,15 @@ async function main(): Promise<void> {
       landing: (slug, step, visit, form) => landingPage(pages, slug, step, visit, form),
       privacy: () => privacyPage(contactEmail),
       robot: () => robotPage(contactEmail),
+      mailboxReturn: async (state, code) => {
+        try {
+          const at = toTimestamp(new Date());
+          return mailboxReturnPage(await returnFromGoogle(database, { state, code }, at));
+        } catch (error) {
+          logger.error('the answer of a sign-in was not kept', { error });
+          return mailboxReturnPage('failed');
+        }
+      },
       property: (slug, step, visit, form) => propertyPage(properties, slug, step, visit, form),
       propertyPhoto: (slug, position) => propertyPhoto(properties, slug, position),
       propertyPrivacy: () => propertyPrivacyPage(contactEmail),

@@ -170,8 +170,26 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
       ),
     ).rejects.toThrow();
     const day = await db.outreach.mailboxDay(own.id, TODAY, MEMBER);
-    expect(day).toEqual({ firstSentOn: TODAY, sentToday: 1 });
+    expect(day).toEqual({ firstSentOn: TODAY, sentToday: 1, approved: 0 });
     expect(mailboxDailyCap(day.firstSentOn, TODAY)).toBe(10);
+    // An answer to a client is over the limit: they wait for it.
+    const answer = draftLetter(
+      {
+        companyId: company.id,
+        kind: 'answer',
+        seller: MEMBER,
+        template: 'reply',
+        offerKind: 'fixes',
+        dueOn: TODAY,
+      },
+      { id: outreachLetterIdSchema.parse(uuidv7()), actor: MEMBER, at: time(0, 7) },
+    );
+    await db.repositories.outreachLetters.insert(answer);
+    await db.repositories.outreachLetters.update(
+      sendLetter(answer, own, { actor: MEMBER, at: time(0, 8) }),
+      MEMBER,
+    );
+    expect(await db.outreach.mailboxDay(own.id, TODAY, MEMBER)).toEqual(day);
   });
 
   it('pauses a mailbox on returned letters; only the owner resumes it', async () => {
@@ -197,9 +215,8 @@ describe('letters to companies (phase 44 part 2b, D-086)', () => {
     const resumed = resumeMailbox(paused, { actor: OWNER, at: time(0, 32) });
     await db.repositories.outreachMailboxes.update(resumed, OWNER);
     // After the resume, the old returns no longer count.
-    expect(
-      (await db.outreach.mailboxRecent(mailbox.id, resumed.updatedAt, MEMBER)).letters,
-    ).toEqual([]);
+    const { resumedAt = expect.unreachable() } = resumed;
+    expect((await db.outreach.mailboxRecent(mailbox.id, resumedAt, MEMBER)).letters).toEqual([]);
     expect((await db.repositories.outreachMailboxes.getById(mailbox.id))?.status).toBe('active');
   });
 
@@ -555,6 +572,13 @@ describe('drafting the first letters (phase 44 part 2b, step 2b-2)', () => {
     );
     await sent('stats-silent', -20);
     await sent('stats-recent', -1);
+    // It answered at once, but its chain has not finished: neither have those of its neighbours.
+    const early = await sent('stats-early', -1);
+    await db.outreachResults.recordOutcome(
+      { letterId: early.id, outcome: 'replied' },
+      OWNER,
+      time(0),
+    );
     const bounced = await sent('stats-bounced', -20);
     await db.repositories.outreachLetters.update(
       markLetter(bounced, 'bounced', { actor: OWNER, at: time(-19) }),

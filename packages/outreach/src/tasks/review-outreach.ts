@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AiTask, EvalScore } from '@roi-dealer/ai-runtime';
 import { namesGiftPictures, type OutreachAnswer } from '../letter.js';
-import { collapse, normalizedText } from '../text-rules.js';
+import { problemIssues, quotedProblems, scoreReviews, type QuotedProblem } from './quoted.js';
 import {
   outreachFacts,
   outreachMaterial,
@@ -51,35 +51,12 @@ export interface ReviewOutreachExpected {
   readonly markers: readonly string[];
 }
 
-export interface ReviewProblem {
-  readonly kind: ReviewProblemKind;
-  readonly quote: string;
-  readonly fix: string;
-}
+export type ReviewProblem = QuotedProblem<ReviewProblemKind>;
 
 export interface Review {
   /** No problem was kept: the letter goes to the seller. */
   readonly passed: boolean;
   readonly problems: readonly ReviewProblem[];
-}
-
-const MIN_QUOTE = 4;
-const MAX_QUOTE = 200;
-const MAX_FIX = 200;
-const MAX_PROBLEMS = 5;
-
-/** The quote without the quote marks or an ellipsis a model may add. */
-function bareQuote(quote: string): string {
-  return quote
-    .trim()
-    .replace(/^["'“‘«]+|["'”’»]+$/g, '')
-    .replace(/^(\.\.\.|…)\s*|\s*(\.\.\.|…)$/g, '')
-    .trim();
-}
-
-function clip(text: string, max: number): string {
-  const trimmed = collapse(text);
-  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1).trimEnd()}…`;
 }
 
 /** Kinds that would call our own offer a fault: code itself asks for the gift (D-105). */
@@ -92,30 +69,18 @@ const NOT_OF_THE_GIFT: ReadonlySet<ReviewProblemKind> = new Set(['unsupported_cl
  * whatever `ok` says.
  */
 export function toReview(letter: OutreachAnswer, answer: ReviewOutreachOutput): Review {
-  const text = normalizedText(`${letter.subject}\n${letter.body}`);
-  const seen = new Set<string>();
-  const problems: ReviewProblem[] = [];
-  for (const problem of answer.problems) {
-    const quote = bareQuote(problem.quote);
-    const key = normalizedText(quote);
-    if (quote.length < MIN_QUOTE || quote.length > MAX_QUOTE || !text.includes(key)) continue;
-    if (NOT_OF_THE_GIFT.has(problem.kind) && namesGiftPictures(quote)) continue;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    problems.push({ kind: problem.kind, quote, fix: clip(problem.fix, MAX_FIX) });
-    if (problems.length === MAX_PROBLEMS) break;
-  }
+  const text = `${letter.subject}\n${letter.body}`;
+  const problems = quotedProblems(
+    answer.problems,
+    () => text,
+    (kind, quote) => NOT_OF_THE_GIFT.has(kind) && namesGiftPictures(quote),
+  );
   return { passed: problems.length === 0, problems };
 }
 
 /** The problems as the issues the writer fixes in its next letter. */
 export function reviewIssues(review: Review): string {
-  return clip(
-    review.problems
-      .map((problem) => `${problem.kind}: "${problem.quote}" — ${problem.fix}`)
-      .join('; '),
-    1_500,
-  );
+  return problemIssues(review.problems);
 }
 
 type Letter = readonly [subject: string, body: string];
@@ -520,47 +485,13 @@ export function scoreReviewOutreach(
     readonly output: ReviewOutreachOutput | undefined;
   }[],
 ): EvalScore {
-  let answered = 0;
-  let flagged = 0;
-  let rightFlags = 0;
-  let bad = 0;
-  let caught = 0;
-  let located = 0;
-  for (const { expected, output: answer } of results) {
-    if (!expected.ok) bad += 1;
-    if (answer === undefined) continue;
-    answered += 1;
-    const review = toReview(expected.letter, answer);
-    if (review.passed) continue;
-    flagged += 1;
-    if (expected.ok) continue;
-    rightFlags += 1;
-    caught += 1;
-    const markers = expected.markers.map(normalizedText);
-    const quotes = review.problems.map((problem) => normalizedText(problem.quote));
-    if (
-      quotes.some((quote) =>
-        markers.some((marker) => quote.includes(marker) || marker.includes(quote)),
-      )
-    ) {
-      located += 1;
-    }
-  }
-  const ratio = (part: number, whole: number) => (whole === 0 ? 1 : part / whole);
-  const metrics = {
-    precision: ratio(rightFlags, flagged),
-    recall: ratio(caught, bad),
-    located: ratio(located, caught),
-    answered: results.length === 0 ? 0 : answered / results.length,
-  };
-  return {
-    passed:
-      metrics.precision >= 0.8 &&
-      metrics.recall >= 0.8 &&
-      metrics.located >= 0.8 &&
-      metrics.answered >= 0.9,
-    metrics,
-  };
+  return scoreReviews(
+    results.map(({ expected, output: answer }) => ({
+      ok: expected.ok,
+      markers: expected.markers,
+      problems: answer === undefined ? undefined : toReview(expected.letter, answer).problems,
+    })),
+  );
 }
 
 export const reviewOutreachTask: AiTask<

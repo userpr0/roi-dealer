@@ -126,7 +126,7 @@ async function press(data: string, queryId?: string) {
 }
 
 function buttons(message: Message | undefined): string[] {
-  return (message?.keyboard ?? []).flat().map((button) => button.callback_data);
+  return (message?.keyboard ?? []).flat().flatMap((button) => button.callback_data ?? []);
 }
 
 async function pendingRequest(title: string, expiresInMinutes = 600): Promise<ApprovalRequest> {
