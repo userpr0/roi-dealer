@@ -127,7 +127,7 @@ export const OWNER_TODO_ITEMS: readonly OwnerTodoItem[] = [
     key: 'backups',
     short: 'Копии базы',
     title:
-      'Railway → Postgres → Backups → включить Daily: копия базы раз в сутки, 1 минута (docs/deploy/START.md, шаг 3)',
+      'Копии базы: на тарифе Railway Hobby их нет. Railway Pro ($20 в месяц) → Postgres → Backups → Daily, или переезд на Hetzner (docs/deploy/START.md, шаг 3)',
     blocks: 'сбой сотрёт клиентов, письма и деньги',
     since: '2026-12-30',
   },
