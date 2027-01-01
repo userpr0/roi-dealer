@@ -186,6 +186,7 @@ describe('the page about the site robot (phase 44)', () => {
     expect(html).toContain('ROIDealerSiteCheck');
     expect(html).toContain('User-agent: ROIDealerSiteCheck\nDisallow: /');
     expect(html).toContain('once in 30 days');
+    expect(html).toContain('asks us to review its website, the checker reads that website again');
     expect(html).toContain(`write to ${CONTACT}`);
     expect(html).not.toMatch(/<script/i);
     expect((await fetch(`${api}/robot`, { method: 'POST' })).status).toBe(405);

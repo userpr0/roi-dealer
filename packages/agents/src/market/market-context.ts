@@ -479,7 +479,7 @@ export const marketContextTask: AiTask<
   // bulk model.
   maxCostMicroUsd: 20_000,
   // A few opportunities every six hours; ~$0.002 a call on the cheapest model.
-  dailyShare: 0.07,
+  dailyShare: 0.05,
   evalCases: cases,
   score: scoreMarketContext,
 };

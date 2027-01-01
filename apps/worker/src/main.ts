@@ -13,6 +13,8 @@ import {
   painAnalystAgent,
   replyAsked,
   replyWriterAgent,
+  siteReviewAsked,
+  siteReviewerAgent,
   researcherAgent,
 } from '@roi-dealer/agents';
 import {
@@ -220,9 +222,22 @@ function main(): void {
             { agent: outreachWriterAgent(), intervalMs: config.OUTREACH_WRITER_INTERVAL_MS },
           ],
   });
-  // A person waits in the bot for a draft of an answer to a client (step 2b-3c) or for another
-  // AI's letter (D-109), so their own scheduler looks for presses every few seconds and never
-  // stands behind a long run of the others. The client comes first.
+  // The site robot names itself with a link to its page on the api; without that page it waits.
+  const robotInfo =
+    config.PUBLIC_API_URL === undefined
+      ? undefined
+      : new URL(SITE_ROBOT_PAGE_PATH, config.PUBLIC_API_URL).toString();
+  const siteReader =
+    robotInfo === undefined
+      ? undefined
+      : {
+          fetchPage: createPageFetcher({ publicOnly: true }),
+          userAgent: siteRobotUserAgent(robotInfo),
+        };
+  // A person waits in the bot for a draft of an answer to a client (step 2b-3c), another AI's
+  // letter (D-109) or the review of a client's site (step 3a), so their own scheduler looks for
+  // presses every few seconds and never stands behind a long run of the others. The client comes
+  // first.
   const answers = createAgentScheduler({
     database,
     logger,
@@ -242,6 +257,16 @@ function main(): void {
               intervalMs: config.LETTER_ASKS_INTERVAL_MS,
               due: letterAsked,
             },
+            // The review of a client's site (step 3a) needs the robot's name, as the robot does.
+            ...(siteReader === undefined
+              ? []
+              : [
+                  {
+                    agent: siteReviewerAgent(siteReader),
+                    intervalMs: config.LETTER_ASKS_INTERVAL_MS,
+                    due: siteReviewAsked,
+                  },
+                ]),
           ],
   });
   // The spend guard (PHASE 16) pauses automation when it spends twice its usual (D-014 п.10).
@@ -265,19 +290,13 @@ function main(): void {
     ensureAccess: ensureAccessRequest,
     intervalMs: config.COMPANIES_COLLECT_INTERVAL_MS,
   });
-  // The site robot names itself with a link to its page on the api; without that page it waits.
-  const robotInfo =
-    config.PUBLIC_API_URL === undefined
-      ? undefined
-      : new URL(SITE_ROBOT_PAGE_PATH, config.PUBLIC_API_URL).toString();
   const robot =
-    robotInfo === undefined
+    siteReader === undefined
       ? undefined
       : createSiteRobot({
           database,
           logger,
-          fetchPage: createPageFetcher({ publicOnly: true }),
-          userAgent: siteRobotUserAgent(robotInfo),
+          ...siteReader,
           // Describes the sites it reads (D-077); without AI it only checks.
           runtime: providers.length === 0 ? undefined : ai,
           ensureAccess: ensureAccessRequest,

@@ -11,12 +11,15 @@ import { MAX_CLIENT_TEXT } from '@roi-dealer/domain';
 import { PROCESSES } from '@roi-dealer/economics';
 import {
   checkOutreachLetter,
+  checkReviewTask,
   checkReply,
   describeSiteTask,
   draftReplyTask,
   findingFact,
+  MAX_REVIEW_LINE,
   MAX_SITE_TEXT,
   OUTREACH_TASKS,
+  reviewSiteTask,
   outreachFacts,
   outreachMaterial,
   REPLY_REVIEW_GOLDEN,
@@ -72,6 +75,8 @@ describe('the AI tasks of the letters (phase 44 part 2; PHASE 09 and 09b rules)'
       'review-outreach',
       'draft-reply',
       'review-reply',
+      'review-site',
+      'check-review',
     ]);
     for (const task of OUTREACH_TASKS) {
       expect(task.tier).toBe('bulk');
@@ -113,6 +118,16 @@ describe('the AI tasks of the letters (phase 44 part 2; PHASE 09 and 09b rules)'
       // The letter, four ready lines, the model's words and three open questions.
       'review-reply':
         reviewReplyTask.instructions.length + MAX_CLIENT_TEXT + 4 * 420 + 300 + 200 + 720 + 300,
+      // The page, every finding, the issues and the labels.
+      'review-site': reviewSiteTask.instructions.length + MAX_SITE_TEXT + 15 * 160 + 1_500 + 400,
+      // The page and seven points of the longest lines.
+      'check-review':
+        checkReviewTask.instructions.length +
+        MAX_SITE_TEXT +
+        2 * (MAX_REVIEW_LINE + 240) +
+        3 * (3 * MAX_REVIEW_LINE + 260) +
+        2 * (MAX_REVIEW_LINE + 80) +
+        100,
     };
     for (const task of OUTREACH_TASKS) {
       for (const model of bulkModels) {

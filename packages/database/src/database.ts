@@ -26,6 +26,7 @@ import { createClientQueries, type ClientQueries } from './clients.js';
 import { createCompanyQueries, type CompanyQueries } from './companies.js';
 import { createOutreachQueries, type OutreachQueries } from './outreach.js';
 import { createMailboxQueries, type MailboxQueries } from './mailboxes.js';
+import { createSiteReviewQueries, type SiteReviewQueries } from './site-reviews.js';
 import { createOutreachReplyQueries, type OutreachReplyQueries } from './outreach-replies.js';
 import { createOutreachResultQueries, type OutreachResultQueries } from './outreach-results.js';
 import { createOutreachVariantQueries, type OutreachVariantQueries } from './outreach-variants.js';
@@ -112,6 +113,8 @@ export interface TransactionScope {
   readonly outreachVariants: OutreachVariantQueries;
   /** Answers to clients in preparation, and the companies that wait for one (step 2b-3c). */
   readonly outreachReplies: OutreachReplyQueries;
+  /** Reviews of companies' sites: presses, models and their words (phase 44, step 3a). */
+  readonly siteReviews: SiteReviewQueries;
   /** Mailboxes in the system: sign-ins, encrypted keys, what left and what came (step 2b-4). */
   readonly mailboxes: MailboxQueries;
   /** One participant's work in numbers: the panel's page of the team (D-107). */
@@ -205,6 +208,8 @@ export interface Database {
   readonly outreachVariants: OutreachVariantQueries;
   /** Answers to clients in preparation, and the companies that wait for one (step 2b-3c). */
   readonly outreachReplies: OutreachReplyQueries;
+  /** Reviews of companies' sites: presses, models and their words (phase 44, step 3a). */
+  readonly siteReviews: SiteReviewQueries;
   /** Mailboxes in the system: sign-ins, encrypted keys, what left and what came (step 2b-4). */
   readonly mailboxes: MailboxQueries;
   /** One participant's work in numbers: the panel's page of the team (D-107). */
@@ -276,6 +281,7 @@ function scopeOf(tx: TransactionSql, context: WriteContext): TransactionScope {
     outreachResults: createOutreachResultQueries(tx),
     outreachVariants: createOutreachVariantQueries(tx),
     outreachReplies: createOutreachReplyQueries(tx),
+    siteReviews: createSiteReviewQueries(tx),
     mailboxes: createMailboxQueries(tx),
     workStats: createWorkStatsQueries(tx),
     verticals: createVerticalQueries(tx),
@@ -361,6 +367,7 @@ export function createDatabase(options: DatabaseOptions): Database {
     outreachResults: createOutreachResultQueries(sql),
     outreachVariants: createOutreachVariantQueries(sql),
     outreachReplies: createOutreachReplyQueries(sql),
+    siteReviews: createSiteReviewQueries(sql),
     mailboxes: createMailboxQueries(sql),
     workStats: createWorkStatsQueries(sql),
     verticals: createVerticalQueries(sql),

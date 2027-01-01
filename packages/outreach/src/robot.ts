@@ -341,6 +341,52 @@ async function recordCheck(
   );
 }
 
+export interface InvitedReading {
+  readonly check: SiteCheck;
+  readonly checkedAt: Timestamp;
+}
+
+/**
+ * Reads the site of a company that answered our letter and waits for the review we offered (phase
+ * 44, step 3a): the only reading outside `SITE_CHECK_INTERVAL_DAYS`, at the company's request and
+ * by the same rules — robots.txt first, the robot's name, its limits. It records the findings and
+ * leaves the contacts alone. `gone` — the site worked at the last check and did not open now: a
+ * short failure, nothing is recorded; `undefined` — the company's contacts were deleted.
+ */
+export async function readInvitedSite(
+  companyId: CompanyId,
+  deps: SiteCheckDeps & {
+    readonly database: Database;
+    readonly now: () => number;
+  },
+): Promise<InvitedReading | 'gone' | undefined> {
+  const { database } = deps;
+  await assertRunning(database);
+  await assertModuleOn(database, SITE_CHECK_MODULE_KEY);
+  const contact = await database.companies.contact(companyId, SITE_ROBOT);
+  if (contact === undefined) return undefined;
+  const year = new Date(deps.now()).getUTCFullYear();
+  const check = await checkSite(contact.site, year, deps);
+  const checkedAt = toTimestamp(new Date(deps.now()));
+  if (check.blocked || deps.signal?.aborted === true) return { check, checkedAt };
+  const failed = ({ code }: SiteFinding): boolean => code === 'unreachable';
+  if (check.findings.some(failed)) {
+    const last = await database.companies.lastCheck(companyId, SITE_ROBOT);
+    if (last?.findings.some(failed) !== true) return 'gone';
+  }
+  await database.companies.recordCheck(
+    {
+      companyId,
+      checkedAt,
+      robotVersion: SITE_ROBOT_VERSION,
+      pages: check.pages.length,
+      findings: check.findings,
+    },
+    SITE_ROBOT,
+  );
+  return { check, checkedAt };
+}
+
 /**
  * The site's description from the home page text the robot has just read (D-077): what code
  * accepts of the AI's answer. A page that is not a working site of the niche is recorded as such;

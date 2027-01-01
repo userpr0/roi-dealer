@@ -74,6 +74,11 @@ import { createOutreachMailboxesFlow, MAILBOXES_PREFIX } from './outreach-mailbo
 import { createMailboxNews } from './mailbox-news.js';
 import { createOutreachRepliesFlow, OUTREACH_REPLIES_PREFIX } from './outreach-replies.js';
 import { createReplyReminders } from './reply-reminders.js';
+import {
+  createSiteReviewAnswers,
+  createSiteReviewsFlow,
+  SITE_REVIEWS_PREFIX,
+} from './site-reviews.js';
 import { outreachText } from './outreach-report.js';
 import { aiStatusLine } from './ai-status.js';
 import { askReply, createNoteFlow, NOTE_PREFIX, searchReply } from './brain.js';
@@ -283,6 +288,7 @@ function withoutDatabase(): Pick<
       OUTREACH_QUEUE_PREFIX,
       OUTREACH_OUTCOMES_PREFIX,
       OUTREACH_REPLIES_PREFIX,
+      SITE_REVIEWS_PREFIX,
       CONTRIBUTION_PREFIX,
       REWARD_PREFIX,
       KILL_SWITCH_PREFIX,
@@ -347,11 +353,13 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   });
   const mailboxFlow = createOutreachMailboxesFlow({ database, now, seller: ownerActor });
   const letterReplies = createOutreachRepliesFlow({ database, now, seller: ownerActor });
+  const siteReviews = createSiteReviewsFlow({ database, now, seller: ownerActor });
   const letterOutcomes = createOutreachOutcomesFlow({
     database,
     now,
     seller: ownerActor,
     replies: letterReplies,
+    reviews: siteReviews,
   });
   const todo = createTodoFlow({
     database,
@@ -490,6 +498,17 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
           letterCard: letterQueue.letterCard,
           openButton: openLetterButton,
           answerMessages: letterReplies.answerMessages,
+          deliver: deliverCard,
+          now: nowMs,
+        });
+  // The review of a client's site (step 3a).
+  const reviewAnswers =
+    deliverCard === undefined
+      ? undefined
+      : createSiteReviewAnswers({
+          database,
+          logger,
+          answerMessage: siteReviews.answerMessage,
           deliver: deliverCard,
           now: nowMs,
         });
@@ -694,6 +713,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       button(OUTREACH_QUEUE_PREFIX, 'outreach.work', letterQueue.handleButton),
       button(OUTREACH_OUTCOMES_PREFIX, 'outreach.work', letterOutcomes.handleButton),
       button(OUTREACH_REPLIES_PREFIX, 'outreach.work', letterReplies.handleButton),
+      button(SITE_REVIEWS_PREFIX, 'outreach.work', siteReviews.handleButton),
       button(CONTRIBUTION_PREFIX, 'contribution.write', rewards.handleContributionButton),
       button(REWARD_PREFIX, 'reward.write', rewards.handleRewardButton),
       button(KILL_SWITCH_PREFIX, 'system.control', killSwitch.handleButton),
@@ -717,11 +737,18 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     startCards: () => {
       cards?.start();
       answers?.start();
+      reviewAnswers?.start();
       news?.start();
       reminders?.start();
     },
     stopCards: async () => {
-      await Promise.all([cards?.stop(), answers?.stop(), news?.stop(), reminders?.stop()]);
+      await Promise.all([
+        cards?.stop(),
+        answers?.stop(),
+        reviewAnswers?.stop(),
+        news?.stop(),
+        reminders?.stop(),
+      ]);
     },
     startWatchdog: () => watchdog?.start(),
     stopWatchdog: () => watchdog?.stop() ?? Promise.resolve(),

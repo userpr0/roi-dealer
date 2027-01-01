@@ -3,6 +3,8 @@ import { describeSiteTask } from './tasks/describe-site.js';
 import { draftReplyTask } from './tasks/draft-reply.js';
 import { reviewOutreachTask } from './tasks/review-outreach.js';
 import { reviewReplyTask } from './tasks/review-reply.js';
+import { checkReviewTask } from './tasks/check-review.js';
+import { reviewSiteTask } from './tasks/review-site.js';
 import { writeOutreachTask } from './tasks/write-outreach.js';
 
 export { ALLOW_ALL, DISALLOW_ALL, parseRobots, robotsAllows } from './robots.js';
@@ -64,10 +66,12 @@ export {
   SITE_CHECKS_PER_RUN,
   SITE_ROBOT,
   LETTER_ROBOT_VERSION,
+  readInvitedSite,
   SITE_ROBOT_VERSION,
   siteRobotUserAgent,
 } from './robot.js';
 export type {
+  InvitedReading,
   SiteCheck,
   SiteCheckDeps,
   SiteCheckRun,
@@ -197,6 +201,39 @@ export type {
   ReviewReplyOutput,
 } from './tasks/review-reply.js';
 
+export {
+  composeReview,
+  reviewAdditions,
+  reviewChanges,
+  servicePrice,
+  servicePriceLine,
+} from './site-review.js';
+export type { ReviewAddition, ReviewChange, ReviewPage } from './site-review.js';
+export {
+  MAX_REVIEW_LINE,
+  pointCount,
+  reviewSiteTask,
+  scoreReviewSite,
+  toReviewPoints,
+} from './tasks/review-site.js';
+export type {
+  ReviewPoints,
+  ReviewSiteExpected,
+  ReviewSiteInput,
+  ReviewSiteOutput,
+} from './tasks/review-site.js';
+export {
+  checkReviewTask,
+  confirmedPoints,
+  reviewPointLines,
+  scoreCheckReview,
+} from './tasks/check-review.js';
+export type {
+  CheckReviewExpected,
+  CheckReviewInput,
+  CheckReviewOutput,
+} from './tasks/check-review.js';
+
 /** The AI tasks of the letters (phase 44 part 2), for the worker's evals and budget. */
 export const OUTREACH_TASKS: readonly AnyAiTask[] = [
   describeSiteTask,
@@ -204,6 +241,8 @@ export const OUTREACH_TASKS: readonly AnyAiTask[] = [
   reviewOutreachTask,
   draftReplyTask,
   reviewReplyTask,
+  reviewSiteTask,
+  checkReviewTask,
 ];
 
 export const PACKAGE_NAME = '@roi-dealer/outreach';

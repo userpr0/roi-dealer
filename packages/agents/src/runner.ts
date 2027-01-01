@@ -35,10 +35,15 @@ export function failureCode(error: unknown): string {
 }
 
 /** Whether the kill switch and an agent's own switch let it run. */
-export async function agentSwitchedOn(database: Database, key: string): Promise<boolean> {
+export function agentSwitchedOn(database: Database, key: string): Promise<boolean> {
+  return moduleSwitchedOn(database, agentModuleKey(key));
+}
+
+/** Whether automation runs and this module is on. */
+export async function moduleSwitchedOn(database: Database, moduleKey: string): Promise<boolean> {
   try {
     await assertAgentsRunning(database);
-    await assertModuleOn(database, agentModuleKey(key));
+    await assertModuleOn(database, moduleKey);
   } catch (error) {
     if (isPaused(error)) return false;
     throw error;

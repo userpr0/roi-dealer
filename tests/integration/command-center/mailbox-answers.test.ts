@@ -196,9 +196,13 @@ describe('the answer leaves by one button', () => {
     const [left] = await bot.tell();
     expect(left?.text).toContain(`✅ ${company.code}: ответ ушёл с M-01.`);
     expect(left?.text).toContain(
-      `🎁 Обещали разбор и картинки? Напишите Claude: «подарок для ${company.code}, сайт https://www.sends-it.example/».`,
+      `🎁 Обещали подарок? Разбор сайта — кнопкой ниже. Картинки — напишите Claude: «подарок для ${company.code}, сайт https://www.sends-it.example/».`,
     );
-    expect(labels(left)).toEqual([`💬 ${company.code}`, '▶️ Следующее дело']);
+    expect(labels(left)).toEqual([
+      '🎁 Подготовить разбор',
+      `💬 ${company.code}`,
+      '▶️ Следующее дело',
+    ]);
     expect(await answers(letter)).toEqual(['sent']);
     // The words of the client and of the answer are gone; both are in Gmail.
     const texts = await bench.db.sql<{ count: number }[]>`

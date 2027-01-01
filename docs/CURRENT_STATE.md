@@ -1,14 +1,14 @@
 # Current State
 
 ```text
-Current Phase: 44 — Outreach (letters to US local businesses), part 2b; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (merged 2026-12-31, PR 59; 2b-4 works after the owner's Google Cloud project)
-Next: 3a (AI site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
+Current Phase: 44 — Outreach (letters to US local businesses), parts 2b and 3; panel stage 1 of ADR-0033
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (merged 2026-12-31, PR 59; 2b-4 works after the owner's Google Cloud project); step 3a-1 PASS (2027-01-01, waits for the merge)
+Next: 3a-2 (screenshots and PageSpeed in the site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
 Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-4 (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
 Approval mode: D-020 (phases in the order of ROADMAP.md), D-100…D-120 (launch, letters, panel, departments); every merge — the owner's «влей N»
 Playbook: v1.1
-Updated: 2026-12-30
+Updated: 2027-01-01
 ```
 
 Отчёты: [PHASE 00](phases/00_project_bootstrap.report.md), [13a — Telegram Owner Bot](phases/13a_telegram_owner_bot.report.md), [PHASE 01 — Core Domain](phases/01_core_domain.report.md), [PHASE 02 — PostgreSQL Foundation](phases/02_postgresql_foundation.report.md), [PHASE 03 — Event History](phases/03_event_history.report.md), [13b — Одобрения и стоп-кран](phases/13b_owner_approvals.report.md), [PHASE 04 — Identity / RBAC / Security](phases/04_identity_access.report.md), [PHASE 05 — Evidence Engine](phases/05_evidence_engine.report.md), [PHASE 09 — AI Runtime](phases/09_ai_runtime.report.md), [PHASE 06 — Signals & Pain](phases/06_signals_pain.report.md), [PHASE 07 — Opportunity Engine](phases/07_opportunity_engine.report.md), [PHASE 08 — Company Brain v0.1](phases/08_company_brain.report.md), [PHASE 10 — Agents](phases/10_agents.report.md), [PHASE 11 — Judges](phases/11_judges.report.md), [PHASE 12 — Decision Engine](phases/12_decision_engine.report.md), [PHASE 14 — Five Hypothesis Engine](phases/14_five_hypotheses.report.md), [PHASE 15 — Experiment Engine](phases/15_experiment_engine.report.md), [PHASE 16 — Economics](phases/16_economics.report.md), [PHASE 13 — остальной пульт](phases/13_owner_command_center.report.md), [PHASE 17 — Reward Engine](phases/17_rewards.report.md), [PHASE 19a — Media Factory](phases/19a_media_factory.report.md), [PHASE 21 — Solution Factory](phases/21_solution_factory.report.md), [PHASE 20 — CRM / Outcomes](phases/20_crm_outcomes.report.md), [PHASE 20b — Приём оплат](phases/20b_payments.report.md), [13c — Сторож сервисов](phases/13c_service_watchdog.report.md), [05b — второй источник болей](phases/05b_sources.report.md)
@@ -118,6 +118,8 @@ Updated: 2026-12-30
 **2026-12-30: фаза 44, шаг 2b-3c — PASS** ([отчёт](phases/44_outreach.report.md), D-086, D-104, D-117): владелец вставляет письмо клиента в бот — черновик ответа собирается из 23 готовых строк с ценами из кода, его проверяют код и модель другого провайдера, у ответа есть «Спросить другую AI»; напоминания через 60 и 120 минут; `/day` — «Мой день» с кнопкой «Следующее дело»; по понедельникам — «Что улучшить». Миграция `0043`, новый доступ «Черновики ответов клиентам». Исправлен счёт ответов: цепочка закончена только через 14 дней после первого письма. Тесты: 1513 проходят. Экзамен двух новых задач на настоящих моделях worker проводит после слияния.
 
 **2026-12-31: PR 59 влит** («влей 59»): ответы клиентам, «Мой день», «Что улучшить» и ящики в системе. Миграции `0043` и `0044` применяет `worker` при выкладке. Заодно закрыты две уязвимости библиотеки `ws`. Ящик владельца — на `tryaizone.com` вместо `aizonehq.com` (D-120).
+
+**2027-01-01: сайт открыт, разбор сайта готов.** https://aizone.pro и `www` работают из Cloudflare Pages, четыре домена писем ведут на него. Фаза 44, шаг 3a-1 — PASS ([отчёт](phases/44_outreach.report.md)): «🎁 Подготовить разбор» в боте, две модели разных компаний, цены из кода, миграция `0045`. Новый доступ — «Разбор сайтов клиентов». Дальше — снимки и скорость (3a-2, нужен ключ PageSpeed).
 
 Решения владельца: [`docs/OWNER_DECISIONS.md`](OWNER_DECISIONS.md) · План до рабочего состояния: [`docs/ROADMAP.md`](ROADMAP.md)
 

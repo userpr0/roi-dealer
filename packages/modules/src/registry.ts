@@ -161,6 +161,12 @@ export const MODULES: readonly ModulePassport[] = [
     'draft-reply',
     'review-reply',
   ]),
+  agent(
+    'site-reviewer',
+    'Разбор сайтов клиентов',
+    ['site_reviews', 'site_review_texts', 'company_checks', 'review-site', 'check-review'],
+    ['robot:site-check'],
+  ),
   source('hacker-news', 'Hacker News'),
   source('lemmy-world', 'Lemmy'),
   pulse('uk-bank-holidays', 'Праздники UK'),

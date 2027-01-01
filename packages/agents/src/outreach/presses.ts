@@ -1,6 +1,12 @@
 import type { AiTaskError } from '@roi-dealer/ai-runtime';
 import type { AgentStop } from '@roi-dealer/database';
-import { toTimestamp, type Actor, type VariantFailure } from '@roi-dealer/domain';
+import {
+  toTimestamp,
+  type Actor,
+  type SiteReviewFailure,
+  type Timestamp,
+  type VariantFailure,
+} from '@roi-dealer/domain';
 import {
   activePrincipal,
   assertAgentsRunning,
@@ -19,7 +25,12 @@ export const PRESS_BATCH = 5;
 const MAX_ISSUES = 1_500;
 
 /** What became of a press; «later» when the worker stops: the press waits for its next start. */
-export type Answered = 'written' | 'later' | { readonly failure: VariantFailure };
+export type Answered =
+  | 'written'
+  | 'later'
+  | {
+      readonly failure: VariantFailure | SiteReviewFailure;
+    };
 
 /** What was wrong with the last version, in one line short enough for the task's input. */
 export function joinIssues(issues: readonly string[]): string {
@@ -28,7 +39,10 @@ export function joinIssues(issues: readonly string[]): string {
 }
 
 /** Why no model wrote a text: no other model left, the AI limit, or nobody answered. */
-export function pressFailure(error: AiTaskError, writerTask: string): VariantFailure {
+export function pressFailure(
+  error: AiTaskError,
+  writerTask: string,
+): VariantFailure & SiteReviewFailure {
   if (error.code === 'budget') return 'budget';
   // The second model may be missing too: only the writer's own absence means «no other model».
   return error.code === 'unavailable' && error.task === writerTask ? 'no_model' : 'failed';
@@ -42,12 +56,14 @@ export interface Presses<Request> {
   /** The presses that wait, at most `PRESS_BATCH`. */
   readonly waiting: () => Promise<readonly Request[]>;
   readonly answer: (request: Request) => Promise<Answered>;
+  /** Closes a press that broke the run, so that it never comes back every few seconds. */
+  readonly failed: (requestId: number, at: Timestamp) => Promise<void>;
 }
 
 /** One run: every press that waits, the oldest first. */
 export async function answerPresses<Request extends { readonly id: number }>(
   { database, logger, now, signal }: AgentContext,
-  { actor, name, waiting, answer }: Presses<Request>,
+  { actor, name, waiting, answer, failed }: Presses<Request>,
 ): Promise<AgentReport> {
   await assertAgentsRunning(database);
   if ((await activePrincipal(database, actor)) === undefined) {
@@ -67,7 +83,7 @@ export async function answerPresses<Request extends { readonly id: number }>(
       // The run fails and is journaled so, but one bad press never comes back every few seconds.
       if (!isPaused(error)) {
         const at = toTimestamp(new Date(now()));
-        await database.outreachVariants.failed(request.id, { failure: 'failed' }, actor, at);
+        await failed(request.id, at);
       }
       throw error;
     }
