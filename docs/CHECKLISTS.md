@@ -18,7 +18,8 @@
 - [x] **Права Cloudflare для Claude** — есть с 31.12.
 - [x] **Google Workspace** на `tryaizone.com` — создан 31.12, проверено снаружи.
 - [x] **DMARC и DKIM** на `tryaizone.com` — записи стоят, проверено снаружи 31.12 в 18:49.
-- [ ] **Включить подпись, 1 минута.** admin.google.com → **Apps** → **Google Workspace** → **Gmail** → **Authenticate email** → `tryaizone.com` → **Start authentication** ([шаг 3](deploy/letters-mail.md)). Напишите «DKIM готов».
+- [x] **Подпись DKIM** на `tryaizone.com` — включена 1.01, ключ проверен снаружи.
+- [ ] **Тестовое письмо, 2 минуты.** С нового ящика — на свой личный Gmail → открыть → три точки → **«Показати оригінал»**. Должно быть SPF, DKIM, DMARC = PASS.
 - [x] **Сайт** aizone.pro — открыт 1.01, сделал Claude: больше ничего нажимать не нужно.
 
 Записи почты, домен сайта, www, DMARC и переадресацию Claude поставил 31.12 и 1.01 и проверил снаружи.
