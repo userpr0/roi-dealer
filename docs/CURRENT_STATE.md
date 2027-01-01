@@ -2,7 +2,7 @@
 
 ```text
 Current Phase: 44 — Outreach (letters to US local businesses), parts 2b and 3; panel stage 1 of ADR-0033
-Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (merged 2026-12-31, PR 59; 2b-4 works after the owner's Google Cloud project); step 3a-1 PASS (2027-01-01, waits for the merge)
+Phase Status: IN PROGRESS — steps 2b-1…2b-3b, the gift letter, panel stage 1 and «Спросить другую AI» for letters PASS (merged, PR 57 and 58); steps 2b-3c and 2b-4 PASS (merged 2026-12-31, PR 59; 2b-4 works after the owner's Google Cloud project); step 3a-1 PASS (merged 2027-01-01, PR 61)
 Next: 3a-2 (screenshots and PageSpeed in the site review) by 2027-01-15; 3b (gift pictures) by 01-22; 40 (access, departments, ranks, tasks) by 01-25; subscription and order queue by 02-01; 45 (AI chat) 01-31 and 02-08; panel commands by 02-08
 Completed: 00–12, 13a–13c, 14–17, 19a, 20, 20b, 20c, 21 (PASS); 05b parts 1–2, 05c, 06b, 09b, 16b, 25–28, 41 part 1, 44 parts 0–2b-4 (PASS) — reports in docs/phases/
 Level: Level 2 and the minimum Level 3 run in Railway since 2026-10-19; today only the owner works in the bot
