@@ -11,6 +11,8 @@ import {
   type ReviewOutreachOutput,
   type ReviewReplyExpected,
   type ReviewReplyOutput,
+  type ReviewSiteExpected,
+  type ReviewSiteOutput,
   type WriteOutreachExpected,
   type WriteOutreachOutput,
 } from '@roi-dealer/outreach';
@@ -115,5 +117,29 @@ export function outreachGolden(): {
         item.expected,
       ]),
     ),
+  };
+}
+
+/** What a good model writes about a golden page: a strength and a remark, both with its words. */
+export function perfectSiteReview(expected: ReviewSiteExpected): ReviewSiteOutput {
+  const page = expected.text.toLowerCase();
+  const key = expected.keys.find((word) => page.includes(word.toLowerCase()));
+  if (!expected.business || key === undefined) {
+    return { strengths: [], observations: [], additions: [] };
+  }
+  const from = page.indexOf(key.toLowerCase());
+  const quote = expected.text.slice(from, from + Math.max(key.length, 12)).trim();
+  return {
+    strengths: [{ quote, text: 'Your page says plainly what you do.', ru: 'Понятно, чем заняты.' }],
+    observations: [
+      {
+        quote,
+        seen: 'This line is short and general.',
+        why: 'Visitors look for details that fit them.',
+        fix: 'Add one sentence that explains it in plain words.',
+        ru: 'Строка слишком общая.',
+      },
+    ],
+    additions: [],
   };
 }

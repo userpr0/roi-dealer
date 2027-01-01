@@ -98,6 +98,8 @@ export function letterVariantsAgent(): AgentDefinition {
         name: 'letter variants',
         waiting: () => context.database.outreachVariants.asked(PRESS_BATCH, OUTREACH_WRITER),
         answer: (request) => answer(context, request),
+        failed: (id, at) =>
+          context.database.outreachVariants.failed(id, { failure: 'failed' }, OUTREACH_WRITER, at),
       }),
   };
 }

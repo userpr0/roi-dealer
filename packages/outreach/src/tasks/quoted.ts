@@ -18,7 +18,7 @@ const MAX_PROBLEMS = 5;
 const MAX_ISSUES = 1_500;
 
 /** The quote without the quote marks or an ellipsis a model may add. */
-function bareQuote(quote: string): string {
+export function bareQuote(quote: string): string {
   return quote
     .trim()
     .replace(/^["'“‘«]+|["'”’»]+$/g, '')

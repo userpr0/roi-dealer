@@ -74,6 +74,7 @@ import {
 } from './outreach-marks.js';
 import type { OutreachRepliesFlow } from './outreach-replies.js';
 import { leavingAnswer } from './outreach-sending.js';
+import type { SiteReviewsFlow } from './site-reviews.js';
 import { shorten } from './texts.js';
 
 /*
@@ -163,6 +164,8 @@ export interface OutreachOutcomesDeps {
   readonly seller: (telegramUserId: number) => Actor;
   /** The drafts of answers to clients (step 2b-3c). */
   readonly replies: Pick<OutreachRepliesFlow, 'askForLetter' | 'offer'>;
+  /** The reviews of clients' sites (step 3a). */
+  readonly reviews: Pick<SiteReviewsFlow, 'button'>;
 }
 
 export interface OutreachOutcomesFlow {
@@ -176,7 +179,7 @@ export interface OutreachOutcomesFlow {
 }
 
 export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): OutreachOutcomesFlow {
-  const { database, replies } = deps;
+  const { database, replies, reviews } = deps;
   const nowMs = (): number => timestampMs(deps.now());
   const pending = createConfirmations<Pending>(nowMs);
 
@@ -257,16 +260,20 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return found;
   }
 
-  /** The buttons of a company's card; `first` — the draft of an answer, when it waits for one. */
+  /**
+   * The buttons of a company's card; `first` — the draft of an answer, when it waits for one,
+   * `gift` — the review of its site.
+   */
   function buttonsOf(
     item: Conversation,
     first: readonly InlineKeyboardButton[] = [],
+    gift: readonly InlineKeyboardButton[] = [],
   ): InlineKeyboard {
     const buttons: CallbackButton[] = (MARKS_OF[item.status] ?? []).map((mark) =>
       markButton(mark, item),
     );
     if (DEAL_FROM.includes(item.status)) buttons.splice(1, 0, dealButton(item));
-    const rows: (readonly InlineKeyboardButton[])[] = first.length === 0 ? [] : [first];
+    const rows = [first, gift].filter((row) => row.length > 0);
     for (let index = 0; index < buttons.length; index += 2) {
       rows.push(buttons.slice(index, index + 2));
     }
@@ -274,7 +281,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
   }
 
   /**
-   * The line for Claude after the client agreed to the gift (D-105). Shown and never stored with a
+   * The line for Claude about the pictures of the gift (D-105). Shown and never stored with a
    * command: it names the company's site.
    */
   async function giftLine(item: Conversation, seller: Actor): Promise<string> {
@@ -302,7 +309,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
             `${WAIT_MARKS[wait.level]} Ждёт вашего ответа ${waitText(wait.minutes)}.`,
             ...answer.lines,
             '',
-            `🎁 Согласились на разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день.`,
+            `🎁 Согласились на подарок? Разбор сайта — кнопкой ниже. Картинки — напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день.`,
           ]),
       '',
     ];
@@ -316,7 +323,8 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
         'Что ответила компания? «No», «stop», «unsubscribe», «remove» — это «Не пишите». Автоответ («out of office») — не ответ.',
       );
     }
-    return { text: lines.join('\n').trimEnd(), keyboard: buttonsOf(item, answer.buttons) };
+    const gift = wait === undefined ? [] : [await reviews.button(item.companyId, seller)];
+    return { text: lines.join('\n').trimEnd(), keyboard: buttonsOf(item, answer.buttons, gift) };
   }
 
   async function waitingView(seller: Actor): Promise<ChatMessage> {
@@ -634,7 +642,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
 
   /** The answer is with the client: the promised gift comes next. */
   const giftStep = async (item: Conversation, seller: Actor): Promise<string> =>
-    `🎁 Обещали разбор и картинки? Напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`;
+    `🎁 Обещали подарок? Разбор сайта — кнопкой ниже. Картинки — напишите Claude: ${await giftLine(item, seller)}. Срок — один рабочий день. К подарку приложите строку «🔧 Первая работа» из «📚 Готовых строк».`;
 
   /** What stands under the result: the next step with the same company. */
   async function nextStep(companyId: string, seller: Actor): Promise<ChatMessage> {
@@ -650,6 +658,7 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
     return {
       text: `\n\n${await giftStep(item, seller)}`,
       keyboard: [
+        [await reviews.button(item.companyId, seller)],
         [companyButton(`💬 ${item.companyCode}: написали снова`, item.companyId)],
         [nextThingButton()],
       ],
@@ -733,7 +742,10 @@ export function createOutreachOutcomesFlow(deps: OutreachOutcomesDeps): Outreach
       if (item?.status !== 'contacted') return { text: '', keyboard: [[nextThingButton()]] };
       return {
         text: await giftStep(item, seller),
-        keyboard: [[companyButton(`💬 ${item.companyCode}`, item.companyId), nextThingButton()]],
+        keyboard: [
+          [await reviews.button(item.companyId, seller)],
+          [companyButton(`💬 ${item.companyCode}`, item.companyId), nextThingButton()],
+        ],
       };
     },
 

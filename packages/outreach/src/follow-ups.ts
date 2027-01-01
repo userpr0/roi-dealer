@@ -70,9 +70,13 @@ const SELF_CHECKS: Readonly<Partial<Record<SiteFindingCode, string>>> = {
   no_meta: 'search for your business name and read the text under your website.',
 };
 
+export function selfCheck(finding: FindingInput): string | undefined {
+  return SELF_CHECKS[finding.code];
+}
+
 /** The line after the signature of the first letter, for its leading finding (D-086). */
 export function selfCheckLine(finding: FindingInput | undefined): string | undefined {
-  const check = finding === undefined ? undefined : SELF_CHECKS[finding.code];
+  const check = finding === undefined ? undefined : selfCheck(finding);
   return check === undefined ? undefined : `P.S. To see it yourself: ${check}`;
 }
 

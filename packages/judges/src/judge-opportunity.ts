@@ -440,7 +440,7 @@ export const judgeOpportunityTask: AiTask<JudgeInput, JudgeOutput, JudgeExpected
   // Six calls per opportunity, a few opportunities a day: most of what the other processes leave
   // (D-021); 5 % went to the hypotheses in PHASE 14, 3 % to the landing pages in PHASE 19a, 5 % to
   // the letters of phase 44 and the answers to clients.
-  dailyShare: 0.17,
+  dailyShare: 0.13,
   evalCases: cases,
   score: scoreJudge,
 };

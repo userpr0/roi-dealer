@@ -163,6 +163,8 @@ export function replyWriterAgent(): AgentDefinition {
             toTimestamp(new Date(context.now())),
           ),
         answer: (request) => answerClient(context, request),
+        failed: (id, at) =>
+          context.database.outreachVariants.failed(id, { failure: 'failed' }, REPLY_WRITER, at),
       }),
   };
 }

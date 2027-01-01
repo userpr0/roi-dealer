@@ -40,7 +40,10 @@ export const variantLabel = (variant: LetterVariant): string =>
  * Who wrote the text of a letter and what it replaced: «Было: … → стало: …», every step in order.
  * `undefined` when no author is known.
  */
-export function authorsLine({ written, current }: LetterVariants): string | undefined {
+export function authorsLine({
+  written,
+  current,
+}: Pick<LetterVariants, 'written' | 'current'>): string | undefined {
   const now = written.find((variant) => variant.number === current);
   if (now === undefined) return undefined;
   if (written.length === 1) return `🤖 Написала ${variantLabel(now)}`;

@@ -161,7 +161,8 @@ export function robotPage(contactEmail: string | undefined): SitePage {
     paragraph(
       'It reads at most two pages of a site — the home page and the contact page — once in ' +
         `${String(SITE_CHECK_INTERVAL_DAYS)} days. It reads robots.txt first and follows it. It ` +
-        'does not fill in forms, log in or download files, and it does not keep the text of pages.',
+        'does not fill in forms, log in or download files, and it does not keep the text of pages. ' +
+        'If a business asks us to review its website, the checker reads that website again.',
     ),
     paragraph('To keep it away from your site, add these lines to your robots.txt:'),
     `<pre>User-agent: ${escapeHtml(SITE_ROBOT_TOKEN)}\nDisallow: /</pre>`,

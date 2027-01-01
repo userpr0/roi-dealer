@@ -2,6 +2,7 @@ import {
   createCommandCenter,
   createMailboxNews,
   createOutreachOutcomesFlow,
+  createSiteReviewsFlow,
   createOutreachRepliesFlow,
   ownerActor,
   type ChatMessage,
@@ -50,7 +51,14 @@ export async function startMailBot(startsAt: string): Promise<MailBot> {
     resolveMx: bench.resolveMx,
   });
   const replies = createOutreachRepliesFlow({ database, now, seller: ownerActor });
-  const outcomes = createOutreachOutcomesFlow({ database, now, seller: ownerActor, replies });
+  const reviews = createSiteReviewsFlow({ database, now, seller: ownerActor });
+  const outcomes = createOutreachOutcomesFlow({
+    database,
+    now,
+    seller: ownerActor,
+    replies,
+    reviews,
+  });
   let told: ChatMessage[] = [];
   let fails = false;
   const news = createMailboxNews({

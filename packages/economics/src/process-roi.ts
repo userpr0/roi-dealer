@@ -72,7 +72,15 @@ export const PROCESSES: readonly ProcessDefinition[] = [
     // Phase 44: the letters to companies and the answers to those who wrote back.
     key: 'outreach',
     title: 'Письма компаниям',
-    aiTasks: ['describe-site', 'write-outreach', 'review-outreach', 'draft-reply', 'review-reply'],
+    aiTasks: [
+      'describe-site',
+      'write-outreach',
+      'review-outreach',
+      'draft-reply',
+      'review-reply',
+      'review-site',
+      'check-review',
+    ],
     categories: [],
   },
   { key: 'quality', title: 'Проверка качества AI', aiTasks: [], categories: [], evals: true },

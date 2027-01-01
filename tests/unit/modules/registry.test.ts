@@ -8,6 +8,7 @@ import {
   outreachWriterAgent,
   painAnalystAgent,
   replyWriterAgent,
+  siteReviewerAgent,
   researcherAgent,
 } from '@roi-dealer/agents';
 import {
@@ -61,6 +62,10 @@ describe('the registry of modules (phase 41, ADR-0023)', () => {
       librarianAgent(),
       outreachWriterAgent(),
       replyWriterAgent(),
+      siteReviewerAgent({
+        fetchPage: () => Promise.reject(new Error('no network here')),
+        userAgent: 'test',
+      }),
     ];
     const keys = [
       ...agents.map((agent) => agentModuleKey(agent.key)),
